@@ -7,15 +7,15 @@
 苹果字体仅在 macOS 本机显式打包。将字体保留在 `core/src/debug/assets/private_fonts/`，下载同 tag 的系统字体 release APK 后运行：
 
 ```sh
-scripts/build-private-release.sh v0.1.0 /absolute/path/to/system-fonts.apk
+scripts/build-private-release.sh v0.1.2 /absolute/path/to/system-fonts.apk
 ```
 
 脚本要求工作区已提交、HEAD 对应该 tag，并核验两个 APK 的包名、版本码、版本名和签名相同。脚本只构建；确认目标仓库仍为 private 后，显式上传到已有 Release（不使用 `--clobber`）：
 
 ```sh
 test "$(gh api repos/mr5/bv-atv --jq .private)" = true
-gh release view v0.1.0 --repo mr5/bv-atv
-gh release upload v0.1.0 app/build/outputs/apk/release/*-apple-fonts.apk --repo mr5/bv-atv
+gh release view v0.1.2 --repo mr5/bv-atv
+gh release upload v0.1.2 app/build/outputs/apk/release/*-apple-fonts.apk --repo mr5/bv-atv
 ```
 
 默认 debug 使用本机字体，release 使用系统字体；`-PprivateFonts=true/false` 同时控制打包和运行时选择。更新仓库可用 `-PupdateRepository=owner/repo`、`-PprivateReleaseRepository=true/false` 覆盖。APK 文件名为 `newBV_<code>_<version>_<debug/release>-<system/apple>-fonts.apk`；两个版本从同一 tag 构建以保持版本码一致。

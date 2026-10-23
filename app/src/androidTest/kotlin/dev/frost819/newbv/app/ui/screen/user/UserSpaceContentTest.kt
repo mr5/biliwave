@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
 import dev.frost819.newbv.app.viewmodel.user.UserSpaceUiState
@@ -143,8 +144,21 @@ class UserSpaceContentTest {
             .onNodeWithTag("user_space_collections_label", useUnmergedTree = true)
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(label) }
-        assertThat(label.single().lineCount).isEqualTo(1)
-        assertThat(label.single().hasVisualOverflow).isFalse()
+        val labelLayout = label.single()
+        assertThat(labelLayout.lineCount).isEqualTo(1)
+        assertWithMessage(
+            "collections label: didOverflowWidth=%s, didOverflowHeight=%s, size=%s, " +
+                "paragraphWidth=%s, paragraphHeight=%s, constraints=%s, fontScale=%s, lineHeight=%s, fontSize=%s",
+            labelLayout.didOverflowWidth,
+            labelLayout.didOverflowHeight,
+            labelLayout.size,
+            labelLayout.multiParagraph.width,
+            labelLayout.multiParagraph.height,
+            labelLayout.layoutInput.constraints,
+            labelLayout.layoutInput.density.fontScale,
+            labelLayout.layoutInput.style.lineHeight,
+            labelLayout.layoutInput.style.fontSize,
+        ).that(labelLayout.hasVisualOverflow).isFalse()
 
         activate("user_space_sort", click = false)
         assertActionContentPadding("user_space_sort", "user_space_sort_icon", 9f, 9f, themedDensity)

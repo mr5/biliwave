@@ -16,18 +16,29 @@ def tool(name: str) -> str:
             sdk = next((line.partition('=')[2].strip() for line in properties.read_text().splitlines() if line.startswith('sdk.dir=')), None)
     if not sdk:
         raise SystemExit('Set ANDROID_HOME or sdk.dir in local.properties')
+    version = os.environ.get('ANDROID_BUILD_TOOLS_VERSION')
+    if version:
+        exact = Path(sdk) / 'build-tools' / version / name
+        if not exact.is_file():
+            raise SystemExit(f'Missing Android SDK build tool: {exact}')
+        return str(exact)
     candidates = list((Path(sdk) / 'build-tools').glob(f'*/{name}'))
     if not candidates:
         raise SystemExit(f'Missing Android SDK build tool: {name}')
     return str(sorted(candidates, key=lambda p: [int(n) for n in re.findall(r'\d+', p.parent.name)])[-1])
 
 
+def certificate_digest(output: str) -> str:
+    """Read the certificate fingerprint independently of SDK signer-label formatting."""
+    match = re.search(r'certificate SHA-256 digest(?: \(hex\))?:\s*([0-9a-f]{64})', output, re.IGNORECASE)
+    if not match:
+        raise SystemExit('Could not parse verified APK certificate output:\n' + output)
+    return match.group(1).lower()
+
+
 def certificate(apk: str) -> str:
     result = subprocess.check_output([tool('apksigner'), 'verify', '--print-certs', apk], text=True)
-    match = re.search(r'Signer #1 certificate SHA-256 digest: (\S+)', result)
-    if not match:
-        raise SystemExit('APK must have a verifiable release signature')
-    return match.group(1)
+    return certificate_digest(result)
 
 
 def package(apk: str) -> str:

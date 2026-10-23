@@ -282,7 +282,7 @@ private fun BoxScope.HeaderStatisticsAndActions(
                     .width(
                         75.dp,
                     ).height(
-                        38.dp,
+                        40.dp,
                     ).userSpaceFocusItem(saver, "user_space_collections", focus)
                     .testTag("user_space_collections"),
             onClick = onOpenCollections,
