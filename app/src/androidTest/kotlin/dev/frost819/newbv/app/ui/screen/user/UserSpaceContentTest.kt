@@ -450,20 +450,31 @@ class UserSpaceContentTest {
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
                 .boundsInRoot
-        val content =
+        val contentNode =
             rule
                 .onNodeWithTag(
                     contentTag,
                     useUnmergedTree = true,
                 ).assertIsDisplayed()
                 .fetchSemanticsNode()
-                .boundsInRoot
+        val content = contentNode.boundsInRoot
         assertThat((content.center.x - control.center.x) / themedDensity).isWithin(1f).of(0f)
         assertThat((content.center.y - control.center.y) / themedDensity).isWithin(1f).of(0f)
-        assertThat((content.left - control.left) / themedDensity).isAtLeast(horizontalDp - 0.5f)
-        assertThat((control.right - content.right) / themedDensity).isAtLeast(horizontalDp - 0.5f)
-        assertThat((content.top - control.top) / themedDensity).isAtLeast(verticalDp - 0.5f)
-        assertThat((control.bottom - content.bottom) / themedDensity).isAtLeast(verticalDp - 0.5f)
+        // Surface's control semantics sit outside its focus-scale layer, while content sits inside.
+        // Measure padding in the wrapping Box's local coordinates so both edges share that layer
+        // and the assertion checks the actual layout padding, independent of focus animation.
+        val paddingLayout = requireNotNull(contentNode.layoutInfo.parentInfo).coordinates
+        val surfaceCoordinates = requireNotNull(paddingLayout.parentLayoutCoordinates)
+        // LayoutInfo exposes the inner coordinator; walk this Box's modifiers to include padding.
+        var paddingBox = paddingLayout
+        while (paddingBox.parentCoordinates !== surfaceCoordinates) {
+            paddingBox = requireNotNull(paddingBox.parentCoordinates)
+        }
+        val localContent = paddingBox.localBoundingBoxOf(contentNode.layoutInfo.coordinates, clipBounds = false)
+        assertThat(localContent.left / themedDensity).isAtLeast(horizontalDp - 0.5f)
+        assertThat((paddingBox.size.width - localContent.right) / themedDensity).isAtLeast(horizontalDp - 0.5f)
+        assertThat(localContent.top / themedDensity).isAtLeast(verticalDp - 0.5f)
+        assertThat((paddingBox.size.height - localContent.bottom) / themedDensity).isAtLeast(verticalDp - 0.5f)
     }
 
     private fun waitForFocus(tag: String) {
