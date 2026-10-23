@@ -37,7 +37,7 @@ enum class ApiType {
  * 视频画质。
  *
  * 具体画质 code 对应 B 站 `qn` 参数；[HighestAvailable] 是仅本地默认选择策略，不能发送给 API。
- * 通过 [code] 持久化，反序列化时未知 code 回退到 [R1080P]。
+ * 通过 [code] 持久化，反序列化时未知 code 回退到 [HighestAvailable]。
  *
  * @property code 具体画质的 qn，或最高可用策略的本地标识 0。
  */
@@ -62,8 +62,8 @@ enum class Resolution(
     ;
 
     companion object {
-        /** 从 code 安全解析，未知 code 返回 [R1080P]。 */
-        fun fromCode(code: Int): Resolution = entries.find { it.code == code } ?: R1080P
+        /** 从 code 安全解析，未知 code 返回 [HighestAvailable]。 */
+        fun fromCode(code: Int): Resolution = entries.find { it.code == code } ?: HighestAvailable
     }
 }
 
@@ -269,7 +269,7 @@ enum class PersonalTopNavItem {
 /**
  * 主题模式。
  *
- * 通过 ordinal 持久化，反序列化时越界回退到 [FollowSystem]。
+ * 通过 ordinal 持久化，反序列化时越界回退到 [Dark]。
  *
  * 注意：core 模块已有同名 `ThemeMode` 枚举，此处在 data 模块独立定义以避免循环依赖。
  * app 层负责两者之间的映射。
@@ -287,7 +287,7 @@ enum class ThemeMode {
     ;
 
     companion object {
-        /** 从序号安全解析，越界返回 [FollowSystem]。 */
-        fun fromOrdinal(ordinal: Int): ThemeMode = entries.getOrElse(ordinal) { FollowSystem }
+        /** 从序号安全解析，越界返回 [Dark]。 */
+        fun fromOrdinal(ordinal: Int): ThemeMode = entries.getOrElse(ordinal) { Dark }
     }
 }

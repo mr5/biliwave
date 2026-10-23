@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -24,17 +25,20 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCardData
 import dev.frost819.newbv.app.ui.component.livecard.formatOnlineCount
+import dev.frost819.newbv.app.ui.component.openLogin
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.navigation.LiveFollowRoute
 import dev.frost819.newbv.app.ui.navigation.LivePlayerRoute
 import dev.frost819.newbv.biliapi.http.entity.live.FollowLiveRoom
 import dev.frost819.newbv.biliapi.repositories.LiveRepository
 import dev.frost819.newbv.core.log.Loggers
+import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,10 +68,6 @@ class LiveFollowViewModel
 
         private val _uiState = MutableStateFlow(LiveFollowUiState())
         val uiState: StateFlow<LiveFollowUiState> = _uiState.asStateFlow()
-
-        init {
-            loadFollowLive()
-        }
 
         /**
          * 加载关注主播正在直播的房间列表。
@@ -138,11 +138,18 @@ data class LiveFollowUiState(
  */
 fun NavGraphBuilder.liveFollowScreen(navController: NavController) {
     composable<LiveFollowRoute> {
-        val viewModel: LiveFollowViewModel = hiltViewModel()
-        LiveFollowScreen(
-            viewModel = viewModel,
-            navController = navController,
-        )
+        val ownerUid by Prefs.uidFlow.collectAsState()
+        if (ownerUid <= 0L) {
+            val focusSaver = rememberFocusSaver()
+            focusSaver.RestoreFocus()
+            LoginRequiredPrompt(focusSaver, "live_follow_login", navController::openLogin)
+        } else {
+            val viewModel: LiveFollowViewModel = hiltViewModel()
+            LiveFollowScreen(
+                viewModel = viewModel,
+                navController = navController,
+            )
+        }
     }
 }
 
@@ -161,6 +168,12 @@ private fun LiveFollowScreen(
     val focusSaver = rememberFocusSaver()
 
     focusSaver.RestoreFocus()
+
+    val ownerUid by Prefs.uidFlow.collectAsState()
+    LifecycleResumeEffect(ownerUid) {
+        viewModel.loadFollowLive()
+        onPauseOrDispose {}
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(

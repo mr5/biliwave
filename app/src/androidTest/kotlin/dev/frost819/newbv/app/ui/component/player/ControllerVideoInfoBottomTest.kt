@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -237,6 +239,24 @@ class ControllerVideoInfoBottomTest {
         composeRule.runOnIdle {
             assertThat(actions).containsExactlyElementsIn(listOf("info") + extraActions.map { it.second }).inOrder()
         }
+    }
+
+    /** 聚焦只增粗轨道，进度触摸区域上下边缘保持无外框。 */
+    @Test
+    fun seek_focus_highlights_track_without_outlining_touch_target() {
+        setContent()
+        focusSeek().performKeyInput { pressKey(Key.DirectionUp) }
+        val seek = composeRule.onNodeWithContentDescription("播放进度")
+        val unfocused = seek.captureToImage().toPixelMap()
+
+        focusSeek().assertIsFocused()
+        val focused = seek.captureToImage().toPixelMap()
+        val x = focused.width / 2
+        assertThat(focused[x, 0]).isEqualTo(unfocused[x, 0])
+        assertThat(focused[x, focused.height - 1]).isEqualTo(unfocused[x, unfocused.height - 1])
+        // 轨道中心色保持一致，外围新增的轨道像素提供遥控焦点反馈。
+        assertThat(focused[x, focused.height / 2]).isEqualTo(unfocused[x, unfocused.height / 2])
+        assertThat((1 until focused.height - 1).count { y -> focused[x, y] != unfocused[x, y] }).isGreaterThan(0)
     }
 
     @Test

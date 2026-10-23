@@ -265,7 +265,7 @@ object Prefs {
     /** 默认画质。 */
     var defaultQuality by pref(
         PrefKeys.defaultQuality,
-        Resolution.R1080P,
+        Resolution.HighestAvailable,
         save = { it.code },
         restore = { Resolution.fromCode(it) },
     )
@@ -519,7 +519,7 @@ object Prefs {
     /** 主题模式（跟随系统/深色/浅色）。 */
     var themeMode by pref(
         PrefKeys.themeMode,
-        ThemeMode.FollowSystem,
+        ThemeMode.Dark,
         save = { it.ordinal },
         restore = { ThemeMode.fromOrdinal(it) },
     )
@@ -600,7 +600,7 @@ object Prefs {
     /** 共用主题模式 Flow；主题重组不会创建额外常驻订阅。 */
     val themeModeFlow: StateFlow<ThemeMode> by lazy {
         requireNotNull(flowOf(PrefKeys.themeMode))
-            .map { ThemeMode.fromOrdinal(it as? Int ?: 0) }
+            .map { ThemeMode.fromOrdinal(it as? Int ?: ThemeMode.Dark.ordinal) }
             .stateIn(observerScope, SharingStarted.Eagerly, themeMode)
     }
 

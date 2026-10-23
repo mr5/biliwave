@@ -29,7 +29,7 @@ class PrefEnumsTest {
         assertThat(Resolution.entries.take(legacy.size).map { it.code }).containsExactlyElementsIn(legacy).inOrder()
         legacy.forEach { code -> assertThat(Resolution.fromCode(code).code).isEqualTo(code) }
         assertThat(Resolution.fromCode(0)).isEqualTo(Resolution.HighestAvailable)
-        assertThat(Resolution.fromCode(-1)).isEqualTo(Resolution.R1080P)
+        assertThat(Resolution.fromCode(-1)).isEqualTo(Resolution.HighestAvailable)
         assertThat(Resolution.R1080P.code).isEqualTo(80)
     }
 

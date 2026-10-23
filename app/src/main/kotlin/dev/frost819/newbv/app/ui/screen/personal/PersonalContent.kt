@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -26,7 +27,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
+import dev.frost819.newbv.app.ui.component.openLogin
 import dev.frost819.newbv.app.ui.component.rememberShortcutTabSelection
 import dev.frost819.newbv.app.ui.navigation.FollowRoute
 import dev.frost819.newbv.app.ui.navigation.LoginRoute
@@ -76,6 +79,15 @@ fun PersonalContent(
     val refreshRegistry = LocalTabRefreshRegistry.current
     val refreshScope = rememberCoroutineScope()
     val ownerUid = if (account.isLogin) account.uid else 0L
+    LaunchedEffect(ownerUid) {
+        // Home 留在登录页的返回栈中，需为最初未登录的 ViewModel 补上首次个人内容加载。
+        if (ownerUid > 0L && !viewModel.uiState.value.isLogin) {
+            viewModel.loadToView()
+            viewModel.loadHistory()
+            viewModel.loadFavoriteFolders()
+            viewModel.loadFollowingSeasons()
+        }
+    }
     val refreshTarget = selectedTab
     val contentKey = refreshTarget to ownerUid
     RegisterTabRefresh(owner = LeftNaviItem.Personal, contentKey = contentKey) {
@@ -150,39 +162,47 @@ fun PersonalContent(
                 label = "personal-animated-content",
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
             ) { screen ->
-                when (screen) {
-                    PersonalTopNavItem.Courses ->
-                        MyCoursesScreen(
-                            ownerUid = if (account.isLogin) account.uid else 0L,
-                            viewModel = coursesViewModel,
-                            navController = navController,
-                            focusSaver = focusSaver,
-                        )
-                    PersonalTopNavItem.ToView ->
-                        ToViewScreen(
-                            viewModel = viewModel,
-                            navController = navController,
-                            focusSaver = focusSaver,
-                        )
-                    PersonalTopNavItem.History ->
-                        HistoryScreen(
-                            viewModel = viewModel,
-                            navController = navController,
-                            focusSaver = focusSaver,
-                        )
-                    PersonalTopNavItem.Favorite ->
-                        FavoriteScreen(
-                            viewModel = viewModel,
-                            navController = navController,
-                            focusSaver = focusSaver,
-                        )
-                    PersonalTopNavItem.FollowingSeason, PersonalTopNavItem.FollowingCinema ->
-                        FollowingSeasonScreen(
-                            entryType = screen.followingEntryType ?: FollowingSeasonType.Bangumi,
-                            viewModel = viewModel,
-                            navController = navController,
-                            focusSaver = focusSaver,
-                        )
+                if (!account.isLogin) {
+                    LoginRequiredPrompt(
+                        focusSaver = focusSaver,
+                        focusKey = "personal_${screen.name}_login",
+                        onLogin = navController::openLogin,
+                    )
+                } else {
+                    when (screen) {
+                        PersonalTopNavItem.Courses ->
+                            MyCoursesScreen(
+                                ownerUid = if (account.isLogin) account.uid else 0L,
+                                viewModel = coursesViewModel,
+                                navController = navController,
+                                focusSaver = focusSaver,
+                            )
+                        PersonalTopNavItem.ToView ->
+                            ToViewScreen(
+                                viewModel = viewModel,
+                                navController = navController,
+                                focusSaver = focusSaver,
+                            )
+                        PersonalTopNavItem.History ->
+                            HistoryScreen(
+                                viewModel = viewModel,
+                                navController = navController,
+                                focusSaver = focusSaver,
+                            )
+                        PersonalTopNavItem.Favorite ->
+                            FavoriteScreen(
+                                viewModel = viewModel,
+                                navController = navController,
+                                focusSaver = focusSaver,
+                            )
+                        PersonalTopNavItem.FollowingSeason, PersonalTopNavItem.FollowingCinema ->
+                            FollowingSeasonScreen(
+                                entryType = screen.followingEntryType ?: FollowingSeasonType.Bangumi,
+                                viewModel = viewModel,
+                                navController = navController,
+                                focusSaver = focusSaver,
+                            )
+                    }
                 }
             }
         }

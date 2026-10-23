@@ -87,9 +87,40 @@ class PrefsTest {
     }
 
     @Test
-    fun `default quality is R1080P`() {
-        assertThat(Prefs.defaultQuality).isEqualTo(Resolution.R1080P)
+    fun `default quality is HighestAvailable`() {
+        assertThat(Prefs.defaultQuality).isEqualTo(Resolution.HighestAvailable)
     }
+
+    @Test
+    fun `empty and cleared preferences expose matching dark and highest defaults`() =
+        runBlocking<Unit> {
+            assertThat(Prefs.playbackSettingsSnapshot().defaultQuality).isEqualTo(Resolution.HighestAvailable)
+            assertThat(Prefs.flowOf(PrefKeys.defaultQuality)?.value).isEqualTo(Resolution.HighestAvailable.code)
+            withTimeout(5_000) { Prefs.themeModeFlow.first { it == ThemeMode.Dark } }
+            Prefs.themeMode = ThemeMode.Light
+            Prefs.defaultQuality = Resolution.R720P
+            awaitPrefsWrites()
+            Prefs.clear()
+            assertThat(Prefs.defaultQuality).isEqualTo(Resolution.HighestAvailable)
+            assertThat(Prefs.themeMode).isEqualTo(ThemeMode.Dark)
+            assertThat(Prefs.playbackSettingsSnapshot().defaultQuality).isEqualTo(Resolution.HighestAvailable)
+            withTimeout(5_000) { Prefs.themeModeFlow.first { it == ThemeMode.Dark } }
+        }
+
+    @Test
+    fun `stored explicit themes and quality survive new defaults`() =
+        runBlocking<Unit> {
+            for (theme in listOf(ThemeMode.FollowSystem, ThemeMode.Light)) {
+                Prefs.themeMode = theme
+                Prefs.defaultQuality = Resolution.R1080P
+                awaitPrefsWrites()
+                Prefs.resetForTesting()
+                Prefs.init(dataStore)
+                assertThat(Prefs.themeMode).isEqualTo(theme)
+                assertThat(Prefs.defaultQuality).isEqualTo(Resolution.R1080P)
+                withTimeout(5_000) { Prefs.themeModeFlow.first { it == theme } }
+            }
+        }
 
     @Test
     fun `default videoCodec is AVC`() {
@@ -225,8 +256,8 @@ class PrefsTest {
     }
 
     @Test
-    fun `default themeMode is FollowSystem`() {
-        assertThat(Prefs.themeMode).isEqualTo(ThemeMode.FollowSystem)
+    fun `default themeMode is Dark`() {
+        assertThat(Prefs.themeMode).isEqualTo(ThemeMode.Dark)
     }
 
     @Test
@@ -436,7 +467,7 @@ class PrefsTest {
 
     @Test
     fun `Resolution fromCode returns default for invalid`() {
-        assertThat(Resolution.fromCode(99999)).isEqualTo(Resolution.R1080P)
+        assertThat(Resolution.fromCode(99999)).isEqualTo(Resolution.HighestAvailable)
     }
 
     @Test
@@ -476,7 +507,7 @@ class PrefsTest {
 
     @Test
     fun `ThemeMode fromOrdinal returns default for invalid`() {
-        assertThat(ThemeMode.fromOrdinal(99999)).isEqualTo(ThemeMode.FollowSystem)
+        assertThat(ThemeMode.fromOrdinal(99999)).isEqualTo(ThemeMode.Dark)
     }
 
     @Test

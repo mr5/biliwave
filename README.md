@@ -22,17 +22,18 @@ BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115
 - Media3 视频播放，支持弹幕、字幕、连续播放、画质与编码选择；详情页与播放器内可浏览评论。
 - 直播推荐、分区、关注与排行榜，以及直播播放和实时弹幕。
 - 遥控器与触屏操作、深浅主题、缓存清理和本地诊断日志。
-- BiliWave 专属启动图标与 Android TV 横幅。
+- BiliWave 专属启动图标、Android TV 横幅与首屏 banner；播放器进度条使用无外框样式。
+- 动态、个人内容、直播关注与已购课程等需登录页面提供可直接操作的「登录」入口。
 
-画质设置支持「最高可用画质」与 4K 等档位；实际可用画质受视频源、账号权限及设备解码能力限制，选择 4K 不代表所有视频都能以 4K 播放。
+首次使用默认深色主题与「最高可用画质」；更新保留已保存的主题和画质选择。画质设置支持 4K 等档位；实际可用画质受视频源、账号权限及设备解码能力限制，选择 4K 不代表所有视频都能以 4K 播放。
 
 ## 安装与更新
 
-从私有仓库的 [Releases](https://github.com/mr5/biliwave/releases) 下载 APK，需要使用有仓库访问权限的 GitHub 账号。0.1.3 的说明见 [发布记录](docs/RELEASE_0.1.3.md)。请选择 `BiliWave_` 前缀、`release` 类型的附件：
+从私有仓库的 [Releases](https://github.com/mr5/biliwave/releases) 下载 APK，需要使用有仓库访问权限的 GitHub 账号。0.1.4 的说明见 [发布记录](docs/RELEASE_0.1.4.md)。请选择 `BiliWave_` 前缀、`release` 类型的附件：
 
 | 附件后缀 | 字体版本 |
 |---|---|
-| `-system-fonts.apk` | CI 构建，使用系统字体，不包含苹果字体 |
+| `-system-fonts.apk` | 使用系统字体，不包含苹果字体；支持 CI 自动构建 |
 | `-apple-fonts.apk` | macOS 本机构建，使用本地苹果字体资产 |
 
 同一版本的两种 release APK 使用相同包名、版本码与签名，可以相互覆盖安装。正式包名为 `io.github.mr5.biliwave`，调试包名为 `io.github.mr5.biliwave.debug`。

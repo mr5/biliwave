@@ -43,10 +43,11 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LoadingTip
+import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
+import dev.frost819.newbv.app.ui.component.openLogin
 import dev.frost819.newbv.app.ui.navigation.CourseDetailRoute
-import dev.frost819.newbv.app.ui.navigation.LoginRoute
 import dev.frost819.newbv.app.viewmodel.course.MyCoursesUiState
 import dev.frost819.newbv.app.viewmodel.course.MyCoursesViewModel
 import dev.frost819.newbv.biliapi.entity.course.CourseSummary
@@ -72,7 +73,7 @@ fun MyCoursesScreen(
         focusSaver = focusSaver,
         onRetry = { viewModel.refresh(ownerUid) },
         onLoadMore = viewModel::loadMore,
-        onLogin = { navController.navigate(LoginRoute) },
+        onLogin = navController::openLogin,
         onCourseClick = { navController.navigate(CourseDetailRoute(it.courseId)) },
     )
 }
@@ -88,7 +89,7 @@ internal fun MyCoursesContent(
     onCourseClick: (CourseSummary) -> Unit,
 ) {
     when {
-        state.loginRequired -> CourseStatus("登录后查看已购课程", "登录", onLogin, focusSaver, "courses_login")
+        state.loginRequired -> LoginRequiredPrompt(focusSaver, "courses_login", onLogin, message = "登录后查看已购课程")
         state.loading || (!state.loaded && state.error == null) -> {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingTip() }
         }

@@ -123,6 +123,7 @@ class PlaybackSettingsResetTest {
             store.commits.clear()
             val restored = Prefs.resetPlaybackSettingsToDefaults().getOrThrow()
             assertThat(restored).isEqualTo(defaults)
+            assertThat(restored.defaultQuality).isEqualTo(Resolution.HighestAvailable)
             assertThat(Prefs.playbackSettingsSnapshot()).isEqualTo(defaults)
             assertThat(store.commits).hasSize(1)
             val disk = store.data.first()

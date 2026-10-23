@@ -12,7 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -136,21 +138,23 @@ class PrefDelegateTest {
     // ===== Prefs flow 属性 =====
 
     @Test
-    fun `themeModeFlow returns StateFlow with default value`() {
-        val flow = Prefs.themeModeFlow
-        assertThat(flow.value).isEqualTo(ThemeMode.FollowSystem)
-    }
+    fun `themeModeFlow returns StateFlow with default value`() =
+        runBlocking<Unit> {
+            val flow = Prefs.themeModeFlow
+            withTimeout(5_000) { flow.first { it == ThemeMode.Dark } }
+            assertThat(flow.value).isEqualTo(ThemeMode.Dark)
+        }
 
     @Test
-    fun `themeModeFlow reflects changes`() =
-        runBlocking {
+    fun `themeModeFlow reflects changes and missing persisted values use dark`() =
+        runBlocking<Unit> {
             val flow = Prefs.themeModeFlow
-            assertThat(flow.value).isEqualTo(ThemeMode.FollowSystem)
-
-            Prefs.themeMode = ThemeMode.Dark
-            delay(200)
-
-            assertThat(flow.value).isEqualTo(ThemeMode.Dark)
+            withTimeout(5_000) { flow.first { it == ThemeMode.Dark } }
+            Prefs.themeMode = ThemeMode.Light
+            withTimeout(5_000) { flow.first { it == ThemeMode.Light } }
+            Prefs.flowOf(PrefKeys.themeMode)?.value = null
+            withTimeout(5_000) { flow.first { it == ThemeMode.Dark } }
+            assertThat(Prefs.themeMode).isEqualTo(ThemeMode.Dark)
         }
 
     @Test

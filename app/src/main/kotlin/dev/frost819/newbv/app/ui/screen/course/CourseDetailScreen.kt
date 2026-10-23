@@ -40,11 +40,12 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LoadingTip
+import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.focusSaverItem
+import dev.frost819.newbv.app.ui.component.openLogin
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.navigation.CourseDetailRoute
-import dev.frost819.newbv.app.ui.navigation.LoginRoute
 import dev.frost819.newbv.app.ui.navigation.VideoPlayerRoute
 import dev.frost819.newbv.app.ui.screen.detail.VideoDetailScrollLayout
 import dev.frost819.newbv.app.util.ToastUtils
@@ -71,7 +72,7 @@ fun NavGraphBuilder.courseDetailScreen(navController: NavController) {
             state = state,
             focusSaver = focusSaver,
             onRetry = model::load,
-            onLogin = { navController.navigate(LoginRoute) },
+            onLogin = navController::openLogin,
             onUnavailable = { ToastUtils.show(context, "当前账号不可观看此分集") },
             onPlay = { detail, episode ->
                 if (episode.isPlayable) {
@@ -99,7 +100,7 @@ internal fun CourseDetailContent(
         state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingTip() }
         state.loginRequired ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CourseStatus("登录已失效，请重新登录", "登录", onLogin, focusSaver, "course_detail_login")
+                LoginRequiredPrompt(focusSaver, "course_detail_login", onLogin, message = "登录已失效，请重新登录")
             }
         state.error != null ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

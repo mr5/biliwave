@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -540,7 +539,6 @@ fun ControllerVideoInfoBottom(
                     .padding(horizontal = 40.dp)
                     .heightIn(min = 24.dp)
                     .semantics { contentDescription = "播放进度" }
-                    .border(1.dp, Color.White.copy(alpha = if (isSeekFocused) 0.45f else 0f), RoundedCornerShape(6.dp))
                     .focusRequester(seekFocusRequester)
                     .focusSaverItem(focusSaver, "player_seek")
                     .pointerInput(seekerState.totalDuration) {
@@ -593,7 +591,7 @@ fun ControllerVideoInfoBottom(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             VideoProgressSeek(
-                modifier = Modifier.fillMaxWidth().graphicsLayer(scaleY = 0.5f),
+                modifier = Modifier.fillMaxWidth().graphicsLayer(scaleY = if (isSeekFocused) 1f else 0.5f),
                 duration = seekerState.totalDuration,
                 position = if (isSeeking) goTime else seekerState.currentTime,
                 bufferedPercentage = seekerState.bufferedPercentage,

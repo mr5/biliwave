@@ -87,7 +87,21 @@ jobs:
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" app/build/outputs/apk/release/BiliWave_*-system-fonts.apk --repo "$GITHUB_REPOSITORY"
+            apks=(app/build/outputs/apk/release/BiliWave_*-system-fonts.apk)
+            test "${#apks[@]}" -eq 1
+            test -f "${apks[0]}"
+            apk="${apks[0]}"
+            apk_name="$(basename "$apk")"
+            asset_names="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            if printf '%s\n' "$asset_names" | rg --fixed-strings --line-regexp --quiet -- "$apk_name"; then
+              download_dir="$(mktemp -d)"
+              trap 'rm -rf "$download_dir"' EXIT
+              gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk_name" --dir "$download_dir"
+              python3 .github/scripts/verify_apk.py --fonts system --signed --compare-apk "$apk" "$download_dir/$apk_name"
+              echo "Verified existing release asset: $apk_name"
+            else
+              gh release upload "$RELEASE_TAG" "$apk" --repo "$GITHUB_REPOSITORY"
+            fi
           else
             GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/generate_release_body.py release_body.md
             gh release create "$RELEASE_TAG" app/build/outputs/apk/release/BiliWave_*-system-fonts.apk --repo "$GITHUB_REPOSITORY" --verify-tag --title "BiliWave ${RELEASE_TAG#v}" --notes-file release_body.md
