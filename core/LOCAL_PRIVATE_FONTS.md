@@ -2,7 +2,7 @@
 
 ## 2026-10-23 私有发布补充
 
-用户现已明确授权上传两个字体版本至其私有仓库 `mr5/bv-atv`。当前构建约定见根目录 `RELEASING.md`：CI 显式 `-PprivateFonts=false`，本机显式 `-PprivateFonts=true` 可构建包含已有字体的 release，运行时由 `PRIVATE_UI_FONTS` 控制。字体原文件及签名不进入 Git；苹果字体 APK 仅上传该私有 Release。下文 debug-only / release 禁用的描述保留为早期实现与验证记录，当前规则以本段和发布文档为准。既有字体许可调研仍保留，不把自用说明视为权利方授权。
+用户现已明确授权上传两个字体版本至其私有仓库 `mr5/biliwave`。当前构建约定见根目录 `RELEASING.md`：CI 显式 `-PprivateFonts=false`，本机显式 `-PprivateFonts=true` 可构建包含已有字体的 release，运行时由 `PRIVATE_UI_FONTS` 控制。字体原文件及签名不进入 Git；苹果字体 APK 仅上传该私有 Release。下文 debug-only / release 禁用的描述保留为早期实现与验证记录，当前规则以本段和发布文档为准。既有字体许可调研仍保留，不把自用说明视为权利方授权。
 
 用户于 2026-10-23 明确要求使用本机 Apple 字体进行私用比较，不向第三方分发。本实现遵循该工作范围；**用户的私用说明不是字体权利方授予 Android 嵌入许可的证明**。既有授权研究见工作区 `references/TYPOGRAPHY.md`，其中关于 Apple / DynaComware 字体分发、软件嵌入和系统字体许可的限制仍需保留。
 

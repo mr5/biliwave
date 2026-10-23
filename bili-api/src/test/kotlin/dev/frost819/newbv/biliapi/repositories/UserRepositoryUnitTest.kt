@@ -7,6 +7,8 @@ import dev.frost819.newbv.biliapi.http.entity.BiliResponse
 import dev.frost819.newbv.biliapi.http.entity.BiliResponseWithoutData
 import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicData
 import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicItem
+import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicPortalAuthor
+import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicPortalData
 import dev.frost819.newbv.biliapi.http.entity.user.AppSpaceVideoData
 import dev.frost819.newbv.biliapi.http.entity.user.FollowAction
 import dev.frost819.newbv.biliapi.http.entity.user.Nameplate
@@ -24,10 +26,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * [UserRepository] 的单元测试。
@@ -50,6 +56,8 @@ class UserRepositoryUnitTest {
     @BeforeEach
     fun setUp() {
         mockkObject(BiliHttpApi)
+        coEvery { BiliHttpApi.getDynamicPortal() } returns
+            BiliResponse(code = 0, message = "", data = DynamicPortalData())
         authRepository = AuthRepository()
         authRepository.biliJct = BILI_JCT
         authRepository.accessToken = ACCESS_TOKEN
@@ -822,6 +830,85 @@ class UserRepositoryUnitTest {
 
             assertThat(result.videos).isEmpty()
             assertThat(result.hasMore).isFalse()
+        }
+
+    @Test
+    fun `dynamic authors preserve real unread flag independently from video authors`() =
+        runTest {
+            coEvery { BiliHttpApi.getDynamicList(any(), any(), any(), any()) } returns
+                BiliResponse(code = 0, message = "", data = DynamicData(false, "", "", 0))
+            coEvery { BiliHttpApi.getDynamicPortal() } returns
+                BiliResponse(
+                    code = 0,
+                    message = "",
+                    data =
+                        DynamicPortalData(
+                            listOf(
+                                DynamicPortalAuthor(123L, "Unread author", "https://example.com/123.png", true),
+                                DynamicPortalAuthor(456L, "Read author", "https://example.com/456.png", false),
+                            ),
+                        ),
+                )
+
+            val result = repository.getDynamicVideos(1, "", "", ApiType.Web)
+
+            assertThat(result.videos).isEmpty()
+            assertThat(result.updatedAuthors.map { it.mid }).containsExactly(123L, 456L).inOrder()
+            assertThat(result.updatedAuthors.map { it.hasUpdate }).containsExactly(true, false).inOrder()
+            assertThat(result.updatedAuthors.first().face).isEqualTo("https://example.com/123.png")
+            assertThat(result.authorsError).isFalse()
+        }
+
+    @Test
+    fun `portal errors keep videos available and pagination does not request portal`() =
+        runTest {
+            coEvery { BiliHttpApi.getDynamicList(any(), any(), any(), any()) } returns
+                BiliResponse(
+                    code = 0,
+                    message = "",
+                    data = DynamicData(true, "next", "baseline", 0, listOf(fakeDynamicItem())),
+                )
+            coEvery { BiliHttpApi.getDynamicPortal() } returns BiliResponse(code = -101, message = "Not logged in")
+
+            val first = repository.getDynamicVideos(1, "", "", ApiType.Web)
+            val next = repository.getDynamicVideos(2, "next", "baseline", ApiType.Web)
+
+            assertThat(first.videos).hasSize(1)
+            assertThat(first.authorsError).isTrue()
+            assertThat(first.updatedAuthors).isEmpty()
+            assertThat(next.videos).hasSize(1)
+            assertThat(next.updatedAuthors).isEmpty()
+            assertThat(next.authorsError).isFalse()
+            coVerify(exactly = 1) { BiliHttpApi.getDynamicPortal() }
+        }
+
+    @Test
+    fun `portal timeout returns successful feed within caller deadline`() =
+        runTest {
+            coEvery { BiliHttpApi.getDynamicList(any(), any(), any(), any()) } returns
+                BiliResponse(
+                    code = 0,
+                    message = "",
+                    data = DynamicData(true, "next", "baseline", 0, listOf(fakeDynamicItem())),
+                )
+            coEvery { BiliHttpApi.getDynamicPortal() } coAnswers { awaitCancellation() }
+
+            val result = withTimeout(10_000L) { repository.getDynamicVideos(1, "", "", ApiType.Web) }
+
+            assertThat(result.videos).hasSize(1)
+            assertThat(result.historyOffset).isEqualTo("next")
+            assertThat(result.authorsError).isTrue()
+            assertThat(result.updatedAuthors).isEmpty()
+        }
+
+    @Test
+    fun `portal cancellation is propagated`() =
+        runTest {
+            coEvery { BiliHttpApi.getDynamicList(any(), any(), any(), any()) } returns
+                BiliResponse(code = 0, message = "", data = DynamicData(false, "", "", 0))
+            coEvery { BiliHttpApi.getDynamicPortal() } throws CancellationException("cancelled")
+
+            assertThrows<CancellationException> { repository.getDynamicVideos(1, "", "", ApiType.Web) }
         }
 
     // ------------------------------------------------------------------

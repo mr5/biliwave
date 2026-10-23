@@ -46,12 +46,12 @@ data class GithubRelease(
     val isPreRelease: Boolean get() = prerelease
 
     /**
-     * 用于展示的版本号：去掉 Release 标题里的 `newBV ` 前缀，
+     * 用于展示的版本号：去掉 Release 标题里的 `BiliWave ` 或历史品牌前缀，
      * 与 [dev.frost819.newbv.BuildConfig.VERSION_NAME] 的格式保持一致。
      *
-     * 例：`newBV 1.1.0.r145.0b1c2d3e` → `1.1.0.r145.0b1c2d3e`。
+     * 例：`BiliWave 1.1.0.r145.0b1c2d3e` → `1.1.0.r145.0b1c2d3e`。
      */
-    val versionLabel: String get() = name.removePrefix("newBV").trim()
+    val versionLabel: String get() = name.replaceFirst(Regex("""^(BiliWave|BV-ATV|newBV)\s+"""), "").trim()
 
     /**
      * Release 附件（APK 文件等）。
@@ -79,7 +79,7 @@ data class GithubRelease(
 
 /**
  * 从 Release 中选择与当前构建类型及字体版本一致的 APK。
- * 旧命名没有字体标识，只允许系统字体构建使用，避免覆盖私有字体版。
+ * 仅接受 BiliWave 品牌及明确字体标识；历史 newBV APK 的安装包名不同，不能覆盖当前应用。
  */
 fun GithubRelease.selectUpdateAsset(
     debug: Boolean,
@@ -88,20 +88,19 @@ fun GithubRelease.selectUpdateAsset(
     val buildType = if (debug) "debug" else "release"
     val fonts = if (privateFonts) "apple" else "system"
     val suffix = "_$buildType-$fonts-fonts.apk"
-    val legacySuffix = "_$buildType.apk"
     return assets
         .filter { asset ->
             asset.versionCode != null &&
                 asset.state == "uploaded" &&
                 asset.browserDownloadUrl.startsWith("https://github.com/") &&
-                (asset.name.endsWith(suffix) || (!privateFonts && asset.name.endsWith(legacySuffix)))
+                asset.name.endsWith(suffix)
         }.maxByOrNull { it.versionCode ?: 0 }
 }
 
 /** 从发布 APK 名称读取版本码；未知名称返回 null，不猜测可安装性。 */
 val GithubRelease.Asset.versionCode: Int?
     get() =
-        Regex("^newBV_([0-9]+)_.+\\.apk$")
+        Regex("^BiliWave_([0-9]+)_.+\\.apk$")
             .matchEntire(name)
             ?.groupValues
             ?.get(1)

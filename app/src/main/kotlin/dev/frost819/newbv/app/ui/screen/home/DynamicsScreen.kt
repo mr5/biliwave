@@ -2,6 +2,7 @@ package dev.frost819.newbv.app.ui.screen.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -13,12 +14,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
@@ -32,7 +35,10 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
+import dev.frost819.newbv.app.viewmodel.home.HomeUiState
 import dev.frost819.newbv.app.viewmodel.home.HomeViewModel
+import dev.frost819.newbv.biliapi.entity.user.DynamicUpdatedAuthor
+import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -65,21 +71,73 @@ fun DynamicsScreen(
         return
     }
 
-    val gridState = rememberLazyGridState()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
-
     CollectWatchLaterEffects(watchLaterViewModel)
+    DynamicsContent(
+        state = state,
+        focusSaver = focusSaver,
+        modifier = modifier,
+        onLoadMore = viewModel::loadDynamic,
+        onRetryAuthors = viewModel::retryDynamicAuthors,
+        onAuthorClick = { navController.navigate(UserSpaceRoute(it.mid, it.name, it.face)) },
+        onVideoClick = { navController.navigateFromVideoCard(it) },
+        onVideoDetail = { navController.navigateFromVideoCard(it, forceDetail = true) },
+        onVideoAuthor = { mid, name -> navController.navigate(UserSpaceRoute(mid = mid, name = name)) },
+        onWatchLater = { watchLaterViewModel.addToView(aid = it) },
+    )
+}
+
+/** 动态页纯 UI；作者错误独立重试，视频卡片保留原有操作。 */
+@Composable
+internal fun DynamicsContent(
+    state: HomeUiState,
+    focusSaver: FocusSaver,
+    onLoadMore: () -> Unit,
+    onRetryAuthors: () -> Unit,
+    onAuthorClick: (DynamicUpdatedAuthor) -> Unit,
+    onVideoClick: (VideoCardData) -> Unit,
+    onVideoDetail: (VideoCardData) -> Unit,
+    onVideoAuthor: (Long, String) -> Unit,
+    onWatchLater: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val gridState = rememberLazyGridState()
+    val latestState by rememberUpdatedState(state)
+    val latestLoadMore by rememberUpdatedState(onLoadMore)
+    val authors = state.dynamicUpdatedAuthors.filter { it.hasUpdate && it.mid > 0 && it.name.isNotBlank() }
+    val hasHeader = authors.isNotEmpty() || state.dynamicAuthorsError
+    val restoreKey = remember(focusSaver) { focusSaver.savedKeyValue() }
+    LaunchedEffect(restoreKey) {
+        if (restoreKey.startsWith("DynamicAuthor_")) gridState.scrollToItem(0)
+    }
 
     LaunchedEffect(gridState) {
         snapshotFlow {
-            gridState.layoutInfo.visibleItemsInfo
-                .lastOrNull()
-                ?.index
+            val current = latestState
+            val headerCount =
+                if (current.dynamicUpdatedAuthors.any { it.hasUpdate && it.mid > 0 && it.name.isNotBlank() } ||
+                    current.dynamicAuthorsError
+                ) {
+                    1
+                } else {
+                    0
+                }
+            val lastVideoIndex =
+                gridState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index
+                    ?.minus(headerCount)
+            Triple(lastVideoIndex, current.dynamicItems.size, current.dynamicLoading)
         }.distinctUntilChanged()
-            .filter { index ->
-                index != null && index >= state.dynamicItems.size - 20
+            .filter { (index, count, loading) ->
+                index != null &&
+                    index >= 0 &&
+                    index >= count - 20 &&
+                    !loading &&
+                    latestState.dynamicHasMore &&
+                    !latestState.dynamicError
             }.collect {
-                viewModel.loadDynamic()
+                latestLoadMore()
             }
     }
 
@@ -91,6 +149,27 @@ fun DynamicsScreen(
         horizontalArrangement = Arrangement.spacedBy(33.dp),
         verticalArrangement = Arrangement.spacedBy(25.dp),
     ) {
+        if (hasHeader) {
+            item(key = "dynamic_authors_header", span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    if (authors.isNotEmpty()) {
+                        DynamicUpdatedAuthorsRow(authors, focusSaver, onAuthorClick)
+                    }
+                    if (state.dynamicAuthorsError) {
+                        Button(
+                            modifier =
+                                Modifier.touchClickable(
+                                    onClick = { if (!state.dynamicAuthorsLoading) onRetryAuthors() },
+                                ),
+                            onClick = onRetryAuthors,
+                            enabled = !state.dynamicAuthorsLoading,
+                        ) {
+                            Text(if (state.dynamicAuthorsLoading) "作者加载中…" else "作者加载失败，重试")
+                        }
+                    }
+                }
+            }
+        }
         itemsIndexed(
             items = state.dynamicItems,
             key = { index, item -> "${item.aid}_$index" },
@@ -117,15 +196,15 @@ fun DynamicsScreen(
                 modifier = Modifier.focusSaverItem(focusSaver, "dynamics_${item.aid}_$index"),
                 data = cardData,
                 onClick = {
-                    navController.navigateFromVideoCard(cardData)
+                    onVideoClick(cardData)
                 },
                 onGoToDetailPage = {
-                    navController.navigateFromVideoCard(cardData, forceDetail = true)
+                    onVideoDetail(cardData)
                 },
                 onGoToUpPage = {
-                    navController.navigate(UserSpaceRoute(mid = item.authorMid, name = item.author))
+                    onVideoAuthor(item.authorMid, item.author)
                 },
-                onAddWatchLater = { watchLaterViewModel.addToView(aid = item.aid) },
+                onAddWatchLater = { onWatchLater(item.aid) },
             )
         }
 

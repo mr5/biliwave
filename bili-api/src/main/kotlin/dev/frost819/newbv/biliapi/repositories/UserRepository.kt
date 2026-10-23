@@ -4,6 +4,7 @@ import bilibili.app.dynamic.v2.DynamicGrpcKt
 import bilibili.app.dynamic.v2.Refresh
 import bilibili.app.dynamic.v2.dynVideoReq
 import dev.frost819.newbv.biliapi.entity.ApiType
+import dev.frost819.newbv.biliapi.entity.user.DynamicUpdatedAuthor
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideoData
 import dev.frost819.newbv.biliapi.entity.user.FollowedUser
 import dev.frost819.newbv.biliapi.entity.user.SpaceCollection
@@ -23,9 +24,14 @@ import dev.frost819.newbv.biliapi.http.entity.user.RelationType
 import dev.frost819.newbv.biliapi.http.util.toSmartDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.math.ceil
 
 class UserRepository(
@@ -315,6 +321,10 @@ class UserRepository(
         )
     }
 
+    /**
+     * 获取动态视频。首屏同时提供真实关注作者更新状态，作者栏失败由 authorsError 单独报告。
+     * Web 使用 Cookie 鉴权；App 使用已初始化的 gRPC 通道。分页不重复请求作者列表。
+     */
     suspend fun getDynamicVideos(
         page: Int,
         offset: String,
@@ -322,16 +332,52 @@ class UserRepository(
         preferApiType: ApiType,
     ): DynamicVideoData =
         when (preferApiType) {
-            ApiType.Web -> {
-                val responseData =
-                    BiliHttpApi
-                        .getDynamicList(
-                            type = "video",
-                            page = page,
-                            offset = offset,
-                        ).getResponseData()
-                DynamicVideoData.fromDynamicData(responseData)
-            }
+            ApiType.Web ->
+                coroutineScope {
+                    val authorsRequest =
+                        if (offset.isEmpty()) {
+                            async {
+                                try {
+                                    val authors =
+                                        withTimeout(3_000L) {
+                                            BiliHttpApi.getDynamicPortal().getResponseData().upList.map {
+                                                DynamicUpdatedAuthor(
+                                                    mid = it.mid,
+                                                    name = it.name,
+                                                    face = it.face,
+                                                    hasUpdate = it.hasUpdate,
+                                                )
+                                            }
+                                        }
+                                    authors to false
+                                } catch (_: TimeoutCancellationException) {
+                                    // 仅隔离作者请求自身的超时，调用方取消或总超时仍须传播。
+                                    currentCoroutineContext().ensureActive()
+                                    emptyList<DynamicUpdatedAuthor>() to true
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    emptyList<DynamicUpdatedAuthor>() to true
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    val responseData =
+                        BiliHttpApi
+                            .getDynamicList(
+                                type = "video",
+                                page = page,
+                                offset = offset,
+                            ).getResponseData()
+                    val videos = DynamicVideoData.fromDynamicData(responseData)
+                    val authors = authorsRequest?.await()
+                    if (authors == null) {
+                        videos
+                    } else {
+                        videos.copy(updatedAuthors = authors.first, authorsError = authors.second)
+                    }
+                }
 
             ApiType.App -> {
                 // App 通道未就绪时给出明确异常，而不是在 !! 处抛 NPE，
@@ -349,7 +395,10 @@ class UserRepository(
                         },
                     )
                 }.getOrElse { handleGrpcException(it) }
-                    .let { DynamicVideoData.fromDynamicData(it) }
+                    .let { reply ->
+                        val data = DynamicVideoData.fromDynamicData(reply)
+                        if (offset.isEmpty()) data else data.copy(updatedAuthors = emptyList())
+                    }
             }
         }
 

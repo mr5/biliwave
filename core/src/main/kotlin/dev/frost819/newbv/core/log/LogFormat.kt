@@ -3,7 +3,7 @@ package dev.frost819.newbv.core.log
 /**
  * 日志格式定义。
  *
- * 统一 new BV 崩溃日志和手动日志的文件头格式。
+ * 统一 BiliWave 崩溃日志和手动日志的文件头格式。
  */
 object LogFormat {
     /**
@@ -27,7 +27,7 @@ object LogFormat {
         manufacturer: String,
     ): String =
         buildString {
-            appendLine("======== new BV Log ========")
+            appendLine("======== BiliWave Log ========")
             appendLine("App Version: $appVersion ($appVersionCode)")
             appendLine("Android Version: $androidVersion ($androidSdk)")
             appendLine("Device: $device")
@@ -49,7 +49,7 @@ object LogFormat {
         manufacturer: String,
     ): String =
         buildString {
-            appendLine("======== new BV Crash ========")
+            appendLine("======== BiliWave Crash ========")
             appendLine("App Version: $appVersion ($appVersionCode)")
             appendLine("Android Version: $androidVersion ($androidSdk)")
             appendLine("Device: $device")

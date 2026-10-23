@@ -4,11 +4,28 @@ import bilibili.app.dynamic.v2.DynModuleType
 import bilibili.app.dynamic.v2.ModuleDynamic
 import dev.frost819.newbv.biliapi.util.BiliLogger
 
+/** 关注作者的真实动态更新状态，直接来自 Web portal 或 App 顶部作者列表。 */
+data class DynamicUpdatedAuthor(
+    /** 作者 UID。 */
+    val mid: Long,
+    /** 作者昵称。 */
+    val name: String,
+    /** 作者头像 URL。 */
+    val face: String,
+    /** 服务端返回的未读更新标记。 */
+    val hasUpdate: Boolean,
+)
+
+/** 动态视频分页，以及首屏可选的关注作者更新列表。 */
 data class DynamicVideoData(
     val videos: List<DynamicVideo>,
     val hasMore: Boolean,
     val historyOffset: String,
     val updateBaseline: String,
+    /** 首屏作者列表；分页为空时调用方应保留原列表。 */
+    val updatedAuthors: List<DynamicUpdatedAuthor> = emptyList(),
+    /** 可选作者请求失败，视频列表仍可使用。 */
+    val authorsError: Boolean = false,
 ) {
     companion object {
         private val logger = BiliLogger
@@ -30,6 +47,10 @@ data class DynamicVideoData(
                 hasMore = data.dynamicList.hasMore,
                 historyOffset = data.dynamicList.historyOffset,
                 updateBaseline = data.dynamicList.updateBaseline,
+                updatedAuthors =
+                    data.videoUpList.listList.map {
+                        DynamicUpdatedAuthor(mid = it.uid, name = it.name, face = it.face, hasUpdate = it.hasUpdate)
+                    },
             ).also {
                 logger.info { "updateBaseline: ${data.dynamicList.updateBaseline}" }
                 logger.info { "historyOffset: ${data.dynamicList.historyOffset}" }

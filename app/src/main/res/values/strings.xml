@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">BV-ATV</string>
+    <string name="app_name">BiliWave</string>
 
     <!-- Login -->
     <string name="login_requesting">正在获取二维码…</string>

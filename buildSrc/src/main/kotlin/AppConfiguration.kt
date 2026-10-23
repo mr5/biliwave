@@ -6,7 +6,7 @@
  */
 object AppConfiguration {
     const val appId = "dev.frost819.newbv"
-    const val applicationId = "io.github.mr5.bvatv"
+    const val applicationId = "io.github.mr5.biliwave"
     const val compileSdk = 36
 
     // 当前自用重构以 Android 9 为最低兼容基线（用户指定）。
@@ -15,7 +15,7 @@ object AppConfiguration {
 
     private const val major = 0
     private const val minor = 1
-    private const val patch = 1
+    private const val patch = 3
     private const val hotFix = 0
 
     @Suppress("KotlinConstantConditions")

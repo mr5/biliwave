@@ -46,7 +46,7 @@ android {
         buildConfigField(
             "String",
             "UPDATE_REPOSITORY",
-            "\"${providers.gradleProperty("updateRepository").getOrElse("mr5/bv-atv")}\"",
+            "\"${providers.gradleProperty("updateRepository").getOrElse("mr5/biliwave")}\"",
         )
         buildConfigField(
             "boolean",
@@ -100,7 +100,7 @@ android {
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
                     output.outputFileName.set(
-                        "newBV_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.name}-${if (privateFontsOverride ?: (variant.buildType == "debug")) "apple" else "system"}-fonts.apk",
+                        "BiliWave_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.name}-${if (privateFontsOverride ?: (variant.buildType == "debug")) "apple" else "system"}-fonts.apk",
                     )
                 }
             }

@@ -66,24 +66,24 @@ jobs:
       - name: Verify APK
         run: |
           if [ "$RELEASE_BUILD" = true ]; then
-            python3 .github/scripts/verify_apk.py --fonts system --signed app/build/outputs/apk/release/*-system-fonts.apk
+            python3 .github/scripts/verify_apk.py --fonts system --signed app/build/outputs/apk/release/BiliWave_*-system-fonts.apk
           else
-            python3 .github/scripts/verify_apk.py --fonts system app/build/outputs/apk/debug/*-system-fonts.apk
+            python3 .github/scripts/verify_apk.py --fonts system app/build/outputs/apk/debug/BiliWave_*-system-fonts.apk
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: newBV-system-fonts-${{ github.sha }}
-          path: app/build/outputs/apk/**/*-system-fonts.apk
+          name: BiliWave-system-fonts-${{ github.sha }}
+          path: app/build/outputs/apk/**/BiliWave_*-system-fonts.apk
           if-no-files-found: error
       - name: Publish to this private repository
         if: env.RELEASE_BUILD == 'true'
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" app/build/outputs/apk/release/*-system-fonts.apk --repo "$GITHUB_REPOSITORY"
+            gh release upload "$RELEASE_TAG" app/build/outputs/apk/release/BiliWave_*-system-fonts.apk --repo "$GITHUB_REPOSITORY"
           else
             GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/generate_release_body.py release_body.md
-            gh release create "$RELEASE_TAG" app/build/outputs/apk/release/*-system-fonts.apk --repo "$GITHUB_REPOSITORY" --verify-tag --title "BV-ATV ${RELEASE_TAG#v}" --notes-file release_body.md
+            gh release create "$RELEASE_TAG" app/build/outputs/apk/release/BiliWave_*-system-fonts.apk --repo "$GITHUB_REPOSITORY" --verify-tag --title "BiliWave ${RELEASE_TAG#v}" --notes-file release_body.md
           fi
       - name: Remove signing material
         if: always()

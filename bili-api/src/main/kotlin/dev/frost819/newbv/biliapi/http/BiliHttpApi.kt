@@ -18,6 +18,7 @@ import dev.frost819.newbv.biliapi.http.entity.BiliResponseWithoutData
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuResponse
 import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicData
+import dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicPortalData
 import dev.frost819.newbv.biliapi.http.entity.history.HistoryData
 import dev.frost819.newbv.biliapi.http.entity.home.RcmdIndexData
 import dev.frost819.newbv.biliapi.http.entity.home.RcmdTopData
@@ -681,6 +682,16 @@ object BiliHttpApi {
                 parameter("page", page)
                 offset?.let { parameter("offset", offset) }
             }.body()
+
+    /**
+     * 获取关注作者的最近更新列表，需要 SESSDATA Cookie（由客户端注入）。
+     *
+     * 端点：GET /x/polymer/web-dynamic/v1/portal，无需 WBI 签名。
+     * 对应文档：bilibili-API-collect/docs/dynamic/get_dynamic_detail.md 的「最近更新UP主列表」。
+     * 接口错误码交由 BiliResponse.getResponseData 统一处理。
+     */
+    suspend fun getDynamicPortal(): BiliResponse<DynamicPortalData> =
+        client.get("/x/polymer/web-dynamic/v1/portal").body()
 
     /**
      * 获取用户[uid]的详细信息。

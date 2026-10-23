@@ -2,6 +2,7 @@ package dev.frost819.newbv.biliapi.entity.user
 
 import bilibili.app.dynamic.v2.DynModuleType
 import bilibili.app.dynamic.v2.cardVideoDynList
+import bilibili.app.dynamic.v2.cardVideoUpList
 import bilibili.app.dynamic.v2.dynVideoReply
 import bilibili.app.dynamic.v2.dynamicItem
 import bilibili.app.dynamic.v2.mdlDynArchive
@@ -10,6 +11,7 @@ import bilibili.app.dynamic.v2.module
 import bilibili.app.dynamic.v2.moduleAuthor
 import bilibili.app.dynamic.v2.moduleDesc
 import bilibili.app.dynamic.v2.moduleDynamic
+import bilibili.app.dynamic.v2.upListItem
 import bilibili.app.dynamic.v2.userInfo
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
@@ -21,6 +23,37 @@ import org.junit.jupiter.api.Test
  * 以及 `fromDynamicData(DynVideoReply)` 的字段映射。
  */
 class DynamicGrpcConversionTest {
+    @Test
+    fun `grpc top authors map actual update flags without needing feed videos`() {
+        val reply =
+            dynVideoReply {
+                videoUpList =
+                    cardVideoUpList {
+                        list +=
+                            upListItem {
+                                uid = 123L
+                                name = "Updated"
+                                face = "https://example.com/123.png"
+                                hasUpdate = true
+                            }
+                        list +=
+                            upListItem {
+                                uid = 456L
+                                name = "Read"
+                                hasUpdate = false
+                            }
+                    }
+            }
+
+        val result = DynamicVideoData.fromDynamicData(reply)
+
+        assertThat(result.videos).isEmpty()
+        assertThat(result.updatedAuthors.map { it.mid }).containsExactly(123L, 456L).inOrder()
+        assertThat(result.updatedAuthors.map { it.hasUpdate }).containsExactly(true, false).inOrder()
+        assertThat(result.updatedAuthors.first().name).isEqualTo("Updated")
+        assertThat(result.updatedAuthors.first().face).isEqualTo("https://example.com/123.png")
+    }
+
     @Test
     fun `fromDynamicVideoItem grpc archive maps all fields`() {
         val item =

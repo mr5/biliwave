@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- The complete mark fits inside the adaptive icon's 66dp safe circle. -->
-    <group android:translateX="27.6" android:translateY="27.6" android:scaleX="2.2" android:scaleY="2.2">
-        <path android:fillColor="#FFFFFF" android:pathData="M8 11h2v4H8zm6 0h2v4h-2zM4 6h16v2H4zm0 14h16v2H4zM2 8h2v12H2zm18 0h2v12h-2zM9 4h2v2H9zm4 0h2v2h-2zm2-2h2v2h-2zM7 2h2v2H7z" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:translateX="202" android:translateY="202">
+        <path android:pathData="M238 210 L174 136" android:fillColor="#00000000" android:strokeColor="#1296DB" android:strokeWidth="36" android:strokeLineCap="round" />
+        <path android:pathData="M382 210 L446 136" android:fillColor="#00000000" android:strokeColor="#1296DB" android:strokeWidth="36" android:strokeLineCap="round" />
+        <path android:pathData="M151 202 C99 202 69 225 61 271 C51 328 51 431 61 479 C70 520 100 536 151 536 C240 541 380 541 469 536 C521 533 551 514 559 474 C570 425 570 327 559 271 C550 226 523 202 470 202 C393 195 227 195 151 202 Z" android:fillColor="#1296DB" />
+        <path android:pathData="M241 282 C241 264 260 254 275 263 L426 348 C443 357 443 374 426 383 L275 469 C260 478 241 469 241 450 Z" android:fillColor="#FFFFFF" />
     </group>
 </vector>

@@ -21,7 +21,7 @@ class LogFormatTest {
                 model = "Pixel 8",
                 manufacturer = "Google",
             )
-        assertThat(header).contains("new BV Log")
+        assertThat(header).contains("BiliWave Log")
         assertThat(header).contains("App Version: 1.0.0 (100)")
         assertThat(header).contains("Android Version: 14 (34)")
         assertThat(header).contains("Device: Pixel")
@@ -41,7 +41,7 @@ class LogFormatTest {
                 model = "Pixel 8",
                 manufacturer = "Google",
             )
-        assertThat(header).contains("new BV Crash")
+        assertThat(header).contains("BiliWave Crash")
         assertThat(header).contains("Recent application logs are included below from Logcat:")
     }
 }

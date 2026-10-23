@@ -347,9 +347,11 @@ class GithubReleaseTest {
     }
 
     @Test
-    fun `versionLabel strips newBV prefix to match BuildConfig version format`() {
-        val release = releaseWithName("newBV 1.1.0.r145.0b1c2d3e")
-        assertThat(release.versionLabel).isEqualTo("1.1.0.r145.0b1c2d3e")
+    fun `versionLabel strips current and historical brand prefixes`() {
+        listOf("BiliWave", "BV-ATV", "newBV").forEach { brand ->
+            val release = releaseWithName("$brand 1.1.0.r145.0b1c2d3e")
+            assertThat(release.versionLabel).isEqualTo("1.1.0.r145.0b1c2d3e")
+        }
     }
 
     @Test
@@ -364,23 +366,41 @@ class GithubReleaseTest {
             releaseWithName("test").copy(
                 assets =
                     listOf(
-                        updateAsset("newBV_201_1.0_release-system-fonts.apk"),
-                        updateAsset("newBV_202_1.0_debug-apple-fonts.apk"),
-                        updateAsset("newBV_200_1.0_release-apple-fonts.apk"),
-                        updateAsset("newBV_203_1.0_release-apple-fonts.apk"),
+                        updateAsset("BiliWave_201_1.0_release-system-fonts.apk"),
+                        updateAsset("BiliWave_202_1.0_debug-apple-fonts.apk"),
+                        updateAsset("BiliWave_200_1.0_release-apple-fonts.apk"),
+                        updateAsset("BiliWave_203_1.0_release-apple-fonts.apk"),
+                        updateAsset("BiliWave_204_1.0_debug-system-fonts.apk"),
+                        updateAsset("newBV_999_1.0_release-system-fonts.apk"),
                     ),
             )
         assertThat(release.selectUpdateAsset(debug = false, privateFonts = true)?.versionCode).isEqualTo(203)
         assertThat(release.selectUpdateAsset(debug = true, privateFonts = true)?.versionCode).isEqualTo(202)
         assertThat(release.selectUpdateAsset(debug = false, privateFonts = false)?.versionCode).isEqualTo(201)
+        assertThat(release.selectUpdateAsset(debug = true, privateFonts = false)?.versionCode).isEqualTo(204)
     }
 
     @Test
-    fun `legacy assets only update system fonts and retain build type`() {
-        val release = releaseWithName("test").copy(assets = listOf(updateAsset("newBV_200_1.0_release.apk")))
-        assertThat(release.selectUpdateAsset(debug = false, privateFonts = false)?.versionCode).isEqualTo(200)
-        assertThat(release.selectUpdateAsset(debug = false, privateFonts = true)).isNull()
-        assertThat(release.selectUpdateAsset(debug = true, privateFonts = false)).isNull()
+    fun `historical application packages and assets without font markers are rejected`() {
+        val release =
+            releaseWithName("test").copy(
+                assets =
+                    listOf(
+                        updateAsset("newBV_999_1.0_release-system-fonts.apk"),
+                        updateAsset("newBV_999_1.0_release-apple-fonts.apk"),
+                        updateAsset("newBV_999_1.0_debug-system-fonts.apk"),
+                        updateAsset("newBV_999_1.0_debug-apple-fonts.apk"),
+                        updateAsset("newBV_999_1.0_release.apk"),
+                        updateAsset("BiliWave_200_1.0_release.apk"),
+                    ),
+            )
+        listOf(false, true).forEach { debug ->
+            listOf(false, true).forEach { privateFonts ->
+                assertThat(release.selectUpdateAsset(debug, privateFonts)).isNull()
+            }
+        }
+        assertThat(updateAsset("newBV_999_1.0_release-system-fonts.apk").versionCode).isNull()
+        assertThat(updateAsset("BiliWave_203_1.0_release-apple-fonts.apk").versionCode).isEqualTo(203)
     }
 
     @Test
@@ -389,12 +409,12 @@ class GithubReleaseTest {
             releaseWithName("test").copy(
                 assets =
                     listOf(
-                        updateAsset("newBV_bad_1.0_release.apk"),
-                        updateAsset("newBV_999999999999_1.0_release.apk"),
-                        updateAsset("newBV_200_1.0_release.apk.sha256"),
-                        updateAsset("newBV_200_1.0_release.apk").copy(state = "open"),
+                        updateAsset("BiliWave_bad_1.0_release-system-fonts.apk"),
+                        updateAsset("BiliWave_999999999999_1.0_release-system-fonts.apk"),
+                        updateAsset("BiliWave_200_1.0_release-system-fonts.apk.sha256"),
+                        updateAsset("BiliWave_200_1.0_release-system-fonts.apk").copy(state = "open"),
                         updateAsset(
-                            "newBV_200_1.0_release.apk",
+                            "BiliWave_200_1.0_release-system-fonts.apk",
                         ).copy(browserDownloadUrl = "https://example.com/file.apk"),
                     ),
             )
@@ -404,7 +424,7 @@ class GithubReleaseTest {
 
     private fun updateAsset(name: String) =
         GithubRelease.Asset(
-            browserDownloadUrl = "https://github.com/mr5/bv-atv/releases/download/test/$name",
+            browserDownloadUrl = "https://github.com/mr5/biliwave/releases/download/test/$name",
             contentType = "application/vnd.android.package-archive",
             downloadCount = 0,
             id = 1,

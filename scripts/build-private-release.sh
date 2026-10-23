@@ -13,4 +13,4 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$tag^{commit}")"
 test -z "$(git status --porcelain --untracked-files=no)"
 export NEWBV_VERSION_BASE="${tag#v}"
 ./gradlew :app:assembleRelease -PprivateFonts=true
-python3 .github/scripts/verify_apk.py --fonts apple --signed --compare-apk "$system_apk" app/build/outputs/apk/release/*-apple-fonts.apk
+python3 .github/scripts/verify_apk.py --fonts apple --signed --compare-apk "$system_apk" app/build/outputs/apk/release/BiliWave_*-apple-fonts.apk

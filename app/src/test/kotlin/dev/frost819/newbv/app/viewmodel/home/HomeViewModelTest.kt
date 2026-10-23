@@ -13,6 +13,7 @@ import dev.frost819.newbv.biliapi.entity.rank.PopularSource
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoData
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
+import dev.frost819.newbv.biliapi.entity.user.DynamicUpdatedAuthor
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideo
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideoData
 import dev.frost819.newbv.biliapi.repositories.RecommendVideoRepository
@@ -151,6 +152,170 @@ class HomeViewModelTest {
         if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
     }
+
+    private fun updatedAuthor(
+        mid: Long,
+        updated: Boolean = true,
+        name: String = "作者$mid",
+    ) = DynamicUpdatedAuthor(mid = mid, name = name, face = "https://example.invalid/$mid.jpg", hasUpdate = updated)
+
+    @Test
+    fun `dynamic authors retain server order filter unread and survive video pagination`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            coEvery { userRepo.getDynamicVideos(1, any(), any(), any()) } returns
+                DynamicVideoData(
+                    listOf(fakeDynamicVideo(10)),
+                    true,
+                    "next",
+                    "baseline",
+                    updatedAuthors =
+                        listOf(
+                            updatedAuthor(7),
+                            updatedAuthor(2, false),
+                            updatedAuthor(5),
+                            updatedAuthor(7),
+                            updatedAuthor(0),
+                            updatedAuthor(9, name = ""),
+                        ),
+                )
+            viewModel.updateLoginState(true)
+            advanceUntilIdle()
+            assertThat(
+                viewModel.uiState.value.dynamicUpdatedAuthors
+                    .map { it.mid },
+            ).containsExactly(7L, 5L).inOrder()
+            coEvery { userRepo.getDynamicVideos(2, "next", "baseline", any()) } returns
+                DynamicVideoData(
+                    listOf(fakeDynamicVideo(11)),
+                    false,
+                    "end",
+                    "base2",
+                    updatedAuthors = listOf(updatedAuthor(99)),
+                )
+            viewModel.loadDynamic()
+            advanceUntilIdle()
+            assertThat(
+                viewModel.uiState.value.dynamicUpdatedAuthors
+                    .map { it.mid },
+            ).containsExactly(7L, 5L).inOrder()
+            assertThat(
+                viewModel.uiState.value.dynamicItems
+                    .map { it.aid },
+            ).containsExactly(10L, 11L).inOrder()
+        }
+
+    @Test
+    fun `author retry preserves loaded videos and their pagination cursor`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            coEvery { userRepo.getDynamicVideos(1, any(), any(), any()) } returns
+                DynamicVideoData(listOf(fakeDynamicVideo(10)), true, "video-next", "video-base", authorsError = true)
+            viewModel.updateLoginState(true)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.dynamicAuthorsError).isTrue()
+            assertThat(viewModel.uiState.value.dynamicError).isFalse()
+            coEvery { userRepo.getDynamicVideos(1, "", "", any()) } returns
+                DynamicVideoData(
+                    listOf(fakeDynamicVideo(999)),
+                    false,
+                    "ignore-next",
+                    "ignore-base",
+                    updatedAuthors = listOf(updatedAuthor(8)),
+                )
+            viewModel.retryDynamicAuthors()
+            advanceUntilIdle()
+            assertThat(
+                viewModel.uiState.value.dynamicItems
+                    .map { it.aid },
+            ).containsExactly(10L)
+            assertThat(
+                viewModel.uiState.value.dynamicUpdatedAuthors
+                    .map { it.mid },
+            ).containsExactly(8L)
+            assertThat(viewModel.uiState.value.dynamicAuthorsError).isFalse()
+            assertThat(viewModel.uiState.value.dynamicAuthorsLoading).isFalse()
+            viewModel.loadDynamic()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { userRepo.getDynamicVideos(2, "video-next", "video-base", any()) }
+        }
+
+    @Test
+    fun `empty refreshed author response clears old unread authors without making red dots`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            coEvery { userRepo.getDynamicVideos(any(), any(), any(), any()) } returns
+                DynamicVideoData(listOf(fakeDynamicVideo(10)), false, "", "", updatedAuthors = listOf(updatedAuthor(8)))
+            viewModel.updateLoginState(true)
+            advanceUntilIdle()
+            coEvery { userRepo.getDynamicVideos(any(), any(), any(), any()) } returns
+                DynamicVideoData(emptyList(), false, "", "", updatedAuthors = listOf(updatedAuthor(8, false)))
+            viewModel.refreshDynamic()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.dynamicUpdatedAuthors).isEmpty()
+            assertThat(viewModel.uiState.value.dynamicAuthorsError).isFalse()
+            assertThat(viewModel.uiState.value.dynamicAuthorsLoading).isFalse()
+        }
+
+    @Test
+    fun `logout prevents an uncancellable author retry from repopulating the previous account`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.updateLoginState(true)
+            advanceUntilIdle()
+            val pending = CompletableDeferred<DynamicVideoData>()
+            coEvery { userRepo.getDynamicVideos(1, "", "", any()) } coAnswers
+                { withContext(NonCancellable) { pending.await() } }
+            viewModel.retryDynamicAuthors()
+            runCurrent()
+            assertThat(viewModel.uiState.value.dynamicAuthorsLoading).isTrue()
+            viewModel.updateLoginState(false)
+            pending.complete(DynamicVideoData(emptyList(), false, "", "", updatedAuthors = listOf(updatedAuthor(77))))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.isLogin).isFalse()
+            assertThat(viewModel.uiState.value.dynamicUpdatedAuthors).isEmpty()
+            assertThat(viewModel.uiState.value.dynamicAuthorsLoading).isFalse()
+            assertThat(viewModel.uiState.value.dynamicAuthorsError).isFalse()
+        }
+
+    @Test
+    fun `refresh supersedes a late author retry while keeping the fresh feed author list`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.updateLoginState(true)
+            advanceUntilIdle()
+            val pending = CompletableDeferred<DynamicVideoData>()
+            coEvery { userRepo.getDynamicVideos(1, "", "", any()) } coAnswers
+                { withContext(NonCancellable) { pending.await() } }
+            viewModel.retryDynamicAuthors()
+            runCurrent()
+            coEvery { userRepo.getDynamicVideos(1, "", "", any()) } returns
+                DynamicVideoData(
+                    listOf(fakeDynamicVideo(42)),
+                    false,
+                    "fresh",
+                    "new",
+                    updatedAuthors = listOf(updatedAuthor(6)),
+                )
+            viewModel.refreshDynamic()
+            runCurrent()
+            pending.complete(DynamicVideoData(emptyList(), false, "", "", updatedAuthors = listOf(updatedAuthor(77))))
+            advanceUntilIdle()
+            assertThat(
+                viewModel.uiState.value.dynamicUpdatedAuthors
+                    .map { it.mid },
+            ).containsExactly(6L)
+            assertThat(
+                viewModel.uiState.value.dynamicItems
+                    .map { it.aid },
+            ).containsExactly(42L)
+            assertThat(viewModel.uiState.value.dynamicAuthorsLoading).isFalse()
+        }
 
     @Test
     fun `init loads recommend and popular`() =

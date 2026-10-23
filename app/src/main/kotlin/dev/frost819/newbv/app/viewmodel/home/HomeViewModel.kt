@@ -8,6 +8,7 @@ import dev.frost819.newbv.biliapi.entity.home.RecommendPage
 import dev.frost819.newbv.biliapi.entity.rank.PopularSource
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
+import dev.frost819.newbv.biliapi.entity.user.DynamicUpdatedAuthor
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideo
 import dev.frost819.newbv.biliapi.repositories.RecommendVideoRepository
 import dev.frost819.newbv.biliapi.repositories.UserRepository
@@ -16,6 +17,7 @@ import dev.frost819.newbv.data.datastore.HomeTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -52,6 +54,9 @@ data class HomeUiState(
     val dynamicLoading: Boolean = false,
     val dynamicHasMore: Boolean = true,
     val dynamicError: Boolean = false,
+    val dynamicUpdatedAuthors: List<DynamicUpdatedAuthor> = emptyList(),
+    val dynamicAuthorsLoading: Boolean = false,
+    val dynamicAuthorsError: Boolean = false,
     val isLogin: Boolean = false,
     val currentUid: Long = 0L,
 )
@@ -94,6 +99,8 @@ class HomeViewModel
         private var recommendGeneration = 0L
         private var popularGeneration = 0L
         private var dynamicGeneration = 0L
+        private var dynamicAuthorsGeneration = 0L
+        private var dynamicAuthorsJob: Job? = null
         private var recommendJob: Deferred<Boolean>? = null
         private var popularJob: Deferred<Boolean>? = null
         private var dynamicJob: Deferred<Boolean>? = null
@@ -302,7 +309,21 @@ class HomeViewModel
             val page = dynamicCurrentPage + 1
             val offset = dynamicHistoryOffset.orEmpty()
             val baseline = dynamicUpdateBaseline.orEmpty()
-            _uiState.update { it.copy(dynamicLoading = true, dynamicError = false) }
+            val authorsGeneration =
+                if (page == 1) {
+                    dynamicAuthorsJob?.cancel()
+                    ++dynamicAuthorsGeneration
+                } else {
+                    dynamicAuthorsGeneration
+                }
+            _uiState.update {
+                it.copy(
+                    dynamicLoading = true,
+                    dynamicError = false,
+                    dynamicAuthorsLoading = if (page == 1) true else it.dynamicAuthorsLoading,
+                    dynamicAuthorsError = if (page == 1) false else it.dynamicAuthorsError,
+                )
+            }
             return viewModelScope
                 .async {
                     try {
@@ -316,19 +337,59 @@ class HomeViewModel
                         dynamicHistoryOffset = data.historyOffset
                         dynamicUpdateBaseline = data.updateBaseline
                         _uiState.update {
-                            it.copy(dynamicItems = it.dynamicItems + data.videos, dynamicHasMore = data.hasMore)
+                            it.copy(
+                                dynamicItems = it.dynamicItems + data.videos,
+                                dynamicHasMore = data.hasMore,
+                                dynamicUpdatedAuthors =
+                                    if (page == 1 &&
+                                        authorsGeneration == dynamicAuthorsGeneration &&
+                                        !data.authorsError
+                                    ) {
+                                        updatedDynamicAuthors(data.updatedAuthors)
+                                    } else {
+                                        it.dynamicUpdatedAuthors
+                                    },
+                                dynamicAuthorsError =
+                                    if (page == 1 &&
+                                        authorsGeneration == dynamicAuthorsGeneration
+                                    ) {
+                                        data.authorsError
+                                    } else {
+                                        it.dynamicAuthorsError
+                                    },
+                            )
                         }
-                        true
+                        !data.authorsError
                     } catch (error: TimeoutCancellationException) {
                         dynamicFailure(error, requestGeneration)
+                        if (page == 1 && authorsGeneration == dynamicAuthorsGeneration) {
+                            _uiState.update { it.copy(dynamicAuthorsError = true) }
+                        }
                         false
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
                         dynamicFailure(error, requestGeneration)
+                        if (page == 1 && authorsGeneration == dynamicAuthorsGeneration) {
+                            _uiState.update { it.copy(dynamicAuthorsError = true) }
+                        }
                         false
                     } finally {
-                        if (requestGeneration == dynamicGeneration) _uiState.update { it.copy(dynamicLoading = false) }
+                        if (requestGeneration == dynamicGeneration) {
+                            _uiState.update {
+                                it.copy(
+                                    dynamicLoading = false,
+                                    dynamicAuthorsLoading =
+                                        if (page == 1 &&
+                                            authorsGeneration == dynamicAuthorsGeneration
+                                        ) {
+                                            false
+                                        } else {
+                                            it.dynamicAuthorsLoading
+                                        },
+                                )
+                            }
+                        }
                     }
                 }.also { dynamicJob = it }
         }
@@ -346,6 +407,56 @@ class HomeViewModel
         fun refreshDynamic() {
             requestDynamic(reset = true)
         }
+
+        /** 独立重试更新作者列表；不替换视频、分页游标或视频滚动状态。 */
+        fun retryDynamicAuthors() {
+            if (!_uiState.value.isLogin || _uiState.value.dynamicAuthorsLoading) return
+            dynamicAuthorsJob?.cancel()
+            val generation = ++dynamicAuthorsGeneration
+            val feedGeneration = dynamicGeneration
+            _uiState.update { it.copy(dynamicAuthorsLoading = true) }
+            dynamicAuthorsJob =
+                viewModelScope.launch {
+                    try {
+                        val data =
+                            withTimeout(LOAD_TIMEOUT_MS) {
+                                userRepository.getDynamicVideos(1, "", "", prefApiType())
+                            }
+                        currentCoroutineContext().ensureActive()
+                        if (generation != dynamicAuthorsGeneration || feedGeneration != dynamicGeneration) return@launch
+                        _uiState.update {
+                            it.copy(
+                                dynamicUpdatedAuthors =
+                                    if (data.authorsError) {
+                                        it.dynamicUpdatedAuthors
+                                    } else {
+                                        updatedDynamicAuthors(
+                                            data.updatedAuthors,
+                                        )
+                                    },
+                                dynamicAuthorsError = data.authorsError,
+                            )
+                        }
+                    } catch (_: TimeoutCancellationException) {
+                        if (generation == dynamicAuthorsGeneration && feedGeneration == dynamicGeneration) {
+                            _uiState.update { it.copy(dynamicAuthorsError = true) }
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        if (generation == dynamicAuthorsGeneration && feedGeneration == dynamicGeneration) {
+                            _uiState.update { it.copy(dynamicAuthorsError = true) }
+                        }
+                    } finally {
+                        if (generation == dynamicAuthorsGeneration && feedGeneration == dynamicGeneration) {
+                            _uiState.update { it.copy(dynamicAuthorsLoading = false) }
+                        }
+                    }
+                }
+        }
+
+        private fun updatedDynamicAuthors(authors: List<DynamicUpdatedAuthor>): List<DynamicUpdatedAuthor> =
+            authors.filter { it.hasUpdate && it.mid > 0 && it.name.isNotBlank() }.distinctBy { it.mid }
 
         /**
          * 刷新当前 Tab 并等待本次所有首屏请求；任一补页失败返回 false，空内容成功。
@@ -413,6 +524,8 @@ class HomeViewModel
                 if (_uiState.value.dynamicItems.isEmpty()) loadDynamic()
             } else {
                 dynamicGeneration++
+                dynamicAuthorsGeneration++
+                dynamicAuthorsJob?.cancel()
                 dynamicJob?.cancel()
                 dynamicCurrentPage = 0
                 dynamicHistoryOffset = null
@@ -420,6 +533,9 @@ class HomeViewModel
                 _uiState.update {
                     it.copy(
                         dynamicItems = emptyList(),
+                        dynamicUpdatedAuthors = emptyList(),
+                        dynamicAuthorsLoading = false,
+                        dynamicAuthorsError = false,
                         dynamicHasMore = true,
                         dynamicError = false,
                         dynamicLoading = false,
@@ -437,7 +553,14 @@ class HomeViewModel
          * @param uid 新用户 UID。
          */
         private fun onUserSwitched(uid: Long) {
-            _uiState.update { it.copy(currentUid = uid) }
+            _uiState.update {
+                it.copy(
+                    currentUid = uid,
+                    dynamicUpdatedAuthors = emptyList(),
+                    dynamicAuthorsLoading = false,
+                    dynamicAuthorsError = false,
+                )
+            }
             refreshRecommend()
             refreshPopular()
             refreshDynamic()
