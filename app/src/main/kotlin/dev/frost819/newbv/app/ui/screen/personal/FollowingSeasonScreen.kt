@@ -39,11 +39,13 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videocard.SeasonCard
 import dev.frost819.newbv.app.ui.component.videocard.SeasonCardData
 import dev.frost819.newbv.app.ui.navigation.PgcFeatureRoute
+import dev.frost819.newbv.app.viewmodel.personal.PersonalUiState
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
 import dev.frost819.newbv.biliapi.entity.season.FollowingSeasonStatus
 import dev.frost819.newbv.biliapi.entity.season.FollowingSeasonType
@@ -55,7 +57,7 @@ import kotlinx.coroutines.flow.filter
 /**
  * 追番页面。
  *
- * 5 列网格 + 无限滚动 + 菜单键筛选弹窗。
+ * 个人侧栏右侧的 4 列网格 + 无限滚动 + 菜单键筛选弹窗。
  *
  * @param viewModel 个人页 ViewModel。
  * @param navController 导航控制器。
@@ -64,37 +66,69 @@ import kotlinx.coroutines.flow.filter
 @Composable
 fun FollowingSeasonScreen(
     modifier: Modifier = Modifier,
+    entryType: FollowingSeasonType = FollowingSeasonType.Bangumi,
     viewModel: PersonalViewModel,
     navController: NavController,
     focusSaver: FocusSaver,
 ) {
     val state by viewModel.uiState.collectAsState()
+    val refreshRegistry = LocalTabRefreshRegistry.current
+    LaunchedEffect(entryType) { viewModel.selectFollowingSection(entryType) }
+    FollowingSeasonContent(
+        modifier = modifier,
+        state =
+            if (state.followingSection == entryType) {
+                state
+            } else {
+                PersonalUiState(followingType = entryType, followingSection = entryType, followingLoading = true)
+            },
+        focusSaver = focusSaver,
+        onLoadMore = viewModel::loadFollowingSeasons,
+        onSeasonClick = { navController.navigate(PgcFeatureRoute(seasonId = it)) },
+        onFilterChange = { type, status ->
+            refreshRegistry?.cancel()
+            viewModel.setFollowingFilter(type, status)
+        },
+    )
+}
+
+/** 追番列表与筛选入口；空结果时仍可更换类型和观看状态。 */
+@Composable
+internal fun FollowingSeasonContent(
+    state: PersonalUiState,
+    focusSaver: FocusSaver,
+    onLoadMore: () -> Unit,
+    onSeasonClick: (Long) -> Unit,
+    onFilterChange: (FollowingSeasonType, FollowingSeasonStatus) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val gridState = rememberLazyGridState()
     var showFilter by remember { mutableStateOf(false) }
 
-    if (state.followingSeasons.isEmpty() && !state.followingLoading && !state.followingError) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.tv.material3.Text(
-                text = "没有追番",
-                color = androidx.tv.material3.MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        return
-    }
-
-    LaunchedEffect(gridState) {
+    LaunchedEffect(
+        gridState,
+        state.followingSection,
+        state.followingType,
+        state.followingStatus,
+        state.followingSeasons.size,
+        state.followingLoading,
+        state.followingHasMore,
+        state.followingError,
+    ) {
         snapshotFlow {
             gridState.layoutInfo.visibleItemsInfo
                 .lastOrNull()
                 ?.index
         }.distinctUntilChanged()
             .filter { index ->
-                index != null && index >= state.followingSeasons.size - 30
+                val canLoad =
+                    !state.followingLoading &&
+                        !state.followingError &&
+                        state.followingHasMore &&
+                        state.followingSeasons.isNotEmpty()
+                canLoad && index != null && index >= state.followingSeasons.size - 30
             }.collect {
-                viewModel.loadFollowingSeasons()
+                onLoadMore()
             }
     }
 
@@ -112,8 +146,8 @@ fun FollowingSeasonScreen(
     ) {
         TvLazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(5),
-            contentPadding = PaddingValues(24.dp),
+            columns = GridCells.Fixed(4),
+            contentPadding = PaddingValues(start = 30.dp, top = 16.dp, end = 40.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -124,12 +158,15 @@ fun FollowingSeasonScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "追番",
+                        text = if (state.followingType == FollowingSeasonType.Cinema) "追剧" else "追番",
                         style = MaterialTheme.typography.titleLarge,
                     )
                     IconButton(
                         onClick = { showFilter = true },
-                        modifier = Modifier.touchClickable(onClick = { showFilter = true }),
+                        modifier =
+                            Modifier
+                                .focusSaverItem(focusSaver, "following_filter_${state.followingSection.name}")
+                                .touchClickable(onClick = { showFilter = true }),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.FilterList,
@@ -153,20 +190,35 @@ fun FollowingSeasonScreen(
                     }
                 SeasonCard(
                     data = cardData,
-                    onClick = {
-                        navController.navigate(PgcFeatureRoute(seasonId = item.seasonId.toLong()))
-                    },
-                    modifier = Modifier.focusSaverItem(focusSaver, "season_$index"),
+                    onClick = { onSeasonClick(item.seasonId.toLong()) },
+                    modifier =
+                        Modifier.focusSaverItem(
+                            focusSaver,
+                            followingFocusKey(state, item.seasonId),
+                        ),
                 )
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ListFooterTip(
-                    isLoading = state.followingLoading,
-                    isError = state.followingError,
-                    hasMore = state.followingHasMore,
-                    itemsIsEmpty = state.followingSeasons.isEmpty(),
-                )
+                if (state.followingSeasons.isEmpty() &&
+                    state.followingLoaded &&
+                    !state.followingLoading &&
+                    !state.followingError
+                ) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (state.followingType == FollowingSeasonType.Cinema) "没有追剧" else "没有追番",
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                } else {
+                    ListFooterTip(
+                        isLoading = state.followingLoading || (!state.followingLoaded && !state.followingError),
+                        isError = state.followingError,
+                        hasMore = state.followingHasMore,
+                        itemsIsEmpty = state.followingSeasons.isEmpty(),
+                    )
+                }
             }
         }
     }
@@ -176,7 +228,7 @@ fun FollowingSeasonScreen(
             currentType = state.followingType,
             currentStatus = state.followingStatus,
             onApply = { type, status ->
-                viewModel.setFollowingFilter(type, status)
+                onFilterChange(type, status)
                 showFilter = false
             },
             onDismiss = { showFilter = false },
@@ -320,4 +372,12 @@ private fun FilterChip(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
+}
+
+private fun followingFocusKey(
+    state: PersonalUiState,
+    seasonId: Int,
+): String {
+    val context = "${state.followingSection}_${state.followingType}_${state.followingStatus}"
+    return "following_${context}_$seasonId"
 }

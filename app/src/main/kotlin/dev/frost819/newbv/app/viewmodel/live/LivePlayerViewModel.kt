@@ -1,11 +1,13 @@
 package dev.frost819.newbv.app.viewmodel.live
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
 import com.kuaishou.akdanmaku.data.DanmakuItemData
 import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -304,6 +306,7 @@ class LivePlayerViewModel
          * 以 500ms 间隔从播放器读取属性，组合成 debug 字符串。
          * 设置关闭时不启动，避免无谓开销。
          */
+        @OptIn(UnstableApi::class)
         private fun startDebugInfoUpdater() {
             if (!Prefs.showPlayerDebugInfo) return
             if (debugInfoJob?.isActive == true) return

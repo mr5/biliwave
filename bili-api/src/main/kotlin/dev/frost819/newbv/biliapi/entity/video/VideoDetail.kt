@@ -29,6 +29,8 @@ data class VideoDetail(
     val history: History,
     val playerIcon: PlayerIcon? = null,
     val isUpowerExclusive: Boolean = false,
+    /** 详情原响应中的 UP 粉丝数；0 是真实零值，缺少对应资料或非法值时为 null。 */
+    val authorFollowerCount: Long? = null,
 ) {
     companion object {
         fun fromViewReply(viewReply: ViewReply): VideoDetail {
@@ -43,6 +45,14 @@ data class VideoDetail(
                     description = viewReply.arc.desc,
                     stat = Stat.fromStat(viewReply.arc.stat),
                     author = Author.fromAuthor(viewReply.arc.author),
+                    authorFollowerCount =
+                        if (viewReply.hasOwnerExt()) {
+                            viewReply.ownerExt.fans.takeIf {
+                                it >= 0L
+                            }
+                        } else {
+                            null
+                        },
                     pages = viewReply.pagesList.map { VideoPage.fromViewPage(it) },
                     ugcSeason = viewReply.ugcSeasonOrNull?.let { UgcSeason.fromUgcSeason(it) },
                     relatedVideos = viewReply.relatesList.map { RelatedVideo.fromRelate(it) },
@@ -70,6 +80,13 @@ data class VideoDetail(
                     description = viewReply.activitySeason.arc.desc,
                     stat = Stat.fromStat(viewReply.activitySeason.arc.stat),
                     author = Author.fromAuthor(viewReply.activitySeason.arc.author),
+                    authorFollowerCount =
+                        if (viewReply.activitySeason.hasOwnerExt()) {
+                            viewReply.activitySeason.ownerExt.fans
+                                .takeIf { it >= 0L }
+                        } else {
+                            null
+                        },
                     pages = viewReply.activitySeason.pagesList.map { VideoPage.fromViewPage(it) },
                     ugcSeason =
                         viewReply.activitySeason.ugcSeasonOrNull?.let {
@@ -112,6 +129,12 @@ data class VideoDetail(
                 description = videoDetail.view.desc,
                 stat = Stat.fromVideoStat(videoDetail.view.stat),
                 author = Author.fromVideoOwner(videoDetail.view.owner),
+                authorFollowerCount =
+                    videoDetail.card.follower.toLong().takeIf { count ->
+                        count >= 0L &&
+                            videoDetail.card.card.mid
+                                .toLongOrNull() == videoDetail.view.owner.mid
+                    },
                 pages = videoDetail.view.pages.map { VideoPage.fromVideoPage(it) },
                 ugcSeason = videoDetail.view.ugcSeason?.let { UgcSeason.fromUgcSeason(it) },
                 relatedVideos =

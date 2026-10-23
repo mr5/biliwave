@@ -36,6 +36,7 @@ class DynamicGrpcConversionTest {
                                     userInfo {
                                         mid = 999L
                                         name = "gRPC UP"
+                                        face = "https://example.com/dynamic-avatar.png"
                                     }
                             }
                     }
@@ -70,6 +71,7 @@ class DynamicGrpcConversionTest {
         assertThat(video.cover).isEqualTo("http://cover.grpc")
         assertThat(video.author).isEqualTo("gRPC UP")
         assertThat(video.authorMid).isEqualTo(999L)
+        assertThat(video.authorAvatar).isEqualTo("https://example.com/dynamic-avatar.png")
         assertThat(video.duration).isEqualTo(630)
         assertThat(video.play).isEqualTo(50000)
         assertThat(video.danmaku).isEqualTo(200)
@@ -134,6 +136,7 @@ class DynamicGrpcConversionTest {
                                     userInfo {
                                         mid = 888L
                                         name = "番剧UP"
+                                        face = "https://example.com/pgc-avatar.png"
                                     }
                             }
                     }
@@ -171,6 +174,7 @@ class DynamicGrpcConversionTest {
         assertThat(video.cover).isEqualTo("http://cover.pgc")
         assertThat(video.author).isEqualTo("番剧UP")
         assertThat(video.authorMid).isEqualTo(888L)
+        assertThat(video.authorAvatar).isEqualTo("https://example.com/pgc-avatar.png")
         assertThat(video.duration).isEqualTo(1440)
         assertThat(video.play).isEqualTo(1000000)
         assertThat(video.danmaku).isEqualTo(5000)

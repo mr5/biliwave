@@ -10,6 +10,7 @@ import dev.frost819.newbv.biliapi.http.entity.user.LevelInfo
 import dev.frost819.newbv.biliapi.http.entity.user.MyInfoData
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
+import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.db.dao.UserDao
 import dev.frost819.newbv.data.db.entity.UserEntity
@@ -43,6 +44,7 @@ class AccountRepositoryImplTest {
     private lateinit var userDao: UserDao
     private lateinit var authRepository: AuthRepository
     private lateinit var repository: AccountRepositoryImpl
+    private lateinit var userRepository: UserRepository
 
     companion object {
         private lateinit var testDataStore: DataStore<Preferences>
@@ -75,11 +77,18 @@ class AccountRepositoryImplTest {
 
         userDao = mockk(relaxed = true)
         authRepository = AuthRepository()
+        userRepository = mockk(relaxed = true)
+        coEvery { userRepository.getUserInfo(any()) } throws IllegalStateException("Banner unavailable")
 
         mockkObject(BiliHttpApi)
         val myInfoData = mockk<MyInfoData>(relaxed = true)
         every { myInfoData.name } returns "testuser"
         every { myInfoData.face } returns "http://example.com/avatar.png"
+        every { myInfoData.coins } returns 1828f
+        every { myInfoData.following } returns 130
+        every { myInfoData.follower } returns 1
+        every { myInfoData.vip.status } returns 1
+        every { myInfoData.vip.label.text } returns "大会员"
         every { myInfoData.levelExp } returns
             LevelInfo(
                 currentLevel = 6,
@@ -95,7 +104,7 @@ class AccountRepositoryImplTest {
             )
         coEvery { BiliHttpApi.getUserSelfInfo() } returns mockResponse
 
-        repository = AccountRepositoryImpl(userDao, authRepository, ChannelRepository())
+        repository = AccountRepositoryImpl(userDao, authRepository, ChannelRepository(), userRepository)
     }
 
     @AfterEach
@@ -310,7 +319,7 @@ class AccountRepositoryImplTest {
         Prefs.biliJct = "test-jct"
         Prefs.accessToken = "test-token"
 
-        val newRepo = AccountRepositoryImpl(userDao, authRepository, ChannelRepository())
+        val newRepo = AccountRepositoryImpl(userDao, authRepository, ChannelRepository(), userRepository)
 
         assertThat(authRepository.mid).isEqualTo(300L)
         assertThat(authRepository.sessionData).isEqualTo("test-sess")
@@ -324,7 +333,7 @@ class AccountRepositoryImplTest {
     fun `initFromPrefs does nothing when not logged in`() {
         Prefs.isLogin = false
 
-        val newRepo = AccountRepositoryImpl(userDao, authRepository, ChannelRepository())
+        val newRepo = AccountRepositoryImpl(userDao, authRepository, ChannelRepository(), userRepository)
 
         assertThat(authRepository.mid).isNull()
         assertThat(newRepo.uiState.value.isLogin).isFalse()
@@ -348,6 +357,10 @@ class AccountRepositoryImplTest {
             assertThat(repository.uiState.value.currentMin).isEqualTo(50)
             assertThat(repository.uiState.value.exp).isEqualTo(100)
             assertThat(repository.uiState.value.nextExp).isEqualTo(200)
+            assertThat(repository.uiState.value.coins).isEqualTo(1828f)
+            assertThat(repository.uiState.value.following).isEqualTo(130)
+            assertThat(repository.uiState.value.follower).isEqualTo(1)
+            assertThat(repository.uiState.value.vipLabel).isEqualTo("大会员")
         }
 
     @Test
@@ -370,6 +383,59 @@ class AccountRepositoryImplTest {
             repository.refreshUserInfo()
 
             assertThat(repository.uiState.value.username).isEmpty()
+            assertThat(repository.uiState.value.coins).isNull()
+            assertThat(repository.uiState.value.following).isNull()
+            assertThat(repository.uiState.value.follower).isNull()
+        }
+
+    @Test
+    fun `refreshUserInfo loads current account banner from existing user repository`() =
+        runTest {
+            Prefs.isLogin = true
+            Prefs.uid = 100L
+            coEvery { userDao.findUserByUid(100L) } returns
+                UserEntity(uid = 100L, username = "u", avatar = "a", auth = "{}")
+            val spaceInfo = mockk<dev.frost819.newbv.biliapi.entity.user.UserSpaceInfo>()
+            every { spaceInfo.topPhoto } returns "https://example.com/real-banner.png"
+            coEvery { userRepository.getUserInfo(100L) } returns spaceInfo
+
+            repository.refreshUserInfo()
+
+            assertThat(repository.uiState.value.topPhoto).isEqualTo("https://example.com/real-banner.png")
+            assertThat(repository.uiState.value.coins).isEqualTo(1828f)
+            coVerify(exactly = 1) { userRepository.getUserInfo(100L) }
+        }
+
+    @Test
+    fun `banner failure preserves real account statistics and has no image`() =
+        runTest {
+            Prefs.isLogin = true
+            Prefs.uid = 100L
+            coEvery { userDao.findUserByUid(100L) } returns
+                UserEntity(uid = 100L, username = "u", avatar = "a", auth = "{}")
+
+            repository.refreshUserInfo()
+
+            assertThat(repository.uiState.value.topPhoto).isNull()
+            assertThat(repository.uiState.value.coins).isEqualTo(1828f)
+            assertThat(repository.uiState.value.following).isEqualTo(130)
+            assertThat(repository.uiState.value.follower).isEqualTo(1)
+        }
+
+    @Test
+    fun `empty space banner is absent instead of an invented image`() =
+        runTest {
+            Prefs.isLogin = true
+            Prefs.uid = 100L
+            coEvery { userDao.findUserByUid(100L) } returns
+                UserEntity(uid = 100L, username = "u", avatar = "a", auth = "{}")
+            val spaceInfo = mockk<dev.frost819.newbv.biliapi.entity.user.UserSpaceInfo>()
+            every { spaceInfo.topPhoto } returns ""
+            coEvery { userRepository.getUserInfo(100L) } returns spaceInfo
+
+            repository.refreshUserInfo()
+
+            assertThat(repository.uiState.value.topPhoto).isNull()
         }
 
     @Test
@@ -401,6 +467,9 @@ class AccountRepositoryImplTest {
             repository.refreshUserInfo()
 
             assertThat(repository.uiState.value.username).isEmpty()
+            assertThat(repository.uiState.value.coins).isNull()
+            assertThat(repository.uiState.value.following).isNull()
+            assertThat(repository.uiState.value.follower).isNull()
         }
 
     // ── reloadAvatar ────────────────────────────────────────────────

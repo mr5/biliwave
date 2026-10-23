@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,8 +113,9 @@ fun MenuListItem(
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(if (expanded) 32.dp else 40.dp),
                 horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 AnimatedVisibility(
                     visible = !expanded,
@@ -122,10 +124,10 @@ fun MenuListItem(
                     label = "MenuListItem icon [$text]",
                 ) {
                     if (icon == null) {
-                        Box(modifier = Modifier.size(32.dp))
+                        Box(modifier = Modifier.size(24.dp))
                     } else {
                         Icon(
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(24.dp).testTag("menu_list_icon_$text"),
                             imageVector = icon,
                             contentDescription = null,
                         )

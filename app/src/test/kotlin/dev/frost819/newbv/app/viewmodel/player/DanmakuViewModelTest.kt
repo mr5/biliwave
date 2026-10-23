@@ -1,11 +1,17 @@
 package dev.frost819.newbv.app.viewmodel.player
 
+import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
+import com.kuaishou.akdanmaku.DanmakuConfig
+import com.kuaishou.akdanmaku.data.DanmakuItemData
+import com.kuaishou.akdanmaku.ecs.component.filter.TypeFilter
 import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
+import dev.frost819.newbv.biliapi.entity.danmaku.DanmakuMask
 import dev.frost819.newbv.biliapi.entity.danmaku.DanmakuMeta
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
 import dev.frost819.newbv.biliapi.repositories.VideoPlayRepository
+import dev.frost819.newbv.danmaku.config.DanmakuMaskStatus
 import dev.frost819.newbv.danmaku.entity.DanmakuType
 import dev.frost819.newbv.data.datastore.Prefs
 import io.mockk.coEvery
@@ -16,12 +22,20 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -50,11 +64,15 @@ class DanmakuViewModelTest {
         every { android.util.Log.d(any(), any()) } returns 0
         every { android.util.Log.d(any(), any(), any()) } returns 0
         mockkObject(Prefs)
+        every { Prefs.defaultDanmakuEnabled } returns true
+        every { Prefs.defaultDanmakuEnabled = any() } answers {}
         every { Prefs.defaultDanmakuScale } returns 1.75f
         every { Prefs.defaultDanmakuOpacity } returns 0.7f
         every { Prefs.defaultDanmakuArea } returns 0.5f
         every { Prefs.defaultDanmakuSpeedFactor } returns 1f
         every { Prefs.defaultDanmakuMask } returns false
+        every { Prefs.defaultDanmakuBold } returns false
+        every { Prefs.defaultDanmakuAllowOverlap } returns false
         every { Prefs.defaultDanmakuTypes } returns
             listOf(
                 DataDanmakuType.All,
@@ -67,6 +85,8 @@ class DanmakuViewModelTest {
         every { Prefs.defaultDanmakuArea = any() } answers {}
         every { Prefs.defaultDanmakuSpeedFactor = any() } answers {}
         every { Prefs.defaultDanmakuMask = any() } answers {}
+        every { Prefs.defaultDanmakuBold = any() } answers {}
+        every { Prefs.defaultDanmakuAllowOverlap = any() } answers {}
         every { Prefs.defaultDanmakuTypes = any() } answers {}
         every { Prefs.apiType } returns DataApiType.Web
 
@@ -76,6 +96,8 @@ class DanmakuViewModelTest {
 
     @AfterEach
     fun tearDown() {
+        viewModel.release()
+        viewModel.viewModelScope.cancel()
         unmockkAll()
         Dispatchers.resetMain()
     }
@@ -88,6 +110,8 @@ class DanmakuViewModelTest {
         assertThat(state.area).isEqualTo(0.5f)
         assertThat(state.speedFactor).isEqualTo(1f)
         assertThat(state.maskEnabled).isFalse()
+        assertThat(state.bold).isFalse()
+        assertThat(state.allowOverlap).isFalse()
         assertThat(state.enabledTypes).isNotEmpty()
     }
 
@@ -146,30 +170,53 @@ class DanmakuViewModelTest {
         }
 
     @Test
-    fun `toggleDanmaku clears enabledTypes when they are non-empty`() =
-        runTest(testDispatcher) {
-            viewModel.updateDanmakuState(
-                DanmakuSettingAction.SetEnabledTypes(listOf(DanmakuType.Rolling, DanmakuType.Top, DanmakuType.Bottom)),
-            )
-            advanceUntilIdle()
-            assertThat(viewModel.danmakuState.value.enabledTypes).isNotEmpty()
-
-            viewModel.toggleDanmaku()
-            advanceUntilIdle()
-            assertThat(viewModel.danmakuState.value.enabledTypes).isEmpty()
-        }
+    fun `master off on preserves specific filters and actual engine filtering without clock changes`() {
+        val player = mockk<DanmakuPlayer>(relaxed = true)
+        val configs = mutableListOf<DanmakuConfig>()
+        every { player.updateConfig(capture(configs)) } answers {}
+        viewModel.danmakuPlayer = player
+        viewModel.restorePreferences()
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetEnabledTypes(listOf(DanmakuType.Top)))
+        viewModel.toggleDanmaku()
+        assertThat(viewModel.danmakuState.value.enabled).isFalse()
+        assertThat(viewModel.danmakuState.value.enabledTypes).containsExactly(DanmakuType.Top)
+        val filter =
+            configs
+                .last()
+                .dataFilter
+                .filterIsInstance<TypeFilter>()
+                .single()
+        assertThat(filter.filterSet).containsExactly(
+            DanmakuItemData.DANMAKU_MODE_ROLLING,
+            DanmakuItemData.DANMAKU_MODE_CENTER_TOP,
+            DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM,
+        )
+        verify { Prefs.defaultDanmakuEnabled = false }
+        viewModel.toggleDanmaku()
+        assertThat(viewModel.danmakuState.value.enabled).isTrue()
+        assertThat(filter.filterSet).containsExactly(
+            DanmakuItemData.DANMAKU_MODE_ROLLING,
+            DanmakuItemData.DANMAKU_MODE_CENTER_BOTTOM,
+        )
+        verify { Prefs.defaultDanmakuEnabled = true }
+        verify(exactly = 0) { player.start(any()) }
+        verify(exactly = 0) { player.pause() }
+        verify(exactly = 0) { player.seekTo(any()) }
+        verify(exactly = 0) { player.updatePlaySpeed(any()) }
+    }
 
     @Test
-    fun `toggleDanmaku re-enables default types when enabledTypes is empty`() =
-        runTest(testDispatcher) {
-            viewModel.updateDanmakuState(DanmakuSettingAction.SetEnabledTypes(emptyList()))
-            advanceUntilIdle()
-            assertThat(viewModel.danmakuState.value.enabledTypes).isEmpty()
-
-            viewModel.toggleDanmaku()
-            advanceUntilIdle()
-            assertThat(viewModel.danmakuState.value.enabledTypes).isNotEmpty()
-        }
+    fun `filtering while master is off remains off and enabling retains the changed filter`() {
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetEnabled(false))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetEnabledTypes(listOf(DanmakuType.Bottom)))
+        assertThat(viewModel.danmakuState.value.visible).isFalse()
+        viewModel.toggleDanmaku()
+        assertThat(viewModel.danmakuState.value.enabledTypes).containsExactly(DanmakuType.Bottom)
+        assertThat(viewModel.danmakuState.value.visible).isTrue()
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetEnabledTypes(emptyList()))
+        assertThat(viewModel.danmakuState.value.enabled).isTrue()
+        assertThat(viewModel.danmakuState.value.visible).isFalse()
+    }
 
     @Test
     fun `updateDanmakuState with no change is no-op`() =
@@ -529,4 +576,257 @@ class DanmakuViewModelTest {
         verify { player.seekTo(1_200_000) }
         verify(exactly = 0) { player.pause() }
     }
+
+    @Test
+    fun `persisted bold and overlap values are loaded into initial state`() {
+        every { Prefs.defaultDanmakuBold } returns true
+        every { Prefs.defaultDanmakuAllowOverlap } returns true
+        val restored = DanmakuViewModel(videoPlayRepository)
+
+        assertThat(restored.danmakuState.value.bold).isTrue()
+        assertThat(restored.danmakuState.value.allowOverlap).isTrue()
+    }
+
+    @Test
+    fun `bold switches actual renderer configuration on and off and persists`() {
+        val player = mockk<DanmakuPlayer>(relaxed = true)
+        val configurations = mutableListOf<DanmakuConfig>()
+        every { player.updateConfig(capture(configurations)) } answers {}
+        viewModel.danmakuPlayer = player
+
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetBold(true))
+        assertThat(viewModel.danmakuState.value.bold).isTrue()
+        assertThat(configurations.last().bold).isTrue()
+        verify { Prefs.defaultDanmakuBold = true }
+
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetBold(false))
+        assertThat(viewModel.danmakuState.value.bold).isFalse()
+        assertThat(configurations.last().bold).isFalse()
+        verify { Prefs.defaultDanmakuBold = false }
+    }
+
+    @Test
+    fun `overlap switches actual collision policy and keeps the selected bold state`() {
+        val player = mockk<DanmakuPlayer>(relaxed = true)
+        val configurations = mutableListOf<DanmakuConfig>()
+        every { player.updateConfig(capture(configurations)) } answers {}
+        viewModel.danmakuPlayer = player
+
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetBold(true))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetAllowOverlap(true))
+        assertThat(viewModel.danmakuState.value.allowOverlap).isTrue()
+        assertThat(configurations.last().allowOverlap).isTrue()
+        assertThat(configurations.last().bold).isTrue()
+        verify { Prefs.defaultDanmakuAllowOverlap = true }
+
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetAllowOverlap(false))
+        assertThat(viewModel.danmakuState.value.allowOverlap).isFalse()
+        assertThat(configurations.last().allowOverlap).isFalse()
+        assertThat(configurations.last().bold).isTrue()
+        verify { Prefs.defaultDanmakuAllowOverlap = false }
+    }
+
+    @Test
+    fun `unchanged style does not rebuild engine config or persist`() {
+        val player = mockk<DanmakuPlayer>(relaxed = true)
+        viewModel.danmakuPlayer = player
+
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetBold(false))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetAllowOverlap(false))
+
+        verify(exactly = 0) { player.updateConfig(any()) }
+        verify(exactly = 0) { Prefs.defaultDanmakuBold = any() }
+        verify(exactly = 0) { Prefs.defaultDanmakuAllowOverlap = any() }
+    }
+
+    @Test
+    fun `changing style does not seek resume or reset playback speed`() {
+        val player = mockk<DanmakuPlayer>(relaxed = true)
+        viewModel.danmakuPlayer = player
+
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetBold(true))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetAllowOverlap(true))
+
+        verify(exactly = 0) { player.start(any()) }
+        verify(exactly = 0) { player.pause() }
+        verify(exactly = 0) { player.seekTo(any()) }
+        verify(exactly = 0) { player.updatePlaySpeed(any()) }
+    }
+
+    @Test
+    fun `style settings are safe before engine initialization`() {
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetBold(true))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetAllowOverlap(true))
+
+        assertThat(viewModel.danmakuPlayer).isNull()
+        assertThat(viewModel.danmakuState.value.bold).isTrue()
+        assertThat(viewModel.danmakuState.value.allowOverlap).isTrue()
+        verify { Prefs.defaultDanmakuBold = true }
+        verify { Prefs.defaultDanmakuAllowOverlap = true }
+    }
+
+    @Test
+    fun `player entry restores a complete changed global snapshot rather than constructor style`() {
+        every { Prefs.defaultDanmakuEnabled } returns false
+        every { Prefs.defaultDanmakuScale } returns 1.63f
+        every { Prefs.defaultDanmakuOpacity } returns 0.3f
+        every { Prefs.defaultDanmakuArea } returns 0.25f
+        every { Prefs.defaultDanmakuSpeedFactor } returns 1.5f
+        every { Prefs.defaultDanmakuBold } returns true
+        every { Prefs.defaultDanmakuAllowOverlap } returns true
+        every { Prefs.defaultDanmakuMask } returns true
+        every { Prefs.defaultDanmakuTypes } returns listOf(DataDanmakuType.Bottom)
+        val player = mockk<DanmakuPlayer>(relaxed = true)
+        val configs = mutableListOf<DanmakuConfig>()
+        every { player.updateConfig(capture(configs)) } answers {}
+        viewModel.danmakuPlayer = player
+        viewModel.restorePreferences()
+        val state = viewModel.danmakuState.value
+        assertThat(state.enabled).isFalse()
+        assertThat(state.enabledTypes).containsExactly(DanmakuType.Bottom)
+        assertThat(state.scale).isEqualTo(1.63f)
+        assertThat(state.opacity).isEqualTo(0.3f)
+        assertThat(state.area).isEqualTo(0.25f)
+        assertThat(state.speedFactor).isEqualTo(1.5f)
+        assertThat(state.maskEnabled).isTrue()
+        assertThat(configs.last().bold).isTrue()
+        assertThat(configs.last().allowOverlap).isTrue()
+        assertThat(configs.last().screenPart).isEqualTo(0.25f)
+        assertThat(configs.last().textSizeScale).isEqualTo(1.63f)
+        verify(exactly = 0) { player.start(any()) }
+        verify(exactly = 0) { player.seekTo(any()) }
+    }
+
+    @Test
+    fun `malformed action values cannot persist nonfinite renderer configuration`() {
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetScale(Float.NaN))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetOpacity(Float.POSITIVE_INFINITY))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetArea(-5f))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetSpeedFactor(100f))
+        assertThat(viewModel.danmakuState.value.scale).isEqualTo(1.75f)
+        assertThat(viewModel.danmakuState.value.opacity).isEqualTo(0.7f)
+        assertThat(viewModel.danmakuState.value.area).isEqualTo(0.1f)
+        assertThat(viewModel.danmakuState.value.speedFactor).isEqualTo(5f)
+        verify(exactly = 0) { Prefs.defaultDanmakuScale = any() }
+        verify(exactly = 0) { Prefs.defaultDanmakuOpacity = any() }
+    }
+
+    private suspend fun awaitMask(status: DanmakuMaskStatus) =
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { viewModel.danmakuState.first { it.maskStatus == status } }
+        }
+
+    private suspend fun awaitSignal(signal: CompletableDeferred<Unit>) =
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { signal.await() }
+        }
+
+    private fun mask(): DanmakuMask = mockk { every { segmentCount } returns 1 }
+
+    @Test
+    fun `late noncancellable old mask cannot replace a newer video mask`() =
+        runTest(testDispatcher) {
+            val started = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            val completed = CompletableDeferred<Unit>()
+            val old = mask()
+            val current = mask()
+            coEvery { videoPlayRepository.getDanmakuMask(1L, 11L, any()) } coAnswers {
+                withContext(NonCancellable) {
+                    started.complete(Unit)
+                    finish.await()
+                    completed.complete(Unit)
+                    old
+                }
+            }
+            coEvery { videoPlayRepository.getDanmakuMask(2L, 22L, any()) } returns current
+            try {
+                viewModel.loadDanmakuMask(1L, 11L)
+                awaitSignal(started)
+                val oldJob =
+                    viewModel.viewModelScope.coroutineContext[Job]!!
+                        .children
+                        .single()
+                viewModel.loadDanmakuMask(2L, 22L)
+                awaitMask(DanmakuMaskStatus.Ready)
+                assertThat(viewModel.danmakuMask.value).isSameInstanceAs(current)
+                finish.complete(Unit)
+                awaitSignal(completed)
+                withContext(Dispatchers.Default) { withTimeout(5_000) { oldJob.join() } }
+                runCurrent()
+                assertThat(viewModel.danmakuMask.value).isSameInstanceAs(current)
+                assertThat(viewModel.danmakuState.value.maskStatus).isEqualTo(DanmakuMaskStatus.Ready)
+            } finally {
+                finish.complete(Unit)
+            }
+        }
+
+    @Test
+    fun `late mask cannot repopulate after clear or release`() =
+        runTest(testDispatcher) {
+            for (release in listOf(false, true)) {
+                val started = CompletableDeferred<Unit>()
+                val finish = CompletableDeferred<Unit>()
+                val completed = CompletableDeferred<Unit>()
+                coEvery { videoPlayRepository.getDanmakuMask(any(), any(), any()) } coAnswers {
+                    withContext(NonCancellable) {
+                        started.complete(Unit)
+                        finish.await()
+                        completed.complete(Unit)
+                        mask()
+                    }
+                }
+                try {
+                    viewModel.loadDanmakuMask(1L, 11L)
+                    awaitSignal(started)
+                    val oldJob =
+                        viewModel.viewModelScope.coroutineContext[Job]!!
+                            .children
+                            .single()
+                    if (release) viewModel.release() else viewModel.clearDanmaku()
+                    finish.complete(Unit)
+                    awaitSignal(completed)
+                    withContext(Dispatchers.Default) { withTimeout(5_000) { oldJob.join() } }
+                    runCurrent()
+                    assertThat(viewModel.danmakuMask.value).isNull()
+                    assertThat(viewModel.danmakuState.value.maskStatus).isEqualTo(DanmakuMaskStatus.Idle)
+                } finally {
+                    finish.complete(Unit)
+                }
+            }
+        }
+
+    @Test
+    fun `server mask absence differs from failure and retry fetches only the current mask`() =
+        runTest(testDispatcher) {
+            coEvery { videoPlayRepository.getDanmakuMask(1L, 11L, any()) } returns null
+            viewModel.loadDanmakuMask(1L, 11L)
+            awaitMask(DanmakuMaskStatus.Unavailable)
+            assertThat(viewModel.danmakuMask.value).isNull()
+            coEvery { videoPlayRepository.getDanmakuMask(2L, 22L, any()) } throws IOException("offline")
+            viewModel.loadDanmakuMask(2L, 22L)
+            awaitMask(DanmakuMaskStatus.Error)
+            val player = mockk<DanmakuPlayer>(relaxed = true)
+            viewModel.danmakuPlayer = player
+            val current = mask()
+            coEvery { videoPlayRepository.getDanmakuMask(2L, 22L, any()) } returns current
+            viewModel.updateDanmakuState(DanmakuSettingAction.RetryMask)
+            awaitMask(DanmakuMaskStatus.Ready)
+            assertThat(viewModel.danmakuMask.value).isSameInstanceAs(current)
+            coVerify(exactly = 1) { videoPlayRepository.getDanmakuMask(1L, 11L, any()) }
+            coVerify(exactly = 2) { videoPlayRepository.getDanmakuMask(2L, 22L, any()) }
+            verify(exactly = 0) { player.seekTo(any()) }
+            verify(exactly = 0) { player.start(any()) }
+        }
+
+    @Test
+    fun `mask for unresolved identity makes no request and retry after clear stays idle`() =
+        runTest(testDispatcher) {
+            viewModel.loadDanmakuMask(0L, 0L)
+            assertThat(viewModel.danmakuState.value.maskStatus).isEqualTo(DanmakuMaskStatus.Unavailable)
+            viewModel.clearDanmaku()
+            viewModel.updateDanmakuState(DanmakuSettingAction.RetryMask)
+            assertThat(viewModel.danmakuState.value.maskStatus).isEqualTo(DanmakuMaskStatus.Idle)
+            coVerify(exactly = 0) { videoPlayRepository.getDanmakuMask(any(), any(), any()) }
+        }
 }

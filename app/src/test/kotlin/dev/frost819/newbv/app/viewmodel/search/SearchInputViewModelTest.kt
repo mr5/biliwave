@@ -13,15 +13,20 @@ import dev.frost819.newbv.data.repository.SearchHistoryRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
@@ -150,6 +155,35 @@ class SearchInputViewModelTest {
         }
 
     @Test
+    fun `rapid keyword updates return ordered revisions and async suggestions cannot rewind them`() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+
+            val first = viewModel.updateKeyword("BV1qW4y")
+            val second = viewModel.updateKeyword("BV1qW4y1")
+            val third = viewModel.updateKeyword("BV1qW4y1a7fU")
+            advanceUntilIdle()
+
+            assertThat(second).isEqualTo(first + 1)
+            assertThat(third).isEqualTo(second + 1)
+            assertThat(viewModel.uiState.value.keywordRevision).isEqualTo(third)
+            assertThat(viewModel.uiState.value.keyword).isEqualTo("BV1qW4y1a7fU")
+        }
+
+    @Test
+    fun `explicit clear is a new revision even when text was already empty`() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+
+            val firstClear = viewModel.updateKeyword("")
+            val secondClear = viewModel.updateKeyword("")
+
+            assertThat(secondClear).isEqualTo(firstClear + 1)
+            assertThat(viewModel.uiState.value.keywordRevision).isEqualTo(secondClear)
+            assertThat(viewModel.uiState.value.keyword).isEmpty()
+        }
+
+    @Test
     fun `commitSearch adds history and reloads`() =
         runTest(testDispatcher) {
             advanceUntilIdle()
@@ -255,5 +289,62 @@ class SearchInputViewModelTest {
                 assertThat(awaitItem().hotwords).isNotEmpty()
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    @Test
+    fun `user hotword refresh waits for actual empty response and preserves input history`() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            viewModel.updateKeyword("保留关键词")
+            advanceUntilIdle()
+            val response = CompletableDeferred<List<Hotword>>()
+            coEvery { searchRepo.getSearchHotwords(any(), any()) } coAnswers { response.await() }
+            val refresh = async { viewModel.refreshForUser() }
+            runCurrent()
+            assertThat(refresh.isCompleted).isFalse()
+            assertThat(viewModel.uiState.value.isLoadingHotwords).isTrue()
+            response.complete(emptyList())
+            runCurrent()
+            assertThat(refresh.await()).isTrue()
+            assertThat(viewModel.uiState.value.hotwords).isEmpty()
+            assertThat(viewModel.uiState.value.keyword).isEqualTo("保留关键词")
+            coVerify(exactly = 0) { historyRepo.clearAll() }
+        }
+
+    @Test
+    fun `user hotword refresh failure is false and old pending refresh cannot replace new words`() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            coEvery { searchRepo.getSearchHotwords(any(), any()) } throws IllegalStateException("offline")
+            assertThat(viewModel.refreshForUser()).isFalse()
+            assertThat(viewModel.uiState.value.hotwordsError).isTrue()
+            val old = CompletableDeferred<List<Hotword>>()
+            coEvery { searchRepo.getSearchHotwords(any(), any()) } coAnswers
+                { withContext(NonCancellable) { old.await() } }
+            viewModel.refreshHotwords()
+            runCurrent()
+            coEvery { searchRepo.getSearchHotwords(any(), any()) } returns listOf(fakeHotword("新热词"))
+            assertThat(viewModel.refreshForUser()).isTrue()
+            old.complete(listOf(fakeHotword("旧热词")))
+            runCurrent()
+            assertThat(
+                viewModel.uiState.value.hotwords
+                    .map { it.keyword },
+            ).containsExactly("新热词")
+        }
+
+    @Test
+    fun `canceling user hotword refresh propagates cancellation without an error`() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            val response = CompletableDeferred<List<Hotword>>()
+            coEvery { searchRepo.getSearchHotwords(any(), any()) } coAnswers { response.await() }
+            val refresh = async { viewModel.refreshForUser() }
+            runCurrent()
+            refresh.cancel()
+            runCurrent()
+            assertThat(refresh.isCancelled).isTrue()
+            assertThat(viewModel.uiState.value.isLoadingHotwords).isFalse()
+            assertThat(viewModel.uiState.value.hotwordsError).isFalse()
         }
 }

@@ -3,27 +3,29 @@ package dev.frost819.newbv.core.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * new BV 品牌色板。
+ * 面向电视界面的中性色板。
  *
- * 以低饱和蓝紫与青绿色为核心，延伸出辅助色与中性色。
+ * 以暖灰背景、柔和白色操作和低对比层次突出封面内容。
  * 所有颜色以 `Color` 表示，供 [BVTheme] 构建 colorScheme。
  */
 object BVColors {
-    /** 低饱和蓝紫，作为 new BV 的主品牌色。 */
-    val Primary = Color(0xFF7773AD)
+    /** 深色背景上的主要操作与进度色。 */
+    val Primary = Color(0xFFF5F2EE)
 
-    /** 深色背景下使用的主色变体。 */
-    val PrimaryStrong = Color(0xFF5E5A8B)
+    /** 浅色主题的主要操作底色，以及深色主题的选中容器色。 */
+    val PrimaryStrong = Color(0xFF514B46)
 
-    /** 浅色背景下使用的主色变体。 */
-    val PrimaryLight = Color(0xFF9995CF)
+    /** 浅色主题的选中容器色。 */
+    val PrimaryLight = Color(0xFFE1DDD7)
 
-    /** 低饱和青绿，用于辅助操作和信息状态。 */
-    val Secondary = Color(0xFF5B9B94)
-    val SecondaryLight = Color(0xFF79B8AE)
+    /** 深色主题的次要操作色。 */
+    val Secondary = Color(0xFFCEC8C1)
 
-    /** 浅色背景下使用的中性绿色变体，作为强调色文字/图标时保证对比度。 */
-    val SecondaryStrong = Color(0xFF3F7A73)
+    /** 辅助信息的浅色变体。 */
+    val SecondaryLight = Color(0xFFE6E0D9)
+
+    /** 浅色背景上的次要操作文字与图标色。 */
+    val SecondaryStrong = Color(0xFF665D55)
 
     /** 黄色，用于投币/警告。 */
     val Yellow = Color(0xFFC49B5C)
@@ -35,20 +37,20 @@ object BVColors {
     val Red = Color(0xFFC87878)
 
     /** 深色主题中性色。 */
-    val DarkBackground = Color(0xFF171717)
-    val DarkSurface = Color(0xFF222222)
-    val DarkSurfaceVariant = Color(0xFF303030)
-    val DarkOnBackground = Color(0xFFF2F2F2)
-    val DarkOnSurface = Color(0xFFF2F2F2)
-    val DarkOnSurfaceVariant = Color(0xFFB8B8B8)
-    val DarkBorder = PrimaryLight
+    val DarkBackground = Color(0xFF242221)
+    val DarkSurface = Color(0xFF2C2927)
+    val DarkSurfaceVariant = Color(0xFF403C38)
+    val DarkOnBackground = Color(0xFFF5F2EE)
+    val DarkOnSurface = Color(0xFFF5F2EE)
+    val DarkOnSurfaceVariant = Color(0xFFC9C3BC)
+    val DarkBorder = Primary
 
     /** 浅色主题中性色。 */
-    val LightBackground = Color(0xFFF5F7FB)
-    val LightSurface = Color(0xFFFFFFFF)
-    val LightSurfaceVariant = Color(0xFFE8ECF5)
-    val LightOnBackground = Color(0xFF172033)
-    val LightOnSurface = Color(0xFF172033)
-    val LightOnSurfaceVariant = Color(0xFF59657C)
+    val LightBackground = Color(0xFFF5F3EF)
+    val LightSurface = Color(0xFFFFFDFA)
+    val LightSurfaceVariant = Color(0xFFE8E3DC)
+    val LightOnBackground = Color(0xFF282421)
+    val LightOnSurface = Color(0xFF282421)
+    val LightOnSurfaceVariant = Color(0xFF6B625A)
     val LightBorder = PrimaryStrong
 }

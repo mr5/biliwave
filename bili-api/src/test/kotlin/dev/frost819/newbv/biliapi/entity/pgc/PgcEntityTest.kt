@@ -211,6 +211,28 @@ class PgcEntityTest {
         assertThat(feed.ranks).isEmpty()
     }
 
+    @Test
+    fun `empty feed groups and mixed card groups retain every actual card and rank`() {
+        val first = fakeV3SubItem(cardStyle = "v_card", title = "卡片1")
+        val second = fakeV3SubItem(cardStyle = "v_card", title = "卡片2")
+        val rank = fakeV3SubItem(cardStyle = "rank", title = "真实榜单")
+        val feed =
+            PgcFeedData.fromPgcFeedData(
+                PgcFeedV3Data(
+                    coursor = 3,
+                    hasNext = false,
+                    items =
+                        listOf(
+                            PgcFeedV3Data.FeedItem(1, emptyList()),
+                            PgcFeedV3Data.FeedItem(2, listOf(first, rank)),
+                            PgcFeedV3Data.FeedItem(3, listOf(second)),
+                        ),
+                ),
+            )
+        assertThat(feed.items.map { it.title }).containsExactly("卡片1", "卡片2").inOrder()
+        assertThat(feed.ranks.map { it.title }).containsExactly("真实榜单")
+    }
+
     // ------------------------------------------------------------------
     // PgcItem.fromIndexResultItem
     // ------------------------------------------------------------------
@@ -276,6 +298,7 @@ class PgcEntityTest {
 
         assertThat(rank.cover).isEqualTo("http://rank-cover.test")
         assertThat(rank.title).isEqualTo("排行榜")
+        assertThat(rank.rankId).isEqualTo(httpSubItem.rankId)
         assertThat(rank.items).isEmpty()
     }
 

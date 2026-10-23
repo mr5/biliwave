@@ -67,18 +67,18 @@ class FocusSaver(
     /**
      * 恢复焦点到之前保存的 key。
      *
-     * 应在 composition 恢复后调用（通常在屏幕顶层调一次）。
+     * 每次进入 composition 时只恢复一次，并在子节点自动聚焦前保存目标。
+     * 正常的方向键移动只更新记录，不会再次触发恢复并抢走当前焦点。
      * 内置 50ms 延迟，确保 LazyRow/LazyColumn 子项完成组合后再请求焦点。
      */
     @Composable
     fun RestoreFocus() {
-        LaunchedEffect(savedKey.value) {
-            val key = savedKey.value
+        val key = remember(this) { savedKey.value }
+        LaunchedEffect(this) {
             if (key.isNotEmpty()) {
-                requesters[key]?.let {
-                    kotlinx.coroutines.delay(50)
-                    runCatching { it.requestFocus() }
-                }
+                kotlinx.coroutines.delay(50)
+                // 延迟后再查找，允许首次布局期间注册目标节点。
+                runCatching { requesters[key]?.requestFocus() }
             }
         }
     }

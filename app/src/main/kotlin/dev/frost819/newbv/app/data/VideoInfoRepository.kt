@@ -6,6 +6,9 @@ import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.repositories.VideoDetailRepository
 import dev.frost819.newbv.core.log.Loggers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -53,6 +56,7 @@ class VideoInfoRepository
         private val _videoList = MutableStateFlow<List<VideoListItem>>(emptyList())
         val videoList = _videoList.asStateFlow()
 
+        private var detailGeneration = 0L
         private val _videoDetail = MutableStateFlow<VideoDetail?>(null)
         val videoDetail = _videoDetail.asStateFlow()
 
@@ -72,9 +76,21 @@ class VideoInfoRepository
          * @param detail 视频详情
          */
         fun updateVideoDetail(detail: VideoDetail) {
-            _videoDetail.update { detail }
-            _relatedVideos.update { detail.relatedVideos }
-            _videoSharedState.update {
+            publishDetail(detail, nextDetailGeneration())
+        }
+
+        @Synchronized
+        private fun nextDetailGeneration(): Long = ++detailGeneration
+
+        @Synchronized
+        private fun publishDetail(
+            detail: VideoDetail,
+            requestGeneration: Long,
+        ) {
+            if (requestGeneration != detailGeneration) return
+            _videoDetail.value = detail
+            _relatedVideos.value = detail.relatedVideos
+            _videoSharedState.value =
                 VideoSharedState(
                     aid = detail.aid,
                     liked = detail.userActions.like,
@@ -83,7 +99,6 @@ class VideoInfoRepository
                     lastPlayedCid = detail.history.lastPlayedCid,
                     lastPlayedTime = detail.history.progress,
                 )
-            }
         }
 
         /**
@@ -97,24 +112,75 @@ class VideoInfoRepository
             preferApiType: ApiType,
             bvid: String = "",
         ) {
+            val requestGeneration = nextDetailGeneration()
             runCatching {
                 val detail = videoDetailRepository.getVideoDetail(aid = aid, preferApiType = preferApiType, bvid = bvid)
-                _videoDetail.update { detail }
-                _relatedVideos.update { detail.relatedVideos }
-                _videoSharedState.update {
-                    VideoSharedState(
-                        aid = detail.aid,
-                        liked = detail.userActions.like,
-                        coined = detail.userActions.coin,
-                        favorited = detail.userActions.favorite,
-                        lastPlayedCid = detail.history.lastPlayedCid,
-                        lastPlayedTime = detail.history.progress,
-                    )
-                }
+                currentCoroutineContext().ensureActive()
+                publishDetail(detail, requestGeneration)
                 logger.info { "Loaded video detail: aid=$aid, related=${detail.relatedVideos.size}" }
-            }.onFailure { e ->
-                logger.error(e) { "Failed to load video detail: aid=$aid" }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                logger.error(error) { "Failed to load video detail: aid=$aid" }
             }
+        }
+
+        /**
+         * 为自动推荐补齐真实 CID 或 PGC EP 目录，不在异步解析时改写当前播放状态。
+         *
+         * 已知普通视频 CID 沿用真实参数；未知 CID 请求其详情；PGC 必须按 EP 查真实季信息。
+         */
+        internal suspend fun resolveRelatedPlayback(
+            related: RelatedVideo,
+            preferApiType: ApiType,
+        ): RelatedPlaybackResolution {
+            if (related.jumpToSeason || (related.epid ?: 0) > 0) {
+                val epid = requireNotNull(related.epid?.takeIf { it > 0 }) { "推荐番剧缺少 EP ID" }
+                return resolvePgcRelatedPlayback(epid, preferApiType)
+            }
+            require(related.aid > 0L) { "推荐视频缺少 AV ID" }
+            if (related.cid > 0L) {
+                val target = VideoListItem(related.aid, related.cid, title = related.title, cover = related.cover)
+                return RelatedPlaybackResolution(target, listOf(target))
+            }
+            val detail = videoDetailRepository.getVideoDetail(related.aid, preferApiType)
+            check(detail.aid == related.aid) { "推荐详情不属于目标视频" }
+            if (detail.redirectToEp) {
+                val epid = requireNotNull(detail.epid?.takeIf { it > 0 }) { "推荐详情跳转番剧但缺少 EP ID" }
+                return resolvePgcRelatedPlayback(epid, preferApiType)
+            }
+            val cid = detail.pages.firstOrNull { it.cid > 0L }?.cid ?: detail.cid
+            check(cid > 0L) { "推荐视频没有可用 CID" }
+            val target =
+                VideoListItem(
+                    aid = detail.aid,
+                    cid = cid,
+                    title = detail.title,
+                    cover = detail.cover,
+                    ugcPages = detail.pages.takeIf { it.size > 1 },
+                )
+            return RelatedPlaybackResolution(target, listOf(target))
+        }
+
+        private suspend fun resolvePgcRelatedPlayback(
+            epid: Int,
+            preferApiType: ApiType,
+        ): RelatedPlaybackResolution {
+            val detail = videoDetailRepository.getPgcVideoDetail(epid = epid, preferApiType = preferApiType)
+            val queue =
+                (detail.episodes + detail.sections.flatMap { it.episodes })
+                    .filter { it.aid > 0L && it.cid > 0L }
+                    .map { episode ->
+                        VideoListItem(
+                            aid = episode.aid,
+                            cid = episode.cid,
+                            epid = episode.epid ?: episode.id,
+                            seasonId = detail.seasonId,
+                            title = episode.longTitle.ifBlank { episode.title },
+                            cover = episode.cover.ifBlank { detail.cover },
+                        )
+                    }.distinctBy { it.epid }
+            val target = requireNotNull(queue.firstOrNull { it.epid == epid }) { "推荐 EP 不在返回的季目录中" }
+            return RelatedPlaybackResolution(target, queue, detail.subType)
         }
 
         /**
@@ -153,6 +219,16 @@ class VideoInfoRepository
             _videoList.update { items }
         }
 
+        /** 切换到课程目录时清除 UGC 专属详情、互动与相关推荐，不混用两种 EP ID。 */
+        @Synchronized
+        fun updateCourseVideoList(items: List<VideoListItem>) {
+            detailGeneration++
+            _videoDetail.value = null
+            _videoSharedState.value = null
+            _relatedVideos.value = emptyList()
+            _videoList.value = items
+        }
+
         /**
          * 为列表中的每个视频加载 UGC 分 P 信息。
          *
@@ -163,6 +239,7 @@ class VideoInfoRepository
         suspend fun updateUgcPages(preferApiType: ApiType) {
             _videoList.update { oldList ->
                 oldList.map { item ->
+                    if (item.courseSeasonId > 0L) return@map item
                     runCatching {
                         val pages = videoDetailRepository.getUgcPages(aid = item.aid, preferApiType = preferApiType)
                         if (pages.size > 1) item.copy(ugcPages = pages) else item
@@ -215,7 +292,9 @@ class VideoInfoRepository
         }
 
         /** 重置所有状态。 */
+        @Synchronized
         fun reset() {
+            detailGeneration++
             _videoList.update { emptyList() }
             _videoDetail.update { null }
             _relatedVideos.update { emptyList() }

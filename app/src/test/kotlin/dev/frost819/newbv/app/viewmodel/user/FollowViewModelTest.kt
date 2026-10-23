@@ -7,12 +7,16 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -218,6 +222,67 @@ class FollowViewModelTest {
 
             assertThat(viewModel.uiState.value.error).isTrue()
             assertThat(viewModel.uiState.value.loading).isFalse()
+        }
+
+    @Test
+    fun `repeated init while loading shares the same backend request`() =
+        runTest(testDispatcher) {
+            coEvery { userRepository.getFollowedUsers(1L, any()) } coAnswers {
+                delay(100)
+                fakeUsers(2)
+            }
+            viewModel = createViewModel()
+
+            viewModel.init(1L)
+            viewModel.init(1L)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { userRepository.getFollowedUsers(1L, any()) }
+            assertThat(viewModel.uiState.value.users).hasSize(2)
+        }
+
+    @Test
+    fun `slow old account response cannot replace current account users`() =
+        runTest(testDispatcher) {
+            coEvery { userRepository.getFollowedUsers(1L, any()) } coAnswers {
+                withContext(NonCancellable) {
+                    delay(1_000)
+                    listOf(fakeFollowedUser(101L))
+                }
+            }
+            coEvery { userRepository.getFollowedUsers(2L, any()) } returns listOf(fakeFollowedUser(202L))
+            viewModel = createViewModel()
+            viewModel.init(1L)
+            runCurrent()
+
+            viewModel.init(2L)
+            runCurrent()
+            advanceTimeBy(1_001)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.mid).isEqualTo(2L)
+            assertThat(
+                viewModel.uiState.value.users
+                    .map { it.mid },
+            ).containsExactly(202L)
+            assertThat(viewModel.uiState.value.loading).isFalse()
+            assertThat(viewModel.uiState.value.error).isFalse()
+        }
+
+    @Test
+    fun `overlapping backend pages do not create duplicate user keys`() =
+        runTest(testDispatcher) {
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns
+                listOf(fakeFollowedUser(0L), fakeFollowedUser(10L), fakeFollowedUser(10L), fakeFollowedUser(20L))
+            viewModel = createViewModel()
+
+            viewModel.init(1L)
+            advanceUntilIdle()
+
+            assertThat(
+                viewModel.uiState.value.users
+                    .map { it.mid },
+            ).containsExactly(10L, 20L).inOrder()
         }
 
     // ------------------------------------------------------------------

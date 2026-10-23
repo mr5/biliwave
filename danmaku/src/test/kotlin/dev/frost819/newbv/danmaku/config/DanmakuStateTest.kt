@@ -14,6 +14,8 @@ class DanmakuStateTest {
         assertThat(state.area).isEqualTo(0.5f)
         assertThat(state.speedFactor).isEqualTo(1.0f)
         assertThat(state.maskEnabled).isFalse()
+        assertThat(state.bold).isFalse()
+        assertThat(state.allowOverlap).isFalse()
         assertThat(state.enabledTypes).containsExactly(
             DanmakuType.Rolling,
             DanmakuType.Top,
@@ -76,5 +78,19 @@ class DanmakuStateTest {
         assertThat(updated.scale).isEqualTo(2.0f)
         assertThat(updated.maskEnabled).isTrue()
         assertThat(updated.opacity).isEqualTo(original.opacity)
+    }
+
+    @Test
+    fun `style flags can be copied without changing playback parameters`() {
+        val original = DanmakuState(scale = 0.8f, opacity = 0.5f, speedFactor = 1.5f)
+        val styled = original.copy(bold = true, allowOverlap = true)
+
+        assertThat(styled.bold).isTrue()
+        assertThat(styled.allowOverlap).isTrue()
+        assertThat(original.bold).isFalse()
+        assertThat(original.allowOverlap).isFalse()
+        assertThat(styled.scale).isEqualTo(original.scale)
+        assertThat(styled.opacity).isEqualTo(original.opacity)
+        assertThat(styled.speedFactor).isEqualTo(original.speedFactor)
     }
 }

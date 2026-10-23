@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +32,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -41,15 +48,17 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
-import dev.frost819.newbv.R
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.interaction.InputMethod
 import dev.frost819.newbv.core.interaction.currentInputMethod
+import dev.frost819.newbv.core.theme.BVTypography
+import dev.frost819.newbv.core.theme.LocalReduceMotion
 
 /**
  * 小型视频卡片。
  *
- * 展示视频封面、播放数/弹幕数/时长、标题、UP 主名、发布时间。
+ * 展示约 1.625:1 封面、统计信息、单行标题与紧凑的创作者信息。
  * 支持长按显示快捷操作（稍后再看/详情/UP 页）。
  *
  * 长按行为（与原版 BV 一致）：
@@ -64,6 +73,8 @@ import dev.frost819.newbv.core.interaction.currentInputMethod
  * @param onGoToDetailPage 详情页回调（null 时不显示按钮）。
  * @param onGoToUpPage UP 主页回调（null 时不显示按钮）。
  * @param onRemoveWatchLater 移除稍后再看回调（null 时不显示按钮）。
+ * @param showCreatorAvatar 是否显示创作者头像；作者空间关闭头像，并在名字旁显示真实发布时间。
+ * @param showDanmakuCount 是否显示封面弹幕计数；作者空间按参考仅显示观看数和时长。
  */
 @Composable
 fun SmallVideoCard(
@@ -74,11 +85,15 @@ fun SmallVideoCard(
     onGoToDetailPage: (() -> Unit)? = null,
     onGoToUpPage: (() -> Unit)? = null,
     onRemoveWatchLater: (() -> Unit)? = null,
+    showCreatorAvatar: Boolean = true,
+    showDanmakuCount: Boolean = true,
 ) {
     var showActions by remember { mutableStateOf(false) }
     var releaseLongPress by remember { mutableStateOf(false) }
+    var coverHasFocus by remember { mutableStateOf(false) }
     val firstButtonRequester = remember { FocusRequester() }
     val isTouchMode = currentInputMethod() == InputMethod.Touch
+    val coverShape = RoundedCornerShape(6.dp)
 
     val hasAnyAction =
         onAddWatchLater != null ||
@@ -107,22 +122,18 @@ fun SmallVideoCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1.6f)
+                    .aspectRatio(1.625f)
+                    .testTag("video_cover_${data.avid}")
                     .touchClickable(
                         onClick = { if (!showActions) onClick() },
                         onLongClick = { if (hasAnyAction) showActions = true },
                     ).onFocusChanged { focusState ->
+                        coverHasFocus = focusState.hasFocus
                         if (!focusState.hasFocus) showActions = false
                     },
-            shape = CardDefaults.shape(MaterialTheme.shapes.large),
-            border =
-                CardDefaults.border(
-                    focusedBorder =
-                        Border(
-                            border = androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.border),
-                            shape = MaterialTheme.shapes.large,
-                        ),
-                ),
+            shape = CardDefaults.shape(coverShape),
+            scale = CardDefaults.scale(focusedScale = if (isTouchMode || LocalReduceMotion.current) 1f else 1.15f),
+            border = CardDefaults.border(focusedBorder = Border.None),
         ) {
             if (showActions) {
                 Row(
@@ -154,7 +165,7 @@ fun SmallVideoCard(
                                     }),
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.remove_from_list),
+                                imageVector = TvIcons.Trash,
                                 contentDescription = "移除稍后再看",
                             )
                         }
@@ -192,7 +203,7 @@ fun SmallVideoCard(
                                 },
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.add_to_list),
+                                imageVector = TvIcons.WatchLater,
                                 contentDescription = "稍后再看",
                             )
                         }
@@ -230,7 +241,7 @@ fun SmallVideoCard(
                                 },
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.info_24px),
+                                imageVector = TvIcons.Info,
                                 contentDescription = "详情",
                             )
                         }
@@ -271,7 +282,7 @@ fun SmallVideoCard(
                                 },
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.contact_page_24px),
+                                imageVector = TvIcons.Up,
                                 contentDescription = "UP主主页",
                             )
                         }
@@ -284,15 +295,18 @@ fun SmallVideoCard(
                     danmaku = data.danmakuString,
                     time = data.timeString,
                     progress = data.progress,
+                    showDanmakuCount = showDanmakuCount,
                 )
             }
         }
 
         CardInfo(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().offset(y = if (coverHasFocus && !isTouchMode) 10.dp else 0.dp),
             title = data.title,
             upName = data.upName,
+            upAvatar = data.upAvatar,
             pubTime = data.pubTime,
+            showCreatorAvatar = showCreatorAvatar,
         )
     }
 }
@@ -310,19 +324,20 @@ private fun CardCover(
     danmaku: String,
     time: String,
     progress: Float? = null,
+    showDanmakuCount: Boolean = true,
 ) {
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .clip(MaterialTheme.shapes.large),
+                .clip(RoundedCornerShape(6.dp)),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AsyncImage(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clip(MaterialTheme.shapes.large),
+                    .clip(RoundedCornerShape(6.dp)),
             model = cover,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -332,13 +347,13 @@ private fun CardCover(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(40.dp)
                     .background(
                         Brush.verticalGradient(
                             colors =
                                 listOf(
                                     Color.Transparent,
-                                    Color.Black.copy(alpha = 0.5f),
+                                    Color.Black.copy(alpha = 0.72f),
                                 ),
                         ),
                     ),
@@ -348,46 +363,42 @@ private fun CardCover(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (play.isNotBlank()) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_play_count),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(2.dp))
-                Text(
-                    text = play,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f).testTag("video_cover_stats")) {
+                if (play.isNotBlank()) {
+                    Text(
+                        modifier = Modifier.testTag("video_cover_play"),
+                        text = "${play}观看",
+                        style = BVTypography.videoStats,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (showDanmakuCount) {
+                    Text(
+                        modifier = Modifier.testTag("video_cover_danmaku"),
+                        text = "${danmaku.ifBlank { "-" }}弹幕",
+                        style = BVTypography.videoStats,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            if (danmaku.isNotBlank()) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_danmaku_count),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(2.dp))
-                Text(
-                    text = danmaku,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.weight(1f))
+            // 时长始终保留完整宽度；需要显示弹幕的页面使用独立第二行，避免窄卡挤成省略号。
+            Spacer(Modifier.width(6.dp))
             Text(
+                modifier = Modifier.testTag("video_cover_duration"),
                 text = time,
-                style = MaterialTheme.typography.bodySmall,
+                style = BVTypography.videoStats,
                 color = Color.White,
                 maxLines = 1,
+                softWrap = false,
             )
         }
 
@@ -397,7 +408,9 @@ private fun CardCover(
                     Modifier
                         .fillMaxWidth()
                         .height(3.dp)
-                        .background(Color.White.copy(alpha = 0.3f)),
+                        .semantics {
+                            progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                        }.background(Color.White.copy(alpha = 0.3f)),
             ) {
                 Box(
                     modifier =
@@ -414,7 +427,8 @@ private fun CardCover(
 /**
  * 卡片信息区域。
  *
- * 标题（2 行省略）+ UP 主名 + 发布时间。
+ * 圆形创作者头像旁展示标题与 UP 主名，缺失头像时使用身份图标。
+ * 普通卡片的发布时间保留在无障碍描述中；作者空间关闭头像时将真实日期显示在名字旁。
  */
 @Composable
 private fun CardInfo(
@@ -422,43 +436,81 @@ private fun CardInfo(
     title: String,
     upName: String,
     pubTime: String?,
+    upAvatar: String? = null,
+    showCreatorAvatar: Boolean = true,
 ) {
-    Column(
-        modifier = modifier.padding(vertical = 6.dp),
+    var avatarLoaded by remember(upAvatar) { mutableStateOf(false) }
+    Row(
+        modifier = modifier.padding(top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_up),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(24.dp),
-            )
+        if (showCreatorAvatar) {
+            Box(modifier = Modifier.size(24.dp).clip(CircleShape)) {
+                if (!avatarLoaded) {
+                    Icon(
+                        imageVector = TvIcons.Account,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                        modifier = Modifier.fillMaxSize().testTag("video_creator_fallback"),
+                    )
+                }
+                if (!upAvatar.isNullOrBlank()) {
+                    AsyncImage(
+                        model = upAvatar,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { avatarLoaded = true },
+                        onError = { avatarLoaded = false },
+                        modifier = Modifier.fillMaxSize().testTag("video_creator_avatar"),
+                    )
+                }
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                modifier = Modifier.weight(1f),
-                text = upName,
-                style = MaterialTheme.typography.labelMedium,
+                text = title,
+                style = BVTypography.videoTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                text = pubTime ?: "",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (showCreatorAvatar) {
+                Text(
+                    modifier =
+                        Modifier.semantics {
+                            if (!pubTime.isNullOrBlank()) stateDescription = pubTime
+                        },
+                    text = upName,
+                    style = BVTypography.videoCreator,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        text = upName,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = BVTypography.videoCreator,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+                    )
+                    if (!pubTime.isNullOrBlank()) {
+                        Text(
+                            text = pubTime,
+                            modifier = Modifier.testTag("video_creator_date"),
+                            style = BVTypography.videoCreator,
+                            maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -494,7 +546,7 @@ private fun SmallVideoCardPreview() {
 private fun CardCoverPreview() {
     dev.frost819.newbv.core.theme.BVTheme {
         Box(modifier = Modifier.width(380.dp)) {
-            Box(modifier = Modifier.aspectRatio(1.6f)) {
+            Box(modifier = Modifier.aspectRatio(1.625f)) {
                 CardCover(
                     cover = "",
                     play = "12.3万",

@@ -1,30 +1,41 @@
 package dev.frost819.newbv.app.viewmodel.player
 
+import android.content.Context
 import androidx.compose.runtime.MutableState
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.data.RelatedPlaybackResolution
 import dev.frost819.newbv.app.data.VideoInfoRepository
 import dev.frost819.newbv.app.data.VideoSharedState
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.action.player.MediaProfileSettingAction
 import dev.frost819.newbv.app.ui.state.player.MediaProfileState
+import dev.frost819.newbv.app.ui.state.player.PlaybackSource
 import dev.frost819.newbv.app.ui.state.player.PlayerState
 import dev.frost819.newbv.app.ui.state.player.PlayerUiEffect
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
+import dev.frost819.newbv.app.ui.state.player.SeekerState
 import dev.frost819.newbv.app.util.VideoCapabilityProvider
+import dev.frost819.newbv.biliapi.entity.DashAudio
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
+import dev.frost819.newbv.biliapi.entity.course.CourseAuthor
+import dev.frost819.newbv.biliapi.entity.course.CourseDetail
+import dev.frost819.newbv.biliapi.entity.course.CourseEpisode
+import dev.frost819.newbv.biliapi.entity.course.CourseProgress
 import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
+import dev.frost819.newbv.biliapi.repositories.CourseRepository
 import dev.frost819.newbv.biliapi.repositories.FavoriteRepository
 import dev.frost819.newbv.biliapi.repositories.LikeRepository
 import dev.frost819.newbv.biliapi.repositories.OneClickTripleActionRepository
 import dev.frost819.newbv.biliapi.repositories.VideoPlayRepository
+import dev.frost819.newbv.danmaku.config.DanmakuState
 import dev.frost819.newbv.data.datastore.ActionAfterPlay
 import dev.frost819.newbv.data.datastore.Audio
 import dev.frost819.newbv.data.datastore.PlaySpeed
@@ -34,6 +45,7 @@ import dev.frost819.newbv.data.datastore.VideoCodec
 import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.CdnSelector
 import dev.frost819.newbv.player.VideoPlayerListener
+import dev.frost819.newbv.player.impl.exo.ExoMediaPlayer
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -42,17 +54,25 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -82,6 +102,7 @@ class PlayerViewModelTest {
     private lateinit var favoriteRepository: FavoriteRepository
     private lateinit var oneClickTripleActionRepository: OneClickTripleActionRepository
     private lateinit var cdnSelector: CdnSelector
+    private lateinit var courseRepository: CourseRepository
     private lateinit var viewModel: PlayerViewModel
     private lateinit var mockPlayer: AbstractVideoPlayer
 
@@ -100,6 +121,8 @@ class PlayerViewModelTest {
         favoriteRepository = mockk(relaxed = true)
         oneClickTripleActionRepository = mockk(relaxed = true)
         cdnSelector = mockk(relaxed = true)
+        courseRepository = mockk(relaxed = true)
+        every { courseRepository.localProgress } returns MutableStateFlow<Map<Long, CourseProgress>>(emptyMap())
 
         mockkObject(Prefs)
         every { Prefs.apiType } returns DataApiType.Web
@@ -108,16 +131,27 @@ class PlayerViewModelTest {
         every { Prefs.defaultAudio } returns Audio.A192K
         every { Prefs.incognitoMode } returns true
         every { Prefs.actionAfterPlay } returns ActionAfterPlay.Pause
+        every { Prefs.continuousEpisodes } returns true
+        every { Prefs.continuousCollections } returns true
+        every { Prefs.continuousRecommendations } returns true
         every { Prefs.defaultPlaySpeed } returns PlaySpeed.X1
+        every { Prefs.rememberPlaySpeed } returns false
+        every { Prefs.lastPlaySpeed } returns 1f
+        every { Prefs.lastPlaySpeed = any() } returns Unit
         every { Prefs.enableFfmpegAudioRenderer } returns false
         every { Prefs.enableSoftwareVideoDecoder } returns false
         every { Prefs.autoSelectCdn } returns false
+        every { Prefs.filterAbove60Fps } returns false
+        every { Prefs.filterAbove30Fps } returns false
+        every { Prefs.showPlayerDebugInfo } returns false
+        every { Prefs.showPlayerDebugInfo = any() } returns Unit
 
         mockPlayer = mockk(relaxed = true)
 
-        every { videoInfoRepository.videoList } returns MutableStateFlow(emptyList())
-        every { videoInfoRepository.relatedVideos } returns MutableStateFlow(emptyList())
-        every { videoInfoRepository.videoSharedState } returns MutableStateFlow(null)
+        every { videoInfoRepository.videoDetail } returns MutableStateFlow<VideoDetail?>(null)
+        every { videoInfoRepository.videoList } returns MutableStateFlow<List<VideoListItem>>(emptyList())
+        every { videoInfoRepository.relatedVideos } returns MutableStateFlow<List<RelatedVideo>>(emptyList())
+        every { videoInfoRepository.videoSharedState } returns MutableStateFlow<VideoSharedState?>(null)
 
         viewModel =
             PlayerViewModel(
@@ -131,17 +165,28 @@ class PlayerViewModelTest {
                 favoriteRepository = favoriteRepository,
                 oneClickTripleActionRepository = oneClickTripleActionRepository,
                 cdnSelector = cdnSelector,
+                courseRepository = courseRepository,
             )
     }
 
     @AfterEach
     fun tearDown() {
-        runCatching { viewModel.viewModelScope.cancel() }
+        if (this::viewModel.isInitialized) viewModel.viewModelScope.cancel()
         unmockkObject(Prefs)
         Dispatchers.resetMain()
     }
 
     // ── Helpers ──────────────────────────────────────────────
+
+    // 在 runTest 自己等待协程结束之前清理 VM；JUnit AfterEach 对断言失败后的无限轮询来得太晚。
+    private fun runPlayerTest(block: suspend TestScope.() -> Unit) =
+        runTest(testDispatcher) {
+            try {
+                block()
+            } finally {
+                viewModel.viewModelScope.cancel()
+            }
+        }
 
     /**
      * Set the videoPlayer field via reflection.
@@ -183,6 +228,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `init sets uiState with correct values`() {
+        updateUiState { it.copy(videoHeight = 2160, videoWidth = 3840) }
         // init's state update is synchronous; no runTest needed to avoid
         // the infinite clock updater coroutine hanging runTest's scheduler drain
         viewModel.init(
@@ -207,6 +253,8 @@ class PlayerViewModelTest {
         assertThat(state.fromSeason).isFalse()
         assertThat(state.authorMid).isEqualTo(999L)
         assertThat(state.authorName).isEqualTo("TestUP")
+        assertThat(state.videoHeight).isEqualTo(0)
+        assertThat(state.videoWidth).isEqualTo(0)
     }
 
     @Test
@@ -247,7 +295,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `togglePlayPause pauses when playing`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { mockPlayer.isPlaying } returns true
 
@@ -258,7 +306,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `togglePlayPause starts when paused`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { mockPlayer.isPlaying } returns false
 
@@ -269,7 +317,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `togglePlayPause does nothing when player is null`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             viewModel.togglePlayPause()
         }
 
@@ -277,7 +325,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `seekToTime updates seekerState`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
 
             viewModel.seekToTime(5000L)
@@ -290,7 +338,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `backToStart seeks to 0 and clears showBackToStart`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             updateUiState { it.copy(showBackToStart = true) }
 
@@ -304,12 +352,13 @@ class PlayerViewModelTest {
 
     @Test
     fun `playNewVideo clears playData and resets UI state`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
                 delay(Long.MAX_VALUE)
                 error("unreachable")
             }
 
+            updateUiState { it.copy(videoHeight = 2160, videoWidth = 3840) }
             viewModel.playNewVideo(VideoListItem(aid = 10, cid = 20, title = "New Video"))
 
             val state = viewModel.uiState.value
@@ -320,11 +369,13 @@ class PlayerViewModelTest {
             assertThat(state.availableQuality).isEmpty()
             assertThat(state.videoShot).isNull()
             assertThat(state.lastPlayed).isEqualTo(0)
+            assertThat(state.videoHeight).isEqualTo(0)
+            assertThat(state.videoWidth).isEqualTo(0)
         }
 
     @Test
     fun `playNewVideo emits videoSwitchEvent`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
                 delay(Long.MAX_VALUE)
                 error("unreachable")
@@ -342,7 +393,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `playNewVideo pauses old player`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
                 delay(Long.MAX_VALUE)
@@ -379,7 +430,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `init fetches online watching immediately when cid ready`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             coEvery { videoInfoRepository.getOnlineWatchingText(any(), any(), any()) } returns "9.4万+"
 
             initSession(aid = 10, cid = 20)
@@ -391,7 +442,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `online watching refreshes periodically every 60s`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             var calls = 0
             coEvery { videoInfoRepository.getOnlineWatchingText(any(), any(), any()) } coAnswers {
                 calls++
@@ -414,7 +465,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `online watching keeps previous text on refresh failure`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             var calls = 0
             coEvery { videoInfoRepository.getOnlineWatchingText(any(), any(), any()) } coAnswers {
                 calls++
@@ -433,7 +484,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `playNewVideo clears online watching then refetches for new cid instantly`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
                 delay(Long.MAX_VALUE)
                 error("unreachable")
@@ -464,7 +515,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `online watching skips fetch while cid not ready and fetches once it becomes valid`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             var calls = 0
             coEvery { videoInfoRepository.getOnlineWatchingText(any(), any(), any()) } coAnswers {
                 calls++
@@ -488,7 +539,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `online watching does not refetch when unrelated state changes`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             var calls = 0
             coEvery { videoInfoRepository.getOnlineWatchingText(any(), any(), any()) } coAnswers {
                 calls++
@@ -508,9 +559,65 @@ class PlayerViewModelTest {
 
     // ── updatePlaySpeed tests ────────────────────────────────
 
+    private fun initializeSpeedPlayer(): ExoMediaPlayer {
+        val context = mockk<Context>()
+        every { context.applicationContext } returns context
+        val player = mockk<ExoMediaPlayer>(relaxed = true)
+        every { exoPlayerFactory.create(context, any()) } returns player
+        viewModel.initVideoPlayer(context)
+        return player
+    }
+
+    @Test
+    fun `new session ignores saved speed when memory is off and uses original default`() =
+        runPlayerTest {
+            every { Prefs.defaultPlaySpeed } returns PlaySpeed.X1_5
+            every { Prefs.lastPlaySpeed } returns 0.75f
+            val player = initializeSpeedPlayer()
+            assertThat(viewModel.uiState.value.playSpeed).isEqualTo(1.5f)
+            verify { player.speed = 1.5f }
+        }
+
+    @Test
+    fun `new session restores valid custom shortcut speed when memory is enabled`() =
+        runPlayerTest {
+            every { Prefs.rememberPlaySpeed } returns true
+            every { Prefs.lastPlaySpeed } returns 1.75f
+            val player = initializeSpeedPlayer()
+            assertThat(viewModel.uiState.value.playSpeed).isEqualTo(1.75f)
+            verify { player.speed = 1.75f }
+        }
+
+    @Test
+    fun `speed selection persists immediately and resource reinitialization retains session speed`() =
+        runPlayerTest {
+            initializeSpeedPlayer()
+            viewModel.updatePlaySpeed(0.75f)
+            verify(exactly = 1) { Prefs.lastPlaySpeed = 0.75f }
+            viewModel.init(10, 111, null, "另一个资源", 0, false, 0, 0, authorName = "")
+            val replacement = initializeSpeedPlayer()
+            assertThat(viewModel.uiState.value.playSpeed).isEqualTo(0.75f)
+            verify { replacement.speed = 0.75f }
+        }
+
+    @Test
+    fun `invalid speed input is rejected and corrupt remembered speed safely uses normal speed`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f, 0f, 4.1f).forEach { viewModel.updatePlaySpeed(it) }
+            assertThat(viewModel.uiState.value.playSpeed).isEqualTo(1f)
+            verify(exactly = 0) { Prefs.lastPlaySpeed = any() }
+            verify(exactly = 0) { mockPlayer.speed = any() }
+            every { Prefs.rememberPlaySpeed } returns true
+            every { Prefs.lastPlaySpeed } returns Float.NaN
+            val player = initializeSpeedPlayer()
+            assertThat(viewModel.uiState.value.playSpeed).isEqualTo(1f)
+            verify { player.speed = 1f }
+        }
+
     @Test
     fun `updatePlaySpeed updates state and player`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
 
             viewModel.updatePlaySpeed(1.5f)
@@ -521,7 +628,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updatePlaySpeed with forceUpdate applies even when unchanged`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
 
             viewModel.updatePlaySpeed(1f, forceUpdate = true)
@@ -532,7 +639,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updatePlaySpeed does nothing when speed unchanged and not forced`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
 
             viewModel.updatePlaySpeed(1f)
@@ -545,7 +652,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `toggleLoop toggles isLooping`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             assertThat(viewModel.uiState.value.isLooping).isFalse()
 
             viewModel.toggleLoop()
@@ -559,7 +666,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateVideoAspectRatio updates state`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             viewModel.updateVideoAspectRatio(VideoAspectRatio.FourToThree)
 
             assertThat(viewModel.uiState.value.aspectRatio).isEqualTo(VideoAspectRatio.FourToThree)
@@ -569,7 +676,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onError sets PlayerState Error and clears isBuffering`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             val listener = getVideoPlayerListener()
             updateUiState { it.copy(isBuffering = true) }
 
@@ -583,7 +690,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onError with null message uses default`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             val listener = getVideoPlayerListener()
 
             listener.onError(RuntimeException())
@@ -595,7 +702,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onPlay sets PlayerState Playing and clears isBuffering`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             val listener = getVideoPlayerListener()
             updateUiState { it.copy(isBuffering = true) }
 
@@ -608,7 +715,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onPlay with lastPlayed greater than zero seeks and clears lastPlayed`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             val listener = getVideoPlayerListener()
             updateUiState { it.copy(lastPlayed = 30, isBuffering = true) }
@@ -622,7 +729,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onPause sets PlayerState Paused`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             val listener = getVideoPlayerListener()
 
             listener.onPause()
@@ -632,7 +739,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onBuffering sets isBuffering true`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             val listener = getVideoPlayerListener()
 
             listener.onBuffering()
@@ -642,7 +749,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onEnd sets PlayerState Ended and emits PlayEnded effect`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             val listener = getVideoPlayerListener()
 
             viewModel.uiEffect.test {
@@ -660,7 +767,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onPlaybackEnded with looping calls backToStart`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             updateUiState { it.copy(isLooping = true) }
 
@@ -672,7 +779,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onPlaybackEnded without looping calls checkAndPlayNext`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { Prefs.actionAfterPlay } returns ActionAfterPlay.Pause
             updateUiState { it.copy(isLooping = false) }
 
@@ -686,7 +793,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `checkAndPlayNext with Pause action does nothing`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { Prefs.actionAfterPlay } returns ActionAfterPlay.Pause
 
             viewModel.checkAndPlayNext()
@@ -697,7 +804,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `checkAndPlayNext with Exit action emits FinishActivity`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { Prefs.actionAfterPlay } returns ActionAfterPlay.Exit
 
             viewModel.uiEffect.test {
@@ -711,7 +818,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `checkAndPlayNext with PlayNext and no next target emits FinishActivity`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
 
             viewModel.uiEffect.test {
@@ -725,8 +832,10 @@ class PlayerViewModelTest {
 
     @Test
     fun `checkAndPlayNext with PlayRelated shows countdown`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
             every { videoInfoRepository.relatedVideos } returns
                 MutableStateFlow(
                     listOf(
@@ -753,7 +862,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `checkAndPlayNext with PlayRelated and no related videos falls through to PlayNext`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
             every { videoInfoRepository.relatedVideos } returns MutableStateFlow(emptyList())
 
@@ -770,7 +879,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `cancelPlayNext clears showSkipToNextEp`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             updateUiState { it.copy(showSkipToNextEp = true) }
             assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
 
@@ -783,7 +892,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateMediaProfile updates quality in state`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(116))
 
             assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(116)
@@ -791,7 +900,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateMediaProfile updates videoCodec in state`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             viewModel.updateMediaProfile(MediaProfileSettingAction.SetVideoCodec(VideoCodec.HEVC))
 
             assertThat(viewModel.uiState.value.mediaProfileState.videoCodec).isEqualTo(VideoCodec.HEVC)
@@ -799,7 +908,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateMediaProfile updates audio in state`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             viewModel.updateMediaProfile(MediaProfileSettingAction.SetAudio(Audio.A132K))
 
             assertThat(viewModel.uiState.value.mediaProfileState.audio).isEqualTo(Audio.A132K)
@@ -807,7 +916,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateMediaProfile does nothing when state unchanged`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             val before = viewModel.uiState.value.mediaProfileState
 
             viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(80))
@@ -817,7 +926,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateMediaProfile with player pauses and re-resolves`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 5000L
 
@@ -832,7 +941,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `detachPlayer releases player and sets videoPlayer to null`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
 
             viewModel.detachPlayer()
@@ -843,7 +952,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `detachPlayer does nothing when player is null`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             viewModel.detachPlayer()
 
             assertThat(viewModel.videoPlayer).isNull()
@@ -853,7 +962,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `trySendHeartbeat does not update local history`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 5000L
             every { mockPlayer.duration } returns 60000L
@@ -891,7 +1000,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onError falls back to next CDN candidate when autoSelectCdn enabled`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { Prefs.autoSelectCdn } returns true
             every { mockPlayer.currentPosition } returns 5000L
@@ -911,7 +1020,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onError sets error when no remaining CDN candidate`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { Prefs.autoSelectCdn } returns true
             setCdnCandidates(
@@ -926,7 +1035,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onError sets error when autoSelectCdn disabled`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { Prefs.autoSelectCdn } returns false
             setCdnCandidates(
@@ -960,7 +1069,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onVideoDecodeUnsupported falls back to next decodable codec and toasts`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 1000L
             setPlayData(
@@ -1002,7 +1111,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onVideoDecodeUnsupported falls back to untried combo even if capability rejects all`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             // 能力判定认为全部不可解，但仍有未尝试组合 → 应兜底尝试而非直接报错
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 1000L
@@ -1037,7 +1146,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `playNewVideo resets media profile from prefs`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
                 delay(Long.MAX_VALUE)
                 error("unreachable")
@@ -1090,7 +1199,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateMediaProfile refreshes available codecs for new quality`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setPlayData(
                 PlayData(
                     dashVideos =
@@ -1109,7 +1218,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `updateMediaProfile resolves url by target codec`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 0L
             setPlayData(
@@ -1138,7 +1247,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `onVideoDecodeUnsupported fails when no candidate left`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 1000L
             setPlayData(
@@ -1163,16 +1272,35 @@ class PlayerViewModelTest {
 
     // ── loadVideoDetail cid tests ────────────────────────────
 
-    private fun fakeVideoDetail(cid: Long): VideoDetail {
+    private fun fakeVideoDetail(
+        cid: Long,
+        aid: Long = 10L,
+        authorName: String = "UP",
+    ): VideoDetail {
         val detail = mockk<VideoDetail>()
+        every { detail.aid } returns aid
         every { detail.cid } returns cid
-        every { detail.author } returns Author(mid = 42L, name = "UP", face = "face")
+        every { detail.description } returns "description"
+        every { detail.cover } returns "cover"
+        every { detail.pages } returns emptyList()
+        every { detail.author } returns
+            Author(
+                mid = 42L,
+                name = authorName,
+                face = if (authorName == "UP") "face" else "face-$authorName",
+            )
+        every { detail.stat } returns
+            mockk {
+                every { view } returns 25_905_792
+                every { reply } returns 47_586
+            }
+        every { detail.publishDate } returns java.util.Date(1_659_920_400_000L)
         return detail
     }
 
     @Test
     fun `loadVideoDetail preserves clicked part cid`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             // 回归：点击指定分P进入播放器时，详情接口返回的默认分P cid（第一个分P）
             // 不得覆盖传入的 cid，否则播放的不是所选分P
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
@@ -1184,12 +1312,16 @@ class PlayerViewModelTest {
             val state = viewModel.uiState.value
             assertThat(state.cid).isEqualTo(333L)
             assertThat(state.authorMid).isEqualTo(42L)
+            assertThat(state.authorAvatar).isEqualTo("face")
+            assertThat(state.playCount).isEqualTo(25_905_792)
+            assertThat(state.commentCount).isEqualTo(47_586)
+            assertThat(state.publishTimeMillis).isEqualTo(1_659_920_400_000L)
             viewModel.viewModelScope.cancel()
         }
 
     @Test
     fun `loadVideoDetail fills default cid when entry cid is zero`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             // 直进播放器（route.cid = 0）时用详情返回的默认分P补齐
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
             initSession(aid = 10, cid = 0L)
@@ -1203,7 +1335,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `loadVideoDetail without cid adopts history cid and applies lastPlayed`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             // 与 BV 直进逻辑一致：未指定分P时采用历史分P并断点续播
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
             every { videoInfoRepository.videoSharedState } returns
@@ -1221,7 +1353,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `loadVideoDetail with clicked cid ignores other part history`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             // 指定了分P（222）时不得被历史分P（333）覆盖，也不应用其进度
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
             every { videoInfoRepository.videoSharedState } returns
@@ -1239,7 +1371,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `loadVideoDetail applies lastPlayed when clicked cid equals history cid`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
             every { videoInfoRepository.videoSharedState } returns
                 MutableStateFlow(VideoSharedState(aid = 10, lastPlayedCid = 222L, lastPlayedTime = 90))
@@ -1256,7 +1388,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `loadVideoDetail ignores history belonging to another aid`() =
-        runTest(testDispatcher) {
+        runPlayerTest {
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
             every { videoInfoRepository.videoSharedState } returns
                 MutableStateFlow(VideoSharedState(aid = 999, lastPlayedCid = 333L, lastPlayedTime = 120))
@@ -1269,5 +1401,1306 @@ class PlayerViewModelTest {
             assertThat(state.cid).isEqualTo(111L)
             assertThat(state.lastPlayed).isEqualTo(0)
             viewModel.viewModelScope.cancel()
+        }
+
+    private suspend fun awaitResourceLoad() {
+        val field = PlayerViewModel::class.java.getDeclaredField("loadVideoJob")
+        field.isAccessible = true
+        (field.get(viewModel) as? Job)?.join()
+    }
+
+    private fun updateSeekerState(state: SeekerState) {
+        val field = PlayerViewModel::class.java.getDeclaredField("_seekerState")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(viewModel) as MutableStateFlow<SeekerState>
+        flow.value = state
+    }
+
+    private fun retryPlayData(): PlayData =
+        PlayData(
+            dashVideos =
+                listOf(
+                    dashVideo(80, 7, "avc1.640028"),
+                    dashVideo(64, 7, "avc1.640028"),
+                    dashVideo(64, 12, "hev1.1.6.L120.90"),
+                ),
+            dashAudios =
+                listOf(
+                    DashAudio("https://example.com/a64.m4s", 64_000, Audio.A64K.code, emptyList()),
+                    DashAudio("https://example.com/a192.m4s", 192_000, Audio.A192K.code, emptyList()),
+                ),
+        )
+
+    @Test
+    fun `retry reloads current resource and restores exact position and selected settings`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 123_456L
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            val profile = MediaProfileState(qualityId = 64, videoCodec = VideoCodec.HEVC, audio = Audio.A64K)
+            val danmaku = DanmakuState(scale = 0.75f, bold = true, allowOverlap = true)
+            updateUiState {
+                it.copy(aid = 10, cid = 333, mediaProfileState = profile, playSpeed = 1.5f, danmakuState = danmaku)
+            }
+
+            viewModel.retryPlayback()
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(123)
+            assertThat(viewModel.uiState.value.isBuffering).isTrue()
+            awaitResourceLoad()
+
+            coVerify { videoPlayRepository.getPlayData(aid = 10, cid = 333, preferApiType = any()) }
+            verify { mockPlayer.playUrl("https://example.com/64-12.m4s", "https://example.com/a64.m4s") }
+            assertThat(viewModel.uiState.value.mediaProfileState).isEqualTo(profile)
+            assertThat(viewModel.uiState.value.danmakuState).isEqualTo(danmaku)
+            getVideoPlayerListener().onReady()
+            getVideoPlayerListener().onPlay()
+            runCurrent()
+            verify { mockPlayer.seekTo(123_456L) }
+            verify { mockPlayer.speed = 1.5f }
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(0)
+            assertThat(viewModel.uiState.value.cid).isEqualTo(333L)
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `retry from error retains cached progress across another load failure`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 0L
+            updateSeekerState(SeekerState(currentTime = 42_750L))
+            updateUiState { it.copy(aid = 10, cid = 333, playerState = PlayerState.Error("expired")) }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } throws IllegalStateException("offline")
+
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            assertThat(viewModel.uiState.value.isBuffering).isFalse()
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(42)
+
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            getVideoPlayerListener().onPlay()
+            verify { mockPlayer.seekTo(42_750L) }
+            assertThat(viewModel.uiState.value.playerState).isEqualTo(PlayerState.Playing)
+        }
+
+    @Test
+    fun `retry preserves pending history before the first playback event`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 0L
+            updateUiState { it.copy(aid = 10, cid = 333, lastPlayed = 90) }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            getVideoPlayerListener().onPlay()
+
+            verify { mockPlayer.seekTo(90_000L) }
+        }
+
+    @Test
+    fun `retry without initialized player or valid session is ignored`() =
+        runPlayerTest {
+            viewModel.retryPlayback()
+            setVideoPlayer(mockPlayer)
+            viewModel.retryPlayback()
+
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+            verify(exactly = 0) { mockPlayer.pause() }
+        }
+
+    @Test
+    fun `retry of a newly failed part does not restore the previous player source position`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 42_000L
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } throws IllegalStateException("offline")
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.playNewVideo(VideoListItem(aid = 10, cid = 333, title = "新分P"))
+            awaitResourceLoad()
+
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            viewModel.retryPlayback()
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(0)
+            awaitResourceLoad()
+            getVideoPlayerListener().onPlay()
+
+            assertThat(viewModel.uiState.value.cid).isEqualTo(333L)
+            verify(exactly = 0) { mockPlayer.seekTo(any()) }
+        }
+
+    @Test
+    fun `retry clears exhausted decode candidates so another codec can be tried again`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 1_000L
+            val data =
+                PlayData(
+                    dashVideos = listOf(dashVideo(80, 7, "avc1.640028"), dashVideo(80, 12, "hev1.1.6.L120.90")),
+                    dashAudios = emptyList(),
+                )
+            setPlayData(data)
+            updateUiState { it.copy(aid = 10, cid = 333) }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns data
+
+            viewModel.uiEffect.test {
+                getVideoPlayerListener().onVideoDecodeUnsupported()
+                runCurrent()
+                awaitItem()
+                getVideoPlayerListener().onVideoDecodeUnsupported()
+                runCurrent()
+                assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+
+                viewModel.retryPlayback()
+                awaitResourceLoad()
+                getVideoPlayerListener().onVideoDecodeUnsupported()
+                runCurrent()
+                assertThat(awaitItem()).isInstanceOf(PlayerUiEffect.ShowToast::class.java)
+            }
+            assertThat(viewModel.uiState.value.mediaProfileState.videoCodec).isEqualTo(VideoCodec.AVC)
+        }
+
+    @Test
+    fun `loadVideoDetail rejects metadata from another aid`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10, cid = 0, authorName = "当前作者") }
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111, aid = 999))
+
+            viewModel.loadVideoDetail(10)
+
+            assertThat(viewModel.uiState.value.cid).isEqualTo(0L)
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("当前作者")
+            assertThat(viewModel.uiState.value.authorAvatar).isEmpty()
+            assertThat(viewModel.uiState.value.playCount).isNull()
+        }
+
+    @Test
+    fun `loadVideoDetail does not update a session that changed while loading`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111, aid = 10))
+            coEvery { videoInfoRepository.loadVideoDetail(10, any(), any()) } coAnswers {
+                updateUiState { it.copy(aid = 20, cid = 222, authorName = "新的作者", playCount = 99) }
+            }
+
+            viewModel.loadVideoDetail(10)
+
+            assertThat(viewModel.uiState.value.aid).isEqualTo(20L)
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("新的作者")
+            assertThat(viewModel.uiState.value.playCount).isEqualTo(99)
+        }
+
+    @Test
+    fun `playNewVideo clears old author immediately and then loads matching metadata`() =
+        runPlayerTest {
+            val releaseDetail = CompletableDeferred<Unit>()
+            val details = MutableStateFlow<VideoDetail?>(fakeVideoDetail(111, aid = 10, authorName = "旧作者"))
+            every { videoInfoRepository.videoDetail } returns details
+            coEvery { videoInfoRepository.loadVideoDetail(20, any(), any()) } coAnswers {
+                releaseDetail.await()
+                details.value = fakeVideoDetail(222, aid = 20, authorName = "新作者")
+            }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } throws IllegalStateException("no media")
+            updateUiState {
+                it.copy(
+                    aid = 10,
+                    cid = 111,
+                    authorName = "旧作者",
+                    authorAvatar = "old",
+                    playCount = 1,
+                    commentCount = 2,
+                    publishTimeMillis = 3,
+                )
+            }
+
+            viewModel.playNewVideo(VideoListItem(aid = 20, cid = 222, title = "新视频"))
+            assertThat(viewModel.uiState.value.authorName).isEmpty()
+            assertThat(viewModel.uiState.value.authorAvatar).isEmpty()
+            assertThat(viewModel.uiState.value.playCount).isNull()
+            assertThat(viewModel.uiState.value.commentCount).isNull()
+            assertThat(viewModel.uiState.value.publishTimeMillis).isNull()
+            awaitResourceLoad()
+            runCurrent()
+            val detailJob = requireNotNull(viewModel.viewModelScope.coroutineContext[Job]).children.single()
+            releaseDetail.complete(Unit)
+            detailJob.join()
+
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("新作者")
+            assertThat(viewModel.uiState.value.authorAvatar).isEqualTo("face-新作者")
+            assertThat(viewModel.uiState.value.playCount).isEqualTo(25_905_792)
+            assertThat(viewModel.uiState.value.commentCount).isEqualTo(47_586)
+            assertThat(viewModel.uiState.value.publishTimeMillis).isEqualTo(1_659_920_400_000L)
+        }
+
+    @Test
+    fun `same aid part switch preserves current author metadata`() =
+        runPlayerTest {
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } throws IllegalStateException("no media")
+            updateUiState {
+                it.copy(
+                    aid = 10,
+                    cid = 111,
+                    authorName = "相同作者",
+                    authorAvatar = "face",
+                    playCount = 9,
+                    commentCount = 3,
+                    publishTimeMillis = 123,
+                )
+            }
+
+            viewModel.playNewVideo(VideoListItem(aid = 10, cid = 222, title = "第二P"))
+            awaitResourceLoad()
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("相同作者")
+            assertThat(viewModel.uiState.value.authorAvatar).isEqualTo("face")
+            assertThat(viewModel.uiState.value.playCount).isEqualTo(9)
+            assertThat(viewModel.uiState.value.commentCount).isEqualTo(3)
+            coVerify(exactly = 0) { videoInfoRepository.loadVideoDetail(any(), any(), any()) }
+        }
+
+    @Test
+    fun `pending author detail still applies after part switch without applying other part history`() =
+        runPlayerTest {
+            val releaseDetail = CompletableDeferred<Unit>()
+            val details = MutableStateFlow<VideoDetail?>(null)
+            every { videoInfoRepository.videoDetail } returns details
+            every { videoInfoRepository.videoSharedState } returns
+                MutableStateFlow(VideoSharedState(aid = 20, lastPlayedCid = 222, lastPlayedTime = 90))
+            coEvery { videoInfoRepository.loadVideoDetail(20, any(), any()) } coAnswers {
+                releaseDetail.await()
+                details.value = fakeVideoDetail(222, aid = 20, authorName = "同一作者")
+            }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } throws IllegalStateException("no media")
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.playNewVideo(VideoListItem(20, 222, title = "第一P"))
+            awaitResourceLoad()
+            runCurrent()
+            val detailJob = requireNotNull(viewModel.viewModelScope.coroutineContext[Job]).children.single()
+
+            viewModel.playNewVideo(VideoListItem(20, 333, title = "第二P"))
+            awaitResourceLoad()
+            releaseDetail.complete(Unit)
+            detailJob.join()
+
+            assertThat(viewModel.uiState.value.cid).isEqualTo(333L)
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("同一作者")
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(0)
+        }
+
+    @Test
+    fun `late previous video response cannot overwrite newest author or history`() =
+        runPlayerTest {
+            val releaseOld = CompletableDeferred<Unit>()
+            val releaseNew = CompletableDeferred<Unit>()
+            val details = MutableStateFlow<VideoDetail?>(null)
+            every { videoInfoRepository.videoDetail } returns details
+            coEvery { videoInfoRepository.loadVideoDetail(20, any(), any()) } coAnswers {
+                releaseOld.await()
+                details.value = fakeVideoDetail(222, aid = 20, authorName = "迟到的作者")
+            }
+            coEvery { videoInfoRepository.loadVideoDetail(30, any(), any()) } coAnswers {
+                releaseNew.await()
+                details.value = fakeVideoDetail(333, aid = 30, authorName = "当前作者")
+            }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } throws IllegalStateException("no media")
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.playNewVideo(VideoListItem(20, 222, title = "旧请求"))
+            awaitResourceLoad()
+            runCurrent()
+            val scopeJob = requireNotNull(viewModel.viewModelScope.coroutineContext[Job])
+            val oldDetailJob = scopeJob.children.single()
+            viewModel.playNewVideo(VideoListItem(30, 333, title = "最新视频"))
+            awaitResourceLoad()
+            runCurrent()
+            val newDetailJob = scopeJob.children.single { it !== oldDetailJob }
+            releaseNew.complete(Unit)
+            newDetailJob.join()
+            releaseOld.complete(Unit)
+            oldDetailJob.join()
+
+            assertThat(viewModel.uiState.value.aid).isEqualTo(30L)
+            assertThat(viewModel.uiState.value.cid).isEqualTo(333L)
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("当前作者")
+            assertThat(viewModel.uiState.value.authorAvatar).isEqualTo("face-当前作者")
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(0)
+        }
+
+    @Test
+    fun `debug info enabled during playback samples immediately and stops when disabled`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            var sample = "codec=AVC fps=24"
+            every { mockPlayer.debugInfo } answers { sample }
+            updateSeekerState(SeekerState(currentTime = 42_000L))
+
+            viewModel.setDebugInfoEnabled(true)
+            runCurrent()
+            assertThat(viewModel.uiState.value.debugInfoEnabled).isTrue()
+            assertThat(viewModel.seekerState.value.debugInfo).isEqualTo(sample)
+            verify { Prefs.showPlayerDebugInfo = true }
+
+            sample = "codec=AVC fps=30"
+            advanceTimeBy(500)
+            runCurrent()
+            assertThat(viewModel.seekerState.value.debugInfo).isEqualTo(sample)
+
+            viewModel.setDebugInfoEnabled(false)
+            assertThat(viewModel.uiState.value.debugInfoEnabled).isFalse()
+            assertThat(viewModel.seekerState.value.debugInfo).isEmpty()
+            assertThat(viewModel.seekerState.value.currentTime).isEqualTo(42_000L)
+            verify { Prefs.showPlayerDebugInfo = false }
+            advanceTimeBy(1_000)
+            runCurrent()
+            verify(exactly = 2) { mockPlayer.debugInfo }
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `repeated debug enable keeps one sampler`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.debugInfo } returns "sample"
+
+            viewModel.setDebugInfoEnabled(true)
+            viewModel.setDebugInfoEnabled(true)
+            runCurrent()
+            advanceTimeBy(500)
+            runCurrent()
+
+            verify(exactly = 2) { mockPlayer.debugInfo }
+        }
+
+    @Test
+    fun `debug setting before player exists is sampled on ready`() =
+        runPlayerTest {
+            viewModel.setDebugInfoEnabled(true)
+            runCurrent()
+            assertThat(viewModel.seekerState.value.debugInfo).isEmpty()
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.debugInfo } returns "new player"
+
+            getVideoPlayerListener().onReady()
+            runCurrent()
+
+            assertThat(viewModel.seekerState.value.debugInfo).isEqualTo("new player")
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `init restores saved debug flag and discards old sample`() {
+        every { Prefs.showPlayerDebugInfo } returns true
+        updateSeekerState(SeekerState(debugInfo = "old"))
+
+        initSession(aid = 10, cid = 111)
+
+        assertThat(viewModel.uiState.value.debugInfoEnabled).isTrue()
+        assertThat(viewModel.seekerState.value.debugInfo).isEmpty()
+    }
+
+    private fun courseDetailFixture(): CourseDetail =
+        CourseDetail(
+            seasonId = 61L,
+            title = "课程标题",
+            subtitle = "真实课程简介",
+            cover = "course-cover",
+            author = CourseAuthor(mid = 42L, uname = "课程讲师", avatar = "course-avatar"),
+            episodes =
+                listOf(
+                    CourseEpisode(790, 10, 111, "第一课", duration = 60, status = 1, watchedHistory = 12),
+                    CourseEpisode(795, 20, 222, "第二课", duration = 120, status = 1, watchedHistory = 20),
+                    CourseEpisode(797, 30, 333, "锁定课", status = 2),
+                ),
+        )
+
+    private suspend fun awaitCourseSwitch() {
+        val field = PlayerViewModel::class.java.getDeclaredField("courseSwitchJob")
+        field.isAccessible = true
+        (field.get(viewModel) as? Job)?.join()
+        awaitResourceLoad()
+    }
+
+    @Test
+    fun `course metadata and retry keep independent episode namespace and settings`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            val profile = MediaProfileState(64, VideoCodec.HEVC, Audio.A64K)
+            val danmaku = DanmakuState(scale = 0.75f, bold = false, allowOverlap = true)
+            updateUiState {
+                it.copy(
+                    aid = 10,
+                    cid = 111,
+                    playbackSource = PlaybackSource.Course,
+                    courseSeasonId = 61,
+                    courseEpisodeId = 790,
+                    mediaProfileState = profile,
+                    playSpeed = 1.5f,
+                    danmakuState = danmaku,
+                )
+            }
+            coEvery { courseRepository.getCourseDetail(61) } returns courseDetailFixture()
+            coEvery { courseRepository.getPlayData(10, 111, 790) } returns retryPlayData()
+            assertThat(viewModel.loadCourseDetail()).isTrue()
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(12)
+            assertThat(viewModel.uiState.value.description).isEqualTo("真实课程简介")
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("课程讲师")
+            assertThat(viewModel.uiState.value.durationMillis).isEqualTo(60_000L)
+            assertThat(viewModel.uiState.value.isPgc).isFalse()
+            getVideoPlayerListener().onPlay()
+            every { mockPlayer.currentPosition } returns 123_456L
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            getVideoPlayerListener().onPlay()
+            verify { mockPlayer.seekTo(123_456L) }
+            coVerify(exactly = 1) { courseRepository.getPlayData(10, 111, 790) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+            coVerify(exactly = 0) { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), any()) }
+            assertThat(viewModel.uiState.value.mediaProfileState).isEqualTo(profile)
+            assertThat(viewModel.uiState.value.danmakuState).isEqualTo(danmaku)
+            assertThat(viewModel.uiState.value.courseEpisodeId).isEqualTo(790L)
+            assertThat(viewModel.uiState.value.epid).isNull()
+        }
+
+    @Test
+    fun `course episode switch retains permitted course playlist and never loads UGC detail`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            coEvery { courseRepository.getCourseDetail(61) } returns courseDetailFixture()
+            coEvery { courseRepository.getPlayData(20, 222, 795) } returns retryPlayData()
+            updateUiState {
+                it.copy(
+                    aid = 10,
+                    cid = 111,
+                    playbackSource = PlaybackSource.Course,
+                    courseSeasonId = 61,
+                    courseEpisodeId = 790,
+                )
+            }
+            assertThat(viewModel.loadCourseDetail()).isTrue()
+            viewModel.playNewVideo(VideoListItem(20, 222, title = "第二课", courseSeasonId = 61, courseEpisodeId = 795))
+            runCurrent()
+            awaitCourseSwitch()
+            assertThat(viewModel.uiState.value.isCourse).isTrue()
+            assertThat(viewModel.uiState.value.courseEpisodeId).isEqualTo(795L)
+            assertThat(viewModel.uiState.value.cid).isEqualTo(222L)
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(20)
+            assertThat(viewModel.uiState.value.title).isEqualTo("第二课")
+            assertThat(viewModel.uiState.value.authorName).isEqualTo("课程讲师")
+            coVerify(exactly = 1) { courseRepository.getCourseDetail(61) }
+            verify {
+                videoInfoRepository.updateCourseVideoList(
+                    match { items ->
+                        items.map { it.courseEpisodeId } == listOf(790L, 795L) && items.all { it.epid == null }
+                    },
+                )
+            }
+            coVerify(exactly = 0) { videoInfoRepository.loadVideoDetail(any(), any(), any()) }
+            coVerify(exactly = 0) { videoInfoRepository.updateUgcPages(any()) }
+            coVerify(exactly = 1) { courseRepository.getPlayData(20, 222, 795) }
+        }
+
+    @Test
+    fun `locked course episode remains explicit error and cannot resolve video stream`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            coEvery { courseRepository.getCourseDetail(61) } returns courseDetailFixture()
+            updateUiState {
+                it.copy(
+                    aid = 30,
+                    cid = 333,
+                    playbackSource = PlaybackSource.Course,
+                    courseSeasonId = 61,
+                    courseEpisodeId = 797,
+                )
+            }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            assertThat(viewModel.uiState.value.isBuffering).isFalse()
+            coVerify(exactly = 0) { courseRepository.getPlayData(any(), any(), any()) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+        }
+
+    @Test
+    fun `stale course response cannot replace current normal video metadata`() =
+        runPlayerTest {
+            val result = CompletableDeferred<CourseDetail>()
+            coEvery { courseRepository.getCourseDetail(61) } coAnswers { result.await() }
+            updateUiState {
+                it.copy(
+                    aid = 10,
+                    cid = 111,
+                    playbackSource = PlaybackSource.Course,
+                    courseSeasonId = 61,
+                    courseEpisodeId = 790,
+                )
+            }
+            val pending = launch { viewModel.loadCourseDetail() }
+            runCurrent()
+            updateUiState { it.copy(aid = 99, cid = 999, playbackSource = PlaybackSource.Ugc, title = "当前视频") }
+            result.complete(courseDetailFixture())
+            pending.join()
+            assertThat(viewModel.uiState.value.title).isEqualTo("当前视频")
+            assertThat(viewModel.uiState.value.authorName).isEmpty()
+            verify(exactly = 0) { videoInfoRepository.updateCourseVideoList(any()) }
+        }
+
+    private suspend fun prepareCourseQueue(episodeId: Long = 790L) {
+        setVideoPlayer(mockPlayer)
+        val detail = courseDetailFixture()
+        val queue = MutableStateFlow<List<VideoListItem>>(emptyList())
+        every { videoInfoRepository.videoList } returns queue
+        every { videoInfoRepository.updateCourseVideoList(any()) } answers {
+            queue.value = firstArg()
+        }
+        coEvery { courseRepository.getCourseDetail(61) } returns detail
+        coEvery { courseRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+        val episode = detail.episodes.first { it.id == episodeId }
+        updateUiState {
+            it.copy(
+                aid = episode.aid,
+                cid = episode.cid,
+                playbackSource = PlaybackSource.Course,
+                courseSeasonId = 61,
+                courseEpisodeId = episodeId,
+            )
+        }
+        assertThat(viewModel.loadCourseDetail()).isTrue()
+    }
+
+    @Test
+    fun `course next action uses original course identity and course stream API`() =
+        runPlayerTest {
+            prepareCourseQueue()
+            viewModel.playNextNow()
+            runCurrent()
+            awaitCourseSwitch()
+            assertThat(viewModel.uiState.value.isCourse).isTrue()
+            assertThat(viewModel.uiState.value.courseSeasonId).isEqualTo(61L)
+            assertThat(viewModel.uiState.value.courseEpisodeId).isEqualTo(795L)
+            coVerify(exactly = 1) { courseRepository.getPlayData(20, 222, 795) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+            coVerify(exactly = 0) { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `course previous action uses original course identity and course stream API`() =
+        runPlayerTest {
+            prepareCourseQueue(episodeId = 795L)
+            viewModel.playPreviousNow()
+            runCurrent()
+            awaitCourseSwitch()
+            assertThat(viewModel.uiState.value.isCourse).isTrue()
+            assertThat(viewModel.uiState.value.courseEpisodeId).isEqualTo(790L)
+            coVerify(exactly = 1) { courseRepository.getPlayData(10, 111, 790) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+            coVerify(exactly = 0) { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `course ended countdown preserves course identity through automatic next playback`() =
+        runPlayerTest {
+            prepareCourseQueue()
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+            advanceTimeBy(5_000L)
+            runCurrent()
+            awaitCourseSwitch()
+            assertThat(viewModel.uiState.value.isCourse).isTrue()
+            assertThat(viewModel.uiState.value.courseEpisodeId).isEqualTo(795L)
+            coVerify(exactly = 1) { courseRepository.getPlayData(20, 222, 795) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+            coVerify(exactly = 0) { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `failed course switch cannot save or upload old media position under new episode`() =
+        runPlayerTest {
+            prepareCourseQueue()
+            every { Prefs.incognitoMode } returns false
+            every { mockPlayer.currentPosition } returns 42_000L
+            every { mockPlayer.duration } returns 60_000L
+            coEvery { courseRepository.getPlayData(20, 222, 795) } throws IllegalStateException("course offline")
+            viewModel.playNextNow()
+            runCurrent()
+            awaitCourseSwitch()
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            viewModel.detachPlayer()
+            val heartbeatField = PlayerViewModel::class.java.getDeclaredField("heartbeatJob")
+            heartbeatField.isAccessible = true
+            (heartbeatField.get(viewModel) as? Job)?.join()
+            verify(exactly = 1) { courseRepository.rememberProgress(61, 790, 42) }
+            verify(exactly = 0) { courseRepository.rememberProgress(61, 795, any()) }
+            coVerify(exactly = 1) { courseRepository.sendHeartbeat(10, 111, 790, 61, 42) }
+            coVerify(exactly = 0) { courseRepository.sendHeartbeat(any(), any(), 795, any(), any()) }
+        }
+
+    @Test
+    fun `frame rate filtering controls defaults codecs manual quality and actual playback URLs`() =
+        runPlayerTest {
+            every { Prefs.filterAbove30Fps } returns true
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 5_000L
+            val data =
+                PlayData(
+                    dashVideos =
+                        listOf(
+                            dashVideo(120, 7, "avc1.640034").copy(frameRate = "120"),
+                            dashVideo(80, 7, "avc1.640028").copy(frameRate = "60"),
+                            dashVideo(80, 12, "hev1.1.6.L120.90").copy(frameRate = "30000/1001"),
+                            dashVideo(64, 12, "hev1.1.6.L120.90"),
+                        ),
+                    dashAudios = emptyList(),
+                    codec = mapOf(120 to listOf("avc1"), 80 to listOf("avc1", "hev1")),
+                )
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns data
+            updateUiState { it.copy(aid = 10, cid = 333) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.availableQuality.keys).containsExactly(80, 64)
+            assertThat(viewModel.uiState.value.availableVideoCodec).containsExactly(VideoCodec.HEVC)
+            assertThat(viewModel.uiState.value.mediaProfileState.videoCodec).isEqualTo(VideoCodec.HEVC)
+            verify { mockPlayer.playUrl("https://example.com/80-12.m4s", null) }
+            verify(exactly = 0) { mockPlayer.playUrl("https://example.com/80-7.m4s", any()) }
+            verify(exactly = 0) { mockPlayer.playUrl("https://example.com/120-7.m4s", any()) }
+
+            viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(64))
+            advanceUntilIdle()
+            verify { mockPlayer.playUrl("https://example.com/64-12.m4s", null) }
+            verify { mockPlayer.seekTo(5_000L) }
+            assertThat(viewModel.uiState.value.availableVideoCodec).containsExactly(VideoCodec.HEVC)
+        }
+
+    @Test
+    fun `highest default retries the real maximum after initial failure and preserves later manual quality`() =
+        runPlayerTest {
+            every { Prefs.defaultQuality } returns Resolution.HighestAvailable
+            setVideoPlayer(mockPlayer)
+            val data =
+                PlayData(
+                    dashVideos = listOf(dashVideo(120, 7, "avc1.640034"), dashVideo(64, 7, "avc1.640028")),
+                    dashAudios = emptyList(),
+                )
+            var requests = 0
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
+                if (++requests == 1) error("first request offline") else data
+            }
+            viewModel.init(
+                aid = 10,
+                cid = 333,
+                epid = null,
+                title = "最高可用",
+                lastPlayed = 0,
+                fromSeason = false,
+                subType = 0,
+                seasonId = 0,
+                authorName = "",
+            )
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(80)
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            assertThat(viewModel.uiState.value.availableQuality).isEmpty()
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(120)
+            assertThat(viewModel.uiState.value.availableQuality.keys).containsExactly(120, 64)
+            verify { mockPlayer.playUrl("https://example.com/120-7.m4s", null) }
+
+            viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(64))
+            runCurrent()
+            viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(Resolution.HighestAvailable.code))
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(64)
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(64)
+            verify { mockPlayer.playUrl("https://example.com/64-7.m4s", null) }
+            assertThat(requests).isEqualTo(3)
+        }
+
+    @Test
+    fun `highest default falls from unsupported 4k to an actual decodable 1080 track`() =
+        runPlayerTest {
+            every { Prefs.defaultQuality } returns Resolution.HighestAvailable
+            every { videoCapabilityProvider.isDecodable(any()) } answers {
+                val profile = firstArg<dev.frost819.newbv.app.util.VideoDecodeProfile>()
+                profile.width <= 1920 && profile.height <= 1080
+            }
+            setVideoPlayer(mockPlayer)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns
+                PlayData(
+                    dashVideos =
+                        listOf(
+                            dashVideo(120, 7, "avc1.640034", width = 3840, height = 2160),
+                            dashVideo(120, 12, "hev1.1.6.L153.90", width = 3840, height = 2160),
+                            dashVideo(80, 7, "avc1.640028"),
+                        ),
+                    dashAudios = emptyList(),
+                )
+            updateUiState { it.copy(aid = 10, cid = 333) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(80)
+            assertThat(viewModel.uiState.value.mediaProfileState.videoCodec).isEqualTo(VideoCodec.AVC)
+            verify { mockPlayer.playUrl("https://example.com/80-7.m4s", null) }
+            verify(exactly = 0) { mockPlayer.playUrl("https://example.com/120-7.m4s", any()) }
+            verify(exactly = 0) { mockPlayer.playUrl("https://example.com/120-12.m4s", any()) }
+        }
+
+    @Test
+    fun `highest mode and decoder fallback cannot restore a frame filtered higher track`() =
+        runPlayerTest {
+            every { Prefs.defaultQuality } returns Resolution.HighestAvailable
+            every { Prefs.filterAbove30Fps } returns true
+            setVideoPlayer(mockPlayer)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns
+                PlayData(
+                    dashVideos =
+                        listOf(
+                            dashVideo(120, 7, "avc1.640034").copy(frameRate = "60"),
+                            dashVideo(80, 7, "avc1.640028"),
+                            dashVideo(64, 7, "avc1.640028"),
+                        ),
+                    dashAudios = emptyList(),
+                )
+            updateUiState { it.copy(aid = 10, cid = 333) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.availableQuality.keys).containsExactly(80, 64)
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(80)
+            viewModel.uiEffect.test {
+                getVideoPlayerListener().onVideoDecodeUnsupported()
+                runCurrent()
+                assertThat(awaitItem()).isInstanceOf(PlayerUiEffect.ShowToast::class.java)
+            }
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(64)
+            verify { mockPlayer.playUrl("https://example.com/64-7.m4s", null) }
+            verify(exactly = 0) { mockPlayer.playUrl("https://example.com/120-7.m4s", any()) }
+        }
+
+    @Test
+    fun `all frame filtered tracks give explicit error and no stale menu or decoder failure claim`() =
+        runPlayerTest {
+            every { Prefs.filterAbove60Fps } returns true
+            setVideoPlayer(mockPlayer)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns
+                PlayData(
+                    dashVideos = listOf(dashVideo(80, 7, "avc1.640028").copy(frameRate = "90")),
+                    dashAudios = emptyList(),
+                )
+            updateUiState {
+                it.copy(
+                    aid = 10,
+                    cid = 333,
+                    availableQuality = mapOf(80 to "旧画质"),
+                    availableVideoCodec = listOf(VideoCodec.AVC),
+                )
+            }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            val error = viewModel.uiState.value.playerState as PlayerState.Error
+            assertThat(error.message).contains("帧率过滤后无可用视频流")
+            assertThat(error.message).doesNotContain("解码器不支持")
+            assertThat(viewModel.uiState.value.availableQuality).isEmpty()
+            assertThat(viewModel.uiState.value.availableVideoCodec).isEmpty()
+            assertThat(viewModel.uiState.value.isBuffering).isFalse()
+            verify(exactly = 0) { mockPlayer.playUrl(any(), any()) }
+            verify(exactly = 0) { videoCapabilityProvider.isDecodable(any()) }
+        }
+
+    @Test
+    fun `decode fallback cannot resurrect a frame filtered codec`() =
+        runPlayerTest {
+            every { Prefs.filterAbove30Fps } returns true
+            setVideoPlayer(mockPlayer)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns
+                PlayData(
+                    dashVideos =
+                        listOf(
+                            dashVideo(80, 7, "avc1.640028"),
+                            dashVideo(80, 12, "hev1.1.6.L120.90").copy(frameRate = "60"),
+                        ),
+                    dashAudios = emptyList(),
+                )
+            updateUiState { it.copy(aid = 10, cid = 333) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            getVideoPlayerListener().onVideoDecodeUnsupported()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            verify(exactly = 1) { mockPlayer.playUrl("https://example.com/80-7.m4s", null) }
+            verify(exactly = 0) { mockPlayer.playUrl("https://example.com/80-12.m4s", any()) }
+        }
+
+    @Test
+    fun `unknown frame rate preview remains playable with filters enabled`() =
+        runPlayerTest {
+            every { Prefs.filterAbove30Fps } returns true
+            setVideoPlayer(mockPlayer)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns
+                PlayData(
+                    dashVideos = listOf(dashVideo(80, 7, "").copy(frameRate = "", width = 0, height = 0)),
+                    dashAudios = emptyList(),
+                    codec = mapOf(80 to listOf("avc1")),
+                    needPay = true,
+                )
+            updateUiState { it.copy(aid = 10, cid = 333) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            verify { mockPlayer.playUrl("https://example.com/80-7.m4s", null) }
+            assertThat(viewModel.uiState.value.playerState).isNotInstanceOf(PlayerState.Error::class.java)
+            assertThat(viewModel.uiState.value.availableQuality.keys).containsExactly(80)
+        }
+
+    @Test
+    fun `disabling frame filter and retrying restores real previously excluded stream`() =
+        runPlayerTest {
+            every { Prefs.filterAbove60Fps } returns true
+            setVideoPlayer(mockPlayer)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns
+                PlayData(
+                    dashVideos = listOf(dashVideo(80, 7, "avc1.640028").copy(frameRate = "120")),
+                    dashAudios = emptyList(),
+                )
+            updateUiState { it.copy(aid = 10, cid = 333) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            every { Prefs.filterAbove60Fps } returns false
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            verify(exactly = 1) { mockPlayer.playUrl("https://example.com/80-7.m4s", null) }
+            assertThat(viewModel.uiState.value.availableQuality.keys).containsExactly(80)
+            coVerify(exactly = 2) { videoPlayRepository.getPlayData(aid = 10, cid = 333, preferApiType = any()) }
+        }
+
+    @Test
+    fun `disabled episode automation preserves manual next and last part collection uses separate switch`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousEpisodes } returns false
+            every { Prefs.continuousCollections } returns true
+            every { Prefs.continuousRecommendations } returns false
+            val queue =
+                MutableStateFlow(
+                    listOf(
+                        VideoListItem(10, 111, title = "P1"),
+                        VideoListItem(10, 222, title = "P2"),
+                        VideoListItem(20, 333, title = "合集下一项"),
+                    ),
+                )
+            every { videoInfoRepository.videoList } returns queue
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                assertThat(awaitItem()).isEqualTo(PlayerUiEffect.FinishActivity)
+            }
+            viewModel.playNextNow()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.cid).isEqualTo(222L)
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+            advanceTimeBy(5_000L)
+            runCurrent()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.aid).isEqualTo(20L)
+            coVerify(exactly = 1) { videoPlayRepository.getPlayData(20, 333, any()) }
+        }
+
+    @Test
+    fun `PGC and course endings never borrow stale UGC related videos`() =
+        runPlayerTest {
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
+            every { videoInfoRepository.relatedVideos } returns
+                MutableStateFlow(listOf(RelatedVideo(999, 888, "", "旧UGC", 1, null, false, null, 0, 0)))
+            updateUiState { it.copy(aid = 10, cid = 111, epid = 51, playbackSource = PlaybackSource.Pgc) }
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                assertThat(awaitItem()).isEqualTo(PlayerUiEffect.FinishActivity)
+            }
+            updateUiState {
+                it.copy(epid = null, playbackSource = PlaybackSource.Course, courseSeasonId = 61, courseEpisodeId = 790)
+            }
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                assertThat(awaitItem()).isEqualTo(PlayerUiEffect.FinishActivity)
+            }
+            coVerify(exactly = 0) { videoInfoRepository.resolveRelatedPlayback(any(), any()) }
+        }
+
+    @Test
+    fun `manual resource switch invalidates previous episode countdown`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousRecommendations } returns false
+            every { videoInfoRepository.videoList } returns
+                MutableStateFlow(listOf(VideoListItem(10, 111, title = "P1"), VideoListItem(10, 222, title = "旧下一P")))
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            viewModel.playNewVideo(VideoListItem(30, 333, title = "手动目标"))
+            awaitResourceLoad()
+            advanceTimeBy(6_000L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.aid).isEqualTo(30L)
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(10, 222, any()) }
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+        }
+
+    @Test
+    fun `late related resolution cannot replace manually selected different resource`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
+            val related = RelatedVideo(20, 0, "", "待解析推荐", 1, null, false, null, 0, 0)
+            every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(related))
+            val release = CompletableDeferred<Unit>()
+            coEvery { videoInfoRepository.resolveRelatedPlayback(related, any()) } coAnswers {
+                withContext(NonCancellable) { release.await() }
+                val target = VideoListItem(20, 222, title = "旧推荐")
+                RelatedPlaybackResolution(target, listOf(target))
+            }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            advanceTimeBy(5_000L)
+            runCurrent()
+            viewModel.playNewVideo(VideoListItem(30, 333, title = "新目标"))
+            awaitResourceLoad()
+            release.complete(Unit)
+            runCurrent()
+            assertThat(viewModel.uiState.value.aid).isEqualTo(30L)
+            verify(exactly = 0) { videoInfoRepository.updateVideoList(match { it.any { row -> row.aid == 20L } }) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(20, 222, any()) }
+        }
+
+    @Test
+    fun `turning recommendation switch off during countdown cancels automatic candidate`() =
+        runPlayerTest {
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
+            every { videoInfoRepository.relatedVideos } returns
+                MutableStateFlow(listOf(RelatedVideo(20, 222, "", "推荐", 1, null, false, null, 0, 0)))
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            every { Prefs.continuousRecommendations } returns false
+            advanceTimeBy(5_000L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.aid).isEqualTo(10L)
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+            coVerify(exactly = 0) { videoInfoRepository.resolveRelatedPlayback(any(), any()) }
+        }
+
+    @Test
+    fun `seek and explicit media controls cancel countdown even while resource identity stays unchanged`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousRecommendations } returns false
+            every { videoInfoRepository.videoList } returns
+                MutableStateFlow(listOf(VideoListItem(10, 111, title = "P1"), VideoListItem(10, 222, title = "P2")))
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            val controls: List<() -> Unit> =
+                listOf(
+                    { viewModel.seekToTime(12_000L) },
+                    {
+                        every { mockPlayer.isPlaying } returns true
+                        viewModel.pausePlayback()
+                    },
+                    {
+                        every { mockPlayer.isPlaying } returns false
+                        viewModel.resumePlayback()
+                    },
+                    {
+                        every { mockPlayer.isPlaying } returns true
+                        viewModel.togglePlayPause()
+                    },
+                )
+            controls.forEach { control ->
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+                control()
+                advanceTimeBy(6_000L)
+                runCurrent()
+                assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+                assertThat(viewModel.uiState.value.cid).isEqualTo(111L)
+            }
+            verify { mockPlayer.seekTo(12_000L) }
+            verify { mockPlayer.pause() }
+            verify { mockPlayer.start() }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(10, 222, any()) }
+        }
+
+    @Test
+    fun `recommendation failure reports an error without fabricating identity or starting another video`() =
+        runPlayerTest {
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
+            val related = RelatedVideo(20, 0, "", "未知CID", 1, null, false, null, 0, 0)
+            every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(related))
+            coEvery { videoInfoRepository.resolveRelatedPlayback(related, any()) } throws
+                IllegalStateException("missing CID")
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                advanceTimeBy(5_000L)
+                runCurrent()
+                assertThat(awaitItem()).isEqualTo(PlayerUiEffect.ShowToast("连播视频加载失败，请手动选择"))
+                expectNoEvents()
+            }
+            assertThat(viewModel.uiState.value.aid).isEqualTo(10L)
+            assertThat(viewModel.uiState.value.cid).isEqualTo(111L)
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+            verify(exactly = 0) { videoInfoRepository.updateVideoList(any()) }
+        }
+
+    @Test
+    fun `PGC related completion preserves resolved EP season directory and uses only the PGC stream API`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
+            val related = RelatedVideo(20, 0, "", "PGC推荐", 1, null, true, 52, 0, 0)
+            every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(related))
+            val target = VideoListItem(20, 222, epid = 52, seasonId = 91, title = "第二集", cover = "ep-cover")
+            val resolvedQueue = listOf(VideoListItem(19, 221, epid = 51, seasonId = 91, title = "第一集"), target)
+            val queue = MutableStateFlow<List<VideoListItem>>(emptyList())
+            every { videoInfoRepository.videoList } returns queue
+            every { videoInfoRepository.updateVideoList(any()) } answers { queue.value = firstArg() }
+            coEvery { videoInfoRepository.resolveRelatedPlayback(related, any()) } returns
+                RelatedPlaybackResolution(target, resolvedQueue, 2)
+            coEvery { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            advanceTimeBy(5_000L)
+            runCurrent()
+            awaitResourceLoad()
+            val state = viewModel.uiState.value
+            assertThat(state.isPgc).isTrue()
+            assertThat(state.fromSeason).isTrue()
+            assertThat(state.epid).isEqualTo(52)
+            assertThat(state.seasonId).isEqualTo(91)
+            assertThat(state.subType).isEqualTo(2)
+            assertThat(state.cover).isEqualTo("ep-cover")
+            assertThat(queue.value).containsExactlyElementsIn(resolvedQueue).inOrder()
+            coVerify(exactly = 1) { videoPlayRepository.getPgcPlayData(20, 222, 52, any(), any()) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+            coVerify(exactly = 0) { courseRepository.getPlayData(any(), any(), any()) }
+        }
+
+    @Test
+    fun `disabled episode automation blocks course auto next without blocking manual course navigation`() =
+        runPlayerTest {
+            prepareCourseQueue()
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousEpisodes } returns false
+            every { Prefs.continuousCollections } returns true
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                assertThat(awaitItem()).isEqualTo(PlayerUiEffect.FinishActivity)
+            }
+            coVerify(exactly = 0) { courseRepository.getPlayData(any(), any(), any()) }
+            viewModel.playNextNow()
+            runCurrent()
+            awaitCourseSwitch()
+            assertThat(viewModel.uiState.value.courseEpisodeId).isEqualTo(795L)
+            coVerify(exactly = 1) { courseRepository.getPlayData(20, 222, 795) }
+        }
+
+    @Test
+    fun `PlayNext prioritizes an allowed sequence whereas disabled recommendation falls back from PlayRelated`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
+            val related = RelatedVideo(20, 222, "", "推荐", 1, null, false, null, 0, 0)
+            every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(related))
+            every { videoInfoRepository.videoList } returns
+                MutableStateFlow(listOf(VideoListItem(10, 111, title = "P1"), VideoListItem(10, 333, title = "P2")))
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            listOf(ActionAfterPlay.PlayNext, ActionAfterPlay.PlayRelated).forEach { action ->
+                every { Prefs.actionAfterPlay } returns action
+                every { Prefs.continuousRecommendations } returns (action == ActionAfterPlay.PlayNext)
+                updateUiState { it.copy(aid = 10, cid = 111) }
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                advanceTimeBy(5_000L)
+                runCurrent()
+                awaitResourceLoad()
+                assertThat(viewModel.uiState.value.cid).isEqualTo(333L)
+            }
+            coVerify(exactly = 2) { videoPlayRepository.getPlayData(10, 333, any()) }
+            coVerify(exactly = 0) { videoInfoRepository.resolveRelatedPlayback(any(), any()) }
+        }
+
+    @Test
+    fun `queued completion exit cannot close a manually switched resource`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousRecommendations } returns false
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                viewModel.playNewVideo(VideoListItem(30, 333, title = "手动新目标"))
+                runCurrent()
+                awaitResourceLoad()
+                expectNoEvents()
+            }
+            assertThat(viewModel.uiState.value.aid).isEqualTo(30L)
+        }
+
+    @Test
+    fun `natural pause around the ended listener event does not cancel real automatic next playback`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousRecommendations } returns false
+            every { videoInfoRepository.videoList } returns
+                MutableStateFlow(listOf(VideoListItem(10, 111, title = "P1"), VideoListItem(10, 222, title = "P2")))
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            listOf(false, true).forEach { pauseBeforeEnd ->
+                updateUiState { it.copy(aid = 10, cid = 111) }
+                val listener = getVideoPlayerListener()
+                viewModel.uiEffect.test {
+                    if (pauseBeforeEnd) listener.onPause()
+                    listener.onEnd()
+                    runCurrent()
+                    assertThat(awaitItem()).isEqualTo(PlayerUiEffect.PlayEnded)
+                    viewModel.onPlaybackEnded()
+                    if (!pauseBeforeEnd) listener.onPause()
+                    runCurrent()
+                    assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+                    advanceTimeBy(5_000L)
+                    runCurrent()
+                    awaitResourceLoad()
+                    expectNoEvents()
+                }
+                assertThat(viewModel.uiState.value.cid).isEqualTo(222L)
+            }
+            coVerify(exactly = 2) { videoPlayRepository.getPlayData(10, 222, any()) }
+        }
+
+    @Test
+    fun `PlayNext at the last item can use enabled real recommendation instead of exiting`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
+            val related = RelatedVideo(20, 222, "cover-20", "真实推荐", 1, null, false, null, 0, 0)
+            every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(related))
+            every { videoInfoRepository.videoList } returns
+                MutableStateFlow(listOf(VideoListItem(10, 111, title = "末P")))
+            val target = VideoListItem(20, 222, title = "真实推荐", cover = "cover-20")
+            coEvery { videoInfoRepository.resolveRelatedPlayback(related, any()) } returns
+                RelatedPlaybackResolution(target, listOf(target))
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.uiEffect.test {
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+                advanceTimeBy(5_000L)
+                runCurrent()
+                awaitResourceLoad()
+                expectNoEvents()
+            }
+            assertThat(viewModel.uiState.value.aid).isEqualTo(20L)
+            assertThat(viewModel.uiState.value.cid).isEqualTo(222L)
+            coVerify(exactly = 1) { videoInfoRepository.resolveRelatedPlayback(related, any()) }
+            coVerify(exactly = 1) { videoPlayRepository.getPlayData(20, 222, any()) }
+        }
+
+    @Test
+    fun `explicit quality replay invalidates the ended countdown for the same CID`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            setPlayData(retryPlayData())
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousRecommendations } returns false
+            every { videoInfoRepository.videoList } returns
+                MutableStateFlow(listOf(VideoListItem(10, 111, title = "P1"), VideoListItem(10, 222, title = "P2")))
+            every { mockPlayer.currentPosition } returns 5_000L
+            updateUiState {
+                it.copy(
+                    aid = 10,
+                    cid = 111,
+                    mediaProfileState = MediaProfileState(64, VideoCodec.AVC, Audio.A192K),
+                )
+            }
+            viewModel.onPlaybackEnded()
+            runCurrent()
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+            viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(80))
+            runCurrent()
+            advanceTimeBy(6_000L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.cid).isEqualTo(111L)
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(80)
+            verify(exactly = 1) { mockPlayer.playUrl("https://example.com/80-7.m4s", "https://example.com/a192.m4s") }
+            verify { mockPlayer.seekTo(5_000L) }
+            verify { mockPlayer.start() }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(10, 222, any()) }
+        }
+
+    @Test
+    fun `completion exit already suspended in a slow collector is cancelled by manual resource switch`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousRecommendations } returns false
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val effects = mutableListOf<PlayerUiEffect>()
+            val collector =
+                launch {
+                    viewModel.uiEffect.collect { effect ->
+                        effects += effect
+                        if (effect == PlayerUiEffect.PlayEnded) {
+                            entered.complete(Unit)
+                            release.await()
+                        }
+                    }
+                }
+            try {
+                runCurrent()
+                getVideoPlayerListener().onEnd()
+                entered.await()
+                viewModel.onPlaybackEnded()
+                runCurrent()
+                viewModel.playNewVideo(VideoListItem(30, 333, title = "手动新目标"))
+                awaitResourceLoad()
+                release.complete(Unit)
+                runCurrent()
+                assertThat(effects).containsExactly(PlayerUiEffect.PlayEnded)
+                assertThat(viewModel.uiState.value.aid).isEqualTo(30L)
+            } finally {
+                release.complete(Unit)
+                collector.cancelAndJoin()
+            }
         }
 }

@@ -1,0 +1,352 @@
+package dev.frost819.newbv.app.ui.screen.search
+
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.tv.material3.MaterialTheme
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** 验证 Android 系统输入法与遥控器键盘不会同时显示，且 IME 搜索正确提交。 */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class SearchInputColumnTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun systemIme_hidesRemoteKeyboard_andRestoresItAfterDismissal() {
+        val imeVisible = mutableStateOf(false)
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = imeVisible.value,
+                        keyword = "",
+                        onKeywordChange = { 0L },
+                        onSearch = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("A").assertIsDisplayed()
+
+        composeRule.runOnIdle { imeVisible.value = true }
+        composeRule.onNodeWithText("A").assertDoesNotExist()
+        composeRule.onNodeWithTag("search_input").assertIsDisplayed()
+
+        composeRule.runOnIdle { imeVisible.value = false }
+        composeRule.onNodeWithText("A").assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun imeSearch_submitsTrimmedKeywordOnce() {
+        val submissions = mutableListOf<String>()
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = " 电视 ",
+                        onKeywordChange = { 0L },
+                        onSearch = { submissions += it },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performImeAction()
+
+        composeRule.runOnIdle { assertThat(submissions).containsExactly("电视") }
+    }
+
+    @Test
+    fun hardwareEnter_submitsSingleLineQuery() {
+        val submissions = mutableListOf<String>()
+        val deliveredKeys = mutableListOf<KeyEventType>()
+        var keyboardController: SoftwareKeyboardController? = null
+        var inputView: View? = null
+        composeRule.setContent {
+            val controller = LocalSoftwareKeyboardController.current
+            val view = LocalView.current
+            SideEffect {
+                keyboardController = controller
+                inputView = view
+            }
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        inputModifier =
+                            Modifier.onPreviewKeyEvent {
+                                if (it.key == Key.Enter) deliveredKeys += it.type
+                                false
+                            },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = "Android TV",
+                        onKeywordChange = { 0L },
+                        onSearch = { submissions += it },
+                    )
+                }
+            }
+        }
+        composeRule
+            .onNodeWithTag("search_input")
+            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        // This scenario models a hardware keyboard, not the TV IME's separate window.
+        composeRule.runOnIdle { keyboardController?.hide() }
+        composeRule.waitUntil(timeoutMillis = 5_000) { inputView?.hasWindowFocus() == true }
+        // A TV IME may mark the existing last word as composing when focus starts.
+        // Replace it after dismissal to model committed hardware-keyboard input.
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("Android TV"))
+        }
+        composeRule
+            .onNodeWithTag("search_input")
+            .assertIsFocused()
+            .performKeyInput {
+                keyDown(Key.Enter)
+            }
+        composeRule.runOnIdle {
+            assertThat(deliveredKeys).contains(KeyEventType.KeyDown)
+            assertThat(submissions).containsExactly("Android TV")
+        }
+        composeRule
+            .onNodeWithTag("search_input")
+            .performKeyInput {
+                keyUp(Key.Enter)
+            }
+
+        composeRule.runOnIdle { assertThat(submissions).containsExactly("Android TV") }
+    }
+
+    @Test
+    fun delayedPrefixEchoDoesNotDropCharactersFromRapidInput() {
+        val echoedKeyword = mutableStateOf("")
+        val echoedRevision = mutableStateOf(0L)
+        var issuedRevision = 0L
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = echoedKeyword.value,
+                        keywordRevision = echoedRevision.value,
+                        onKeywordChange = { ++issuedRevision },
+                        onSearch = {},
+                    )
+                }
+            }
+        }
+        // Deliver consecutive full editing values before the ViewModel has echoed any of them.
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.SetText) { setText ->
+            setText(AnnotatedString("BV1qW4y"))
+            setText(AnnotatedString("BV1qW4y1"))
+            setText(AnnotatedString("BV1qW4y1a7fU"))
+        }
+        composeRule.runOnIdle {
+            echoedKeyword.value = "BV1qW4y"
+            echoedRevision.value = 1
+        }
+        composeRule.onNodeWithTag("search_input").assertTextEquals("BV1qW4y1a7fU")
+
+        composeRule.runOnIdle {
+            echoedKeyword.value = "BV1qW4y1a7fU"
+            echoedRevision.value = issuedRevision
+        }
+        composeRule.onNodeWithTag("search_input").assertTextEquals("BV1qW4y1a7fU")
+    }
+
+    @Test
+    fun newerExternalClearWinsOverPendingLocalInput() {
+        val echoedKeyword = mutableStateOf("")
+        val echoedRevision = mutableStateOf(0L)
+        var issuedRevision = 0L
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = echoedKeyword.value,
+                        keywordRevision = echoedRevision.value,
+                        onKeywordChange = { ++issuedRevision },
+                        onSearch = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("中文搜索"))
+        }
+        composeRule.onNodeWithTag("search_input").assertTextEquals("中文搜索")
+        composeRule.runOnIdle {
+            // The keyword is still the original empty string; the revision signals a real clear.
+            echoedRevision.value = ++issuedRevision
+        }
+        composeRule
+            .onNodeWithTag("search_input")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange.Zero))
+    }
+
+    @Test
+    fun returningFromSubmittedSearchRestoresTheCompleteQuery() {
+        val keyword = mutableStateOf("")
+        val revision = mutableStateOf(0L)
+        val showingInput = mutableStateOf(true)
+        val submissions = mutableListOf<String>()
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    if (showingInput.value) {
+                        SearchInputColumn(
+                            focusRequester = remember { FocusRequester() },
+                            searchButtonModifier = Modifier,
+                            imeVisible = false,
+                            keyword = keyword.value,
+                            keywordRevision = revision.value,
+                            onKeywordChange = {
+                                keyword.value = it
+                                revision.value += 1
+                                revision.value
+                            },
+                            onSearch = {
+                                submissions += it
+                                showingInput.value = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("BV1qW4y1a7fU"))
+        }
+        composeRule.onNodeWithTag("search_input").performImeAction()
+        composeRule.onNodeWithTag("search_input").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertThat(submissions).containsExactly("BV1qW4y1a7fU")
+            showingInput.value = true
+        }
+        composeRule.onNodeWithTag("search_input").assertTextEquals("BV1qW4y1a7fU")
+    }
+
+    @Test
+    fun imeSearchFinishesCompositionAndSubmitsTheCompleteQueryOnce() {
+        val query = "BV1qW4y1a7fU"
+        val submissions = mutableListOf<String>()
+        var revision = 0L
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = true,
+                        keyword = query,
+                        onKeywordChange = { ++revision },
+                        onSearch = { submissions += it },
+                        initialEditingValue =
+                            TextFieldValue(
+                                text = query,
+                                selection = TextRange(query.length),
+                                composition = TextRange(0, query.length),
+                            ),
+                    )
+                }
+            }
+        }
+        // A Search action is an explicit submission, even if the TV IME still owns its underlined word.
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.OnImeAction) { action ->
+            action()
+            action()
+        }
+
+        composeRule.runOnIdle { assertThat(submissions).containsExactly(query) }
+    }
+
+    @Test
+    fun ordinaryEnterDuringCandidateEditingDoesNotTriggerSearch() {
+        val submissions = mutableListOf<String>()
+        var keyboardController: SoftwareKeyboardController? = null
+        var inputView: View? = null
+        composeRule.setContent {
+            val controller = LocalSoftwareKeyboardController.current
+            val view = LocalView.current
+            SideEffect {
+                keyboardController = controller
+                inputView = view
+            }
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = true,
+                        keyword = "zhong",
+                        onKeywordChange = { 0L },
+                        onSearch = { submissions += it },
+                        initialEditingValue =
+                            TextFieldValue(
+                                text = "zhong",
+                                selection = TextRange(5),
+                                composition = TextRange(0, 5),
+                            ),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        // Deliver to the app window while retaining the candidate-editing UI state.
+        composeRule.runOnIdle { keyboardController?.hide() }
+        composeRule.waitUntil(timeoutMillis = 5_000) { inputView?.hasWindowFocus() == true }
+        composeRule.onNodeWithTag("search_input").performKeyInput {
+            keyDown(Key.Enter)
+            keyUp(Key.Enter)
+        }
+
+        composeRule.onNodeWithTag("search_input").assertTextEquals("zhong")
+        composeRule.runOnIdle { assertThat(submissions).isEmpty() }
+    }
+}

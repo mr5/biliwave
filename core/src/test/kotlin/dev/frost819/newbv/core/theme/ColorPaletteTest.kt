@@ -6,16 +6,17 @@ import org.junit.jupiter.api.Test
 import kotlin.math.pow
 
 /**
- * new BV 品牌色板测试。
+ * 电视界面中性色板测试。
  *
- * 验证主题使用低饱和品牌色，并检查主要文字组合满足可读性要求。
+ * 验证白色操作、辅助文字与深浅主题的配对颜色满足可读性要求。
  */
 class ColorPaletteTest {
     @Test
-    fun `brand palette uses the approved muted primary and secondary colors`() {
-        assertThat(BVColors.Primary).isEqualTo(Color(0xFF7773AD))
-        assertThat(BVColors.PrimaryStrong).isEqualTo(Color(0xFF5E5A8B))
-        assertThat(BVColors.Secondary).isEqualTo(Color(0xFF5B9B94))
+    fun `dark theme white action text and focus remain readable`() {
+        assertThat(contrastRatio(BVColors.Primary, BVColors.DarkBackground))
+            .isAtLeast(MIN_TEXT_CONTRAST)
+        assertThat(contrastRatio(BVColors.DarkBorder, BVColors.DarkSurfaceVariant))
+            .isAtLeast(MIN_TEXT_CONTRAST)
     }
 
     @Test
@@ -35,10 +36,18 @@ class ColorPaletteTest {
     }
 
     @Test
-    fun `brand button text has readable contrast`() {
+    fun `action button text has readable contrast in both themes`() {
         assertThat(contrastRatio(BVColors.PrimaryStrong, Color.White))
             .isAtLeast(MIN_TEXT_CONTRAST)
-        assertThat(contrastRatio(BVColors.Secondary, BVColors.LightOnBackground))
+        assertThat(contrastRatio(BVColors.Secondary, BVColors.DarkBackground))
+            .isAtLeast(MIN_TEXT_CONTRAST)
+    }
+
+    @Test
+    fun `compact card metadata has readable contrast in both themes`() {
+        assertThat(contrastRatio(BVColors.DarkSurface, BVColors.DarkOnSurfaceVariant))
+            .isAtLeast(MIN_TEXT_CONTRAST)
+        assertThat(contrastRatio(BVColors.LightSurface, BVColors.LightOnSurfaceVariant))
             .isAtLeast(MIN_TEXT_CONTRAST)
     }
 

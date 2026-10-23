@@ -1,7 +1,9 @@
 package dev.frost819.newbv.app.ui.component.player.menu.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -17,6 +19,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.player.ifElse
 
 /**
@@ -40,6 +44,7 @@ fun RadioMenuList(
     onFocusBackToParent: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
+    val selectedIndex = selected.coerceIn(0, (items.size - 1).coerceAtLeast(0))
     LazyColumn(
         modifier =
             modifier
@@ -57,14 +62,32 @@ fun RadioMenuList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 120.dp, horizontal = 8.dp),
     ) {
+        if (items.isEmpty()) {
+            item {
+                Column(modifier = Modifier.width(200.dp)) {
+                    Text(
+                        text = "暂无可用选项",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    MenuListItem(
+                        modifier = Modifier.focusRequester(focusRequester),
+                        text = "返回",
+                        selected = false,
+                        onClick = onFocusBackToParent,
+                    )
+                }
+            }
+        }
         itemsIndexed(items) { index, item ->
             MenuListItem(
                 modifier =
                     Modifier
                         .width(200.dp)
-                        .ifElse(selected == index, Modifier.focusRequester(focusRequester)),
+                        .ifElse(selectedIndex == index, Modifier.focusRequester(focusRequester)),
                 text = item,
-                selected = selected == index,
+                selected = selectedIndex == index,
                 onClick = { onSelectedChanged(index) },
             )
         }

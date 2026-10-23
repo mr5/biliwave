@@ -10,45 +10,44 @@ import dev.frost819.newbv.biliapi.entity.pgc.PgcType
 import dev.frost819.newbv.biliapi.repositories.PgcRepository
 import dev.frost819.newbv.core.log.Loggers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
 private const val LOAD_TIMEOUT_MS = 10_000L
 
 /**
- * PGC 影视分区 UI 状态。
+ * PGC 影视分区状态；排行榜只使用 Feed 实际返回的分组，不构造本地榜单。
  *
+ * @property type 当前六分区之一。
  * @property carouselItems 轮播图数据。
- * @property items 当前分区的番剧/影视列表。
- * @property loading 是否正在加载 Feed 数据。
+ * @property items 当前分区的番剧 / 影视列表。
+ * @property ranks 接口实际返回的排行榜分组。
+ * @property loading 是否正在加载 Feed。
  * @property carouselLoading 是否正在加载轮播图。
- * @property hasMore 是否还有更多数据。
+ * @property hasMore 是否还有更多 Feed 数据。
  * @property error Feed 加载是否失败。
  */
 data class PgcUiState(
+    val type: PgcType = PgcType.Anime,
     val carouselItems: List<CarouselData.CarouselItem> = emptyList(),
     val items: List<PgcItem> = emptyList(),
+    val ranks: List<PgcFeedData.FeedRank> = emptyList(),
     val loading: Boolean = false,
     val carouselLoading: Boolean = false,
     val hasMore: Boolean = true,
     val error: Boolean = false,
 )
 
-/**
- * PGC 影视分区 ViewModel。
- *
- * 管理番剧/国创/电影/纪录片/电视剧/综艺的轮播图和推荐 Feed 数据加载。
- * 轮播图从 PGC 页面 HTML 解析，Feed 使用 cursor 分页。
- * 切换 Tab 时清空重新加载轮播图和 Feed。
- *
- * @param pgcRepository PGC 数据仓库。
- */
+/** 六个 PGC 分区的推荐、轮播图与 Feed 排行；刷新 / 切区隔离在途请求及分页游标。 */
 @HiltViewModel
 class PgcViewModel
     @Inject
@@ -56,108 +55,176 @@ class PgcViewModel
         private val pgcRepository: PgcRepository,
     ) : ViewModel() {
         private val logger = Loggers.get("PgcViewModel")
+        private val mutableState = MutableStateFlow(PgcUiState())
 
-        private val _uiState = MutableStateFlow(PgcUiState())
-        val uiState: StateFlow<PgcUiState> = _uiState.asStateFlow()
-
-        /** 当前选中的分区。 */
-        private var currentType: PgcType = PgcType.Anime
-
-        /** 当前分区的分页游标。 */
-        private var cursor: Int = 0
+        /** 当前分区的可观察状态。 */
+        val uiState: StateFlow<PgcUiState> = mutableState.asStateFlow()
+        private var currentType = PgcType.Anime
+        private var cursor = 0
+        private var generation = 0L
+        private var feedJob: Deferred<Boolean>? = null
+        private var carouselJob: Deferred<Boolean>? = null
+        private var carouselRequestId = 0L
 
         init {
-            loadCarousel()
-            loadMore()
+            refresh()
         }
 
-        /**
-         * 切换到指定分区。
-         *
-         * @param type 目标分区。
-         */
+        /** 切换分区；同分区已有数据时保留分页和焦点对应内容。 */
         fun switchType(type: PgcType) {
-            if (type == currentType && _uiState.value.items.isNotEmpty()) return
+            if (type == currentType) return
             currentType = type
-            cursor = 0
-            _uiState.value = PgcUiState()
-            loadCarousel()
-            loadMore()
+            refresh()
         }
 
-        /**
-         * 加载轮播图数据。
-         *
-         * 失败时静默处理（轮播图为辅助展示，不阻塞 Feed）。
-         */
+        /** 单独重载轮播图；失败不清除 Feed，也不会覆盖新分区。 */
         fun loadCarousel() {
-            viewModelScope.launch {
-                _uiState.update { it.copy(carouselLoading = true) }
-
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
-                        val carouselData = pgcRepository.getCarousel(currentType)
-                        _uiState.update {
-                            it.copy(carouselItems = carouselData.items)
-                        }
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException && error !is TimeoutCancellationException) {
-                        throw error
-                    }
-                    logger.error(error) { "Failed to load PGC carousel: $currentType" }
-                }
-
-                _uiState.update { it.copy(carouselLoading = false) }
-            }
+            startCarousel()
         }
 
-        /**
-         * 加载更多当前分区 Feed 数据。
-         *
-         * 超时或失败时标记 error，不中断已有数据。
-         */
+        private fun startCarousel(): Deferred<Boolean> {
+            val requestId = ++carouselRequestId
+            carouselJob?.cancel()
+            val requestType = currentType
+            val requestGeneration = generation
+            mutableState.update { it.copy(carouselLoading = true) }
+            return viewModelScope
+                .async {
+                    try {
+                        val carousel = withTimeout(LOAD_TIMEOUT_MS) { pgcRepository.getCarousel(requestType) }
+                        currentCoroutineContext().ensureActive()
+                        if (!isCurrentCarousel(requestGeneration, requestId)) return@async false
+                        mutableState.update { it.copy(carouselItems = carousel.items, carouselLoading = false) }
+                        true
+                    } catch (error: TimeoutCancellationException) {
+                        carouselFailure(error, requestGeneration, requestId)
+                        false
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        carouselFailure(error, requestGeneration, requestId)
+                        false
+                    } finally {
+                        if (isCurrentCarousel(requestGeneration, requestId)) {
+                            mutableState.update { it.copy(carouselLoading = false) }
+                        }
+                    }
+                }.also { carouselJob = it }
+        }
+
+        /** 加载下一页或重试失败游标；同步置 loading，防止同帧重复加载。 */
         fun loadMore() {
-            val current = _uiState.value
-            if (current.loading || !current.hasMore) return
+            startFeed()
+        }
 
-            viewModelScope.launch {
-                _uiState.update { it.copy(loading = true, error = false) }
-
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
-                        val data: PgcFeedData =
-                            pgcRepository.getFeed(
-                                pgcType = currentType,
-                                cursor = cursor,
-                            )
+        private fun startFeed(): Deferred<Boolean>? {
+            val state = mutableState.value
+            if (state.loading || !state.hasMore) return null
+            val requestType = currentType
+            val requestCursor = cursor
+            val requestGeneration = generation
+            mutableState.update { it.copy(loading = true, error = false) }
+            return viewModelScope
+                .async {
+                    try {
+                        val data = withTimeout(LOAD_TIMEOUT_MS) { pgcRepository.getFeed(requestType, requestCursor) }
+                        currentCoroutineContext().ensureActive()
+                        if (generation != requestGeneration) return@async false
+                        check(!data.hasNext || data.cursor != requestCursor) { "PGC feed cursor did not advance" }
                         cursor = data.cursor
-                        _uiState.update {
+                        mutableState.update {
                             it.copy(
-                                items = it.items + data.items,
+                                items = (it.items + data.items).distinctBy { item -> item.seasonId },
+                                ranks = mergeRanks(it.ranks, data.ranks),
                                 hasMore = data.hasNext,
+                                loading = false,
+                                error = false,
                             )
                         }
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException && error !is TimeoutCancellationException) {
+                        true
+                    } catch (error: TimeoutCancellationException) {
+                        feedFailure(error, requestGeneration)
+                        false
+                    } catch (error: CancellationException) {
                         throw error
+                    } catch (error: Exception) {
+                        feedFailure(error, requestGeneration)
+                        false
+                    } finally {
+                        if (generation == requestGeneration) mutableState.update { it.copy(loading = false) }
                     }
-                    logger.error(error) { "Failed to load PGC feed: $currentType" }
-                    _uiState.update { it.copy(error = true) }
-                }
+                }.also { feedJob = it }
+        }
 
-                _uiState.update { it.copy(loading = false) }
-            }
+        /** 刷新当前分区；先换代再取消，旧请求即便忽略取消也不能污染新结果。 */
+        fun refresh() {
+            beginRefresh(currentType)
+        }
+
+        private fun beginRefresh(type: PgcType): Pair<Deferred<Boolean>, Deferred<Boolean>> {
+            currentType = type
+            generation++
+            feedJob?.cancel()
+            carouselJob?.cancel()
+            cursor = 0
+            mutableState.value = PgcUiState(type = currentType)
+            return startCarousel() to requireNotNull(startFeed())
         }
 
         /**
-         * 刷新当前分区数据（轮播图 + Feed）。
+         * 等待指定分区本次轮播图和第一页 Feed；两者成功（包括空内容）才返回 true。
+         *
+         * @param type 当前实际分区，保留其分类与服务端排行榜内容。
+         * @throws CancellationException 调用方取消或刷新被更新的分区请求取代。
          */
-        fun refresh() {
-            cursor = 0
-            _uiState.value = PgcUiState()
-            loadCarousel()
-            loadMore()
+        suspend fun refreshForUser(type: PgcType = currentType): Boolean {
+            val (carousel, feed) = beginRefresh(type)
+            val requestGeneration = generation
+            return try {
+                val carouselSuccess = carousel.await()
+                val feedSuccess = feed.await()
+                if (requestGeneration != generation) throw CancellationException("PGC refresh superseded")
+                carouselSuccess && feedSuccess
+            } catch (error: CancellationException) {
+                carousel.cancel()
+                feed.cancel()
+                throw error
+            }
+        }
+
+        private fun mergeRanks(
+            previous: List<PgcFeedData.FeedRank>,
+            incoming: List<PgcFeedData.FeedRank>,
+        ): List<PgcFeedData.FeedRank> {
+            val merged = linkedMapOf<String, PgcFeedData.FeedRank>()
+            (previous + incoming).forEach { rank ->
+                val key = if (rank.rankId > 0) "id:${rank.rankId}" else "legacy:${rank.title}:${rank.cover}"
+                merged[key] = rank
+            }
+            return merged.values.toList()
+        }
+
+        private fun carouselFailure(
+            error: Exception,
+            requestGeneration: Long,
+            requestId: Long,
+        ) {
+            if (!isCurrentCarousel(requestGeneration, requestId)) return
+            logger.error(error) { "Failed to load PGC carousel: $currentType" }
+            mutableState.update { it.copy(carouselLoading = false) }
+        }
+
+        private fun isCurrentCarousel(
+            requestGeneration: Long,
+            requestId: Long,
+        ): Boolean = generation == requestGeneration && carouselRequestId == requestId
+
+        private fun feedFailure(
+            error: Exception,
+            requestGeneration: Long,
+        ) {
+            if (generation != requestGeneration) return
+            logger.error(error) { "Failed to load PGC feed: $currentType" }
+            mutableState.update { it.copy(error = true, loading = false) }
         }
     }

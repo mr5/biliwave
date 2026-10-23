@@ -84,6 +84,7 @@ class SeasonRepository(
                 BiliHttpApi
                     .getTimeline(
                         filterType = filter.appFilterId,
+                        accessKey = authRepository.accessToken,
                     ).getResponseData()
                     .data
                     .map { Timeline.fromTimeline(it) }

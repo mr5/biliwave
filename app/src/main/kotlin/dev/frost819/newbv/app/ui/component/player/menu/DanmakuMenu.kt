@@ -49,6 +49,8 @@ fun DanmakuMenuList(
     onDanmakuAreaChange: (Float) -> Unit,
     onDanmakuMaskChange: (Boolean) -> Unit,
     onFocusStateChange: (MenuFocusState) -> Unit,
+    currentEnabled: Boolean = true,
+    onEnabledChange: (Boolean) -> Unit = {},
 ) {
     PlayerThreeLevelMenu(
         modifier = modifier,
@@ -60,14 +62,20 @@ fun DanmakuMenuList(
             VideoPlayerDanmakuMenuItem.Switch ->
                 CheckBoxMenuList(
                     modifier = itemModifier,
-                    items = DanmakuType.entries.map { it.displayName },
-                    selected = currentEnabledTypes.map { it.ordinal },
+                    items = listOf("启用弹幕") + DanmakuType.entries.map { it.displayName },
+                    selected =
+                        (if (currentEnabled) listOf(0) else emptyList()) +
+                            currentEnabledTypes.map { it.ordinal + 1 },
                     onSelectedChanged = { indices ->
-                        handleDanmakuTypeChange(
-                            currentTypes = currentEnabledTypes,
-                            newIndices = indices,
-                            onChange = onDanmakuSwitchChange,
-                        )
+                        if ((0 in indices) != currentEnabled) {
+                            onEnabledChange(0 in indices)
+                        } else {
+                            handleDanmakuTypeChange(
+                                currentTypes = currentEnabledTypes,
+                                newIndices = indices.filter { it > 0 }.map { it - 1 },
+                                onChange = onDanmakuSwitchChange,
+                            )
+                        }
                     },
                     onFocusBackToParent = backToMenu,
                 )

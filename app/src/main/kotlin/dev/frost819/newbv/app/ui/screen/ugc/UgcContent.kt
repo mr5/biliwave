@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -31,6 +32,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TopNav
 import dev.frost819.newbv.app.ui.component.TopNavItem
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
@@ -42,8 +45,11 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
 import dev.frost819.newbv.app.viewmodel.ugc.UgcViewModel
 import dev.frost819.newbv.biliapi.entity.ugc.UgcTypeV2
+import dev.frost819.newbv.data.datastore.LeftNaviItem
+import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Scaffold as Material3Scaffold
 
 /**
@@ -78,7 +84,7 @@ enum class UgcTabItem(
  * UGC 分区内容（TopNav + 4 列网格）。
  *
  * 顶部 Tab 切换分区，内容区为视频网格 + 无限滚动。
- * 菜单键刷新当前分区数据。
+ * 双击当前 Tab 或菜单键请求当前真实分区刷新，单击仍只切换分区。
  *
  * @param navFocusRequester 顶部 Tab 的焦点请求器。
  * @param navController 导航控制器。
@@ -94,9 +100,24 @@ fun UgcContent(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(UgcTabItem.Douga) }
     var focusOnContent by remember { mutableStateOf(false) }
-    val uiState by viewModel.uiState.collectAsState()
+    val ownerUid by Prefs.uidFlow.collectAsState()
+    val refreshRegistry = LocalTabRefreshRegistry.current
+    val refreshScope = rememberCoroutineScope()
+    val refreshType = selectedTab.ugcTypeV2
+    val contentKey = refreshType to ownerUid
+    RegisterTabRefresh(owner = LeftNaviItem.UGC, contentKey = contentKey) {
+        viewModel.refreshForUser(refreshType)
+    }
+    val refreshTab: (UgcTabItem) -> Unit = { tab ->
+        if (refreshRegistry != null) {
+            refreshRegistry.request(LeftNaviItem.UGC, contentKey = tab.ugcTypeV2 to ownerUid)
+        } else {
+            refreshScope.launch { viewModel.refreshForUser(tab.ugcTypeV2) }
+        }
+    }
 
     Material3Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopNav(
                 modifier = Modifier.focusRequester(navFocusRequester),
@@ -110,10 +131,11 @@ fun UgcContent(
                         viewModel.switchType(tab.ugcTypeV2)
                     }
                 },
-                onClick = { nav ->
-                    val tab = nav as UgcTabItem
-                    viewModel.refresh()
-                },
+                onDoubleClick = { nav -> refreshTab(nav as UgcTabItem) },
+                refreshingItem =
+                    selectedTab.takeIf {
+                        refreshRegistry?.isRefreshing(LeftNaviItem.UGC, contentKey) == true
+                    },
             )
         },
     ) { innerPadding ->
@@ -124,7 +146,7 @@ fun UgcContent(
                     .onFocusChanged { focusOnContent = it.hasFocus }
                     .onPreviewKeyEvent { event ->
                         if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
-                            viewModel.refresh()
+                            refreshTab(selectedTab)
                             navFocusRequester.requestFocus()
                             return@onPreviewKeyEvent true
                         }

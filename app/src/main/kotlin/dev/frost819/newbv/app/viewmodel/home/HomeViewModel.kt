@@ -5,15 +5,21 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.biliapi.entity.home.RecommendPage
+import dev.frost819.newbv.biliapi.entity.rank.PopularSource
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideo
 import dev.frost819.newbv.biliapi.repositories.RecommendVideoRepository
 import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.core.log.Loggers
+import dev.frost819.newbv.data.datastore.HomeTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +44,7 @@ data class HomeUiState(
     val recommendHasMore: Boolean = true,
     val recommendError: Boolean = false,
     val popularItems: List<UgcItem> = emptyList(),
+    val popularSource: PopularSource = PopularSource.General,
     val popularLoading: Boolean = false,
     val popularHasMore: Boolean = true,
     val popularError: Boolean = false,
@@ -84,6 +91,12 @@ class HomeViewModel
         private var dynamicCurrentPage = 0
         private var dynamicHistoryOffset: String? = null
         private var dynamicUpdateBaseline: String? = null
+        private var recommendGeneration = 0L
+        private var popularGeneration = 0L
+        private var dynamicGeneration = 0L
+        private var recommendJob: Deferred<Boolean>? = null
+        private var popularJob: Deferred<Boolean>? = null
+        private var dynamicJob: Deferred<Boolean>? = null
 
         init {
             _uiState.update { it.copy(isLogin = Prefs.isLogin) }
@@ -105,189 +118,265 @@ class HomeViewModel
             }
         }
 
-        /**
-         * 加载推荐视频。
-         *
-         * 列表为空时视为首次加载，连续请求直到 >= 24 条或达到 3 次上限；
-         * 列表非空时视为加载更多，只请求一页。
-         *
-         * 每页请求使用独立的 [LOAD_TIMEOUT_MS] 超时：首次补齐首屏时某一页超时
-         * 不应导致已加载的数据被标记为失败（避免"部分列表 + 报错"）。仅当列表
-         * 最终为空时才置 [HomeUiState.recommendError]。
-         */
+        /** 加载推荐，空首屏最多补齐三页；部分失败继续展示已经获取的内容。 */
         fun loadRecommend() {
-            viewModelScope.launch {
-                val current = _uiState.value
-                if (current.recommendLoading) return@launch
+            requestRecommend(reset = false)
+        }
 
-                _uiState.update { it.copy(recommendLoading = true, recommendError = false) }
-
-                // 首次加载（列表为空）需要连续请求补齐首屏；已有数据时每次只追加一页，
-                val isFirstLoad = current.recommendItems.isEmpty()
-                val maxLoadCount = if (isFirstLoad) 3 else 1
-                var loadCount = 0
-                var failed = false
-                while (loadCount < maxLoadCount) {
-                    val data =
-                        try {
-                            withTimeout(LOAD_TIMEOUT_MS) {
-                                recommendVideoRepository.getRecommendVideos(
-                                    page = recommendNextPage,
-                                    preferApiType = prefApiType(),
-                                )
-                            }
-                        } catch (error: TimeoutCancellationException) {
-                            logger.error(error) { "Load recommend videos timeout" }
-                            failed = true
-                            break
-                        } catch (error: CancellationException) {
-                            // 非超时的取消（如 ViewModel cleared）必须重新抛出，否则破坏取消机制
-                            throw error
-                        } catch (error: Throwable) {
-                            logger.error(error) { "Failed to load recommend videos" }
-                            failed = true
-                            break
-                        }
-
-                    recommendNextPage = data.nextPage
-                    if (data.items.isEmpty()) {
-                        _uiState.update { it.copy(recommendHasMore = false) }
-                        break
-                    }
-                    _uiState.update {
-                        it.copy(recommendItems = it.recommendItems + data.items)
-                    }
-                    loadCount++
-                    if (!isFirstLoad || _uiState.value.recommendItems.size >= 24) break
+        private fun requestRecommend(reset: Boolean): Deferred<Boolean>? {
+            if (reset) {
+                recommendGeneration++
+                recommendJob?.cancel()
+                recommendNextPage = RecommendPage()
+                _uiState.update {
+                    it.copy(
+                        recommendItems = emptyList(),
+                        recommendHasMore = true,
+                        recommendError = false,
+                        recommendLoading = false,
+                    )
                 }
-
-                // 首屏补齐失败时，只要已拿到部分数据就静默停止（避免"部分列表 + 报错"）；
-                // 加载更多失败则照常报错，让底部提示可重试
-                val hasItems = _uiState.value.recommendItems.isNotEmpty()
-                val showError = failed && (!hasItems || !isFirstLoad)
-                _uiState.update { it.copy(recommendLoading = false, recommendError = showError) }
             }
+            val current = _uiState.value
+            if (current.recommendLoading) return null
+            val requestGeneration = recommendGeneration
+            val isFirstLoad = current.recommendItems.isEmpty()
+            _uiState.update { it.copy(recommendLoading = true, recommendError = false) }
+            return viewModelScope
+                .async {
+                    var failed = false
+                    try {
+                        val maxLoadCount = if (isFirstLoad) 3 else 1
+                        var loadCount = 0
+                        while (loadCount < maxLoadCount) {
+                            val data =
+                                withTimeout(LOAD_TIMEOUT_MS) {
+                                    recommendVideoRepository.getRecommendVideos(recommendNextPage, prefApiType())
+                                }
+                            currentCoroutineContext().ensureActive()
+                            if (requestGeneration != recommendGeneration) return@async false
+                            recommendNextPage = data.nextPage
+                            if (data.items.isEmpty()) {
+                                _uiState.update { it.copy(recommendHasMore = false) }
+                                break
+                            }
+                            _uiState.update { it.copy(recommendItems = it.recommendItems + data.items) }
+                            loadCount++
+                            if (!isFirstLoad || _uiState.value.recommendItems.size >= 24) break
+                        }
+                        true
+                    } catch (error: TimeoutCancellationException) {
+                        logger.error(error) { "Load recommend videos timeout" }
+                        failed = true
+                        false
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        logger.error(error) { "Failed to load recommend videos" }
+                        failed = true
+                        false
+                    } finally {
+                        if (requestGeneration == recommendGeneration) {
+                            val hasItems = _uiState.value.recommendItems.isNotEmpty()
+                            // 列表展示仍允许部分内容；返回值独立保留本次补页失败，不能伪报成功。
+                            val showError = failed && (!hasItems || !isFirstLoad)
+                            _uiState.update { it.copy(recommendLoading = false, recommendError = showError) }
+                        }
+                    }
+                }.also { recommendJob = it }
         }
 
-        /**
-         * 清空推荐数据并重新加载。
-         */
+        /** 清空推荐数据并重新加载，取消旧分页，保留原非等待入口。 */
         fun refreshRecommend() {
-            recommendNextPage = RecommendPage()
-            _uiState.update {
-                it.copy(recommendItems = emptyList(), recommendHasMore = true, recommendError = false)
-            }
-            loadRecommend()
+            requestRecommend(reset = true)
         }
 
-        /**
-         * 加载更多热门视频。
-         *
-         * 超过 [LOAD_TIMEOUT_MS] 未返回时标记为加载失败。
-         */
+        /** 加载更多热门视频；失败保留已有内容和失败页游标。 */
         fun loadPopular() {
-            viewModelScope.launch {
-                val current = _uiState.value
-                if (current.popularLoading) return@launch
+            requestPopular(reset = false)
+        }
 
-                _uiState.update { it.copy(popularLoading = true, popularError = false) }
+        /** 真实切换热门来源；同来源焦点恢复不重复请求，旧请求不能污染新来源。 */
+        fun selectPopularSource(source: PopularSource) {
+            if (source.id == _uiState.value.popularSource.id) return
+            requestPopular(reset = true, selectedSource = source)
+        }
 
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
+        private fun requestPopular(
+            reset: Boolean,
+            selectedSource: PopularSource = _uiState.value.popularSource,
+        ): Deferred<Boolean>? {
+            if (reset) {
+                popularGeneration++
+                popularJob?.cancel()
+                popularNextPage = PopularVideoPage()
+                _uiState.update {
+                    it.copy(
+                        popularSource = selectedSource,
+                        popularItems = emptyList(),
+                        popularHasMore = true,
+                        popularError = false,
+                        popularLoading = false,
+                    )
+                }
+            }
+            val current = _uiState.value
+            if (current.popularLoading || !current.popularHasMore) return null
+            val requestGeneration = popularGeneration
+            val source = current.popularSource
+            val page = popularNextPage
+            _uiState.update { it.copy(popularLoading = true, popularError = false) }
+            return viewModelScope
+                .async {
+                    try {
                         val data =
-                            recommendVideoRepository.getPopularVideos(
-                                page = popularNextPage,
-                                preferApiType = prefApiType(),
-                            )
+                            withTimeout(LOAD_TIMEOUT_MS) {
+                                recommendVideoRepository.getPopularVideos(page, prefApiType(), source)
+                            }
+                        currentCoroutineContext().ensureActive()
+                        if (requestGeneration != popularGeneration) return@async false
+                        if (source is PopularSource.Ranking && data.list.isNotEmpty()) {
+                            val previous =
+                                _uiState.value.popularItems
+                                    .map { it.aid }
+                                    .toSet()
+                            check(data.list.any { it.aid !in previous }) { "Ranking page did not advance" }
+                        }
                         popularNextPage = data.nextPage
                         _uiState.update {
-                            it.copy(
-                                popularItems = it.popularItems + data.list,
-                                popularHasMore = !data.noMore,
-                            )
+                            it.copy(popularItems = it.popularItems + data.list, popularHasMore = !data.noMore)
                         }
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException && error !is TimeoutCancellationException) {
+                        true
+                    } catch (error: TimeoutCancellationException) {
+                        popularFailure(error, requestGeneration)
+                        false
+                    } catch (error: CancellationException) {
                         throw error
+                    } catch (error: Exception) {
+                        popularFailure(error, requestGeneration)
+                        false
+                    } finally {
+                        if (requestGeneration == popularGeneration) _uiState.update { it.copy(popularLoading = false) }
                     }
-                    logger.error(error) { "Failed to load popular videos" }
-                    _uiState.update { it.copy(popularError = true) }
-                }
-
-                _uiState.update { it.copy(popularLoading = false) }
-            }
+                }.also { popularJob = it }
         }
 
-        /**
-         * 清空热门数据并重新加载。
-         */
+        private fun popularFailure(
+            error: Exception,
+            requestGeneration: Long,
+        ) {
+            if (requestGeneration != popularGeneration) return
+            logger.error(error) { "Failed to load popular videos" }
+            _uiState.update { it.copy(popularError = true) }
+        }
+
+        /** 清空热门数据并请求第一页，取消旧分页。 */
         fun refreshPopular() {
-            popularNextPage = PopularVideoPage()
-            _uiState.update {
-                it.copy(popularItems = emptyList(), popularHasMore = true, popularError = false)
-            }
-            loadPopular()
+            requestPopular(reset = true)
         }
 
-        /**
-         * 加载更多动态视频。
-         *
-         * 需要登录，未登录时不执行。
-         * 超过 [LOAD_TIMEOUT_MS] 未返回时标记为加载失败。
-         */
+        /** 加载动态下一页，未登录时不请求。 */
         fun loadDynamic() {
-            if (!_uiState.value.isLogin) return
-            viewModelScope.launch {
-                val current = _uiState.value
-                if (current.dynamicLoading || !current.dynamicHasMore) return@launch
+            requestDynamic(reset = false)
+        }
 
-                _uiState.update { it.copy(dynamicLoading = true, dynamicError = false) }
-
-                val nextPage = dynamicCurrentPage + 1
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
+        private fun requestDynamic(reset: Boolean): Deferred<Boolean>? {
+            if (reset) {
+                dynamicGeneration++
+                dynamicJob?.cancel()
+                dynamicCurrentPage = 0
+                dynamicHistoryOffset = null
+                dynamicUpdateBaseline = null
+                _uiState.update {
+                    it.copy(
+                        dynamicItems = emptyList(),
+                        dynamicHasMore = true,
+                        dynamicError = false,
+                        dynamicLoading = false,
+                    )
+                }
+            }
+            val current = _uiState.value
+            if (!current.isLogin || current.dynamicLoading || !current.dynamicHasMore) return null
+            val requestGeneration = dynamicGeneration
+            val page = dynamicCurrentPage + 1
+            val offset = dynamicHistoryOffset.orEmpty()
+            val baseline = dynamicUpdateBaseline.orEmpty()
+            _uiState.update { it.copy(dynamicLoading = true, dynamicError = false) }
+            return viewModelScope
+                .async {
+                    try {
                         val data =
-                            userRepository.getDynamicVideos(
-                                page = nextPage,
-                                offset = dynamicHistoryOffset.orEmpty(),
-                                updateBaseline = dynamicUpdateBaseline.orEmpty(),
-                                preferApiType = prefApiType(),
-                            )
-                        dynamicCurrentPage = nextPage
+                            withTimeout(LOAD_TIMEOUT_MS) {
+                                userRepository.getDynamicVideos(page, offset, baseline, prefApiType())
+                            }
+                        currentCoroutineContext().ensureActive()
+                        if (requestGeneration != dynamicGeneration) return@async false
+                        dynamicCurrentPage = page
                         dynamicHistoryOffset = data.historyOffset
                         dynamicUpdateBaseline = data.updateBaseline
                         _uiState.update {
-                            it.copy(
-                                dynamicItems = it.dynamicItems + data.videos,
-                                dynamicHasMore = data.hasMore,
-                            )
+                            it.copy(dynamicItems = it.dynamicItems + data.videos, dynamicHasMore = data.hasMore)
                         }
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException && error !is TimeoutCancellationException) {
+                        true
+                    } catch (error: TimeoutCancellationException) {
+                        dynamicFailure(error, requestGeneration)
+                        false
+                    } catch (error: CancellationException) {
                         throw error
+                    } catch (error: Exception) {
+                        dynamicFailure(error, requestGeneration)
+                        false
+                    } finally {
+                        if (requestGeneration == dynamicGeneration) _uiState.update { it.copy(dynamicLoading = false) }
                     }
-                    logger.error(error) { "Failed to load dynamic videos" }
-                    _uiState.update { it.copy(dynamicError = true) }
-                }
+                }.also { dynamicJob = it }
+        }
 
-                _uiState.update { it.copy(dynamicLoading = false) }
-            }
+        private fun dynamicFailure(
+            error: Exception,
+            requestGeneration: Long,
+        ) {
+            if (requestGeneration != dynamicGeneration) return
+            logger.error(error) { "Failed to load dynamic videos" }
+            _uiState.update { it.copy(dynamicError = true) }
+        }
+
+        /** 清空动态并请求第一页；未登录时仍保留空状态。 */
+        fun refreshDynamic() {
+            requestDynamic(reset = true)
         }
 
         /**
-         * 清空动态数据并重新加载。
+         * 刷新当前 Tab 并等待本次所有首屏请求；任一补页失败返回 false，空内容成功。
+         *
+         * @param tab 当前实际首页 Tab；未登录的动态无法请求，返回 false。
+         * @throws CancellationException 调用方取消或本次请求被更新的刷新取代。
          */
-        fun refreshDynamic() {
-            dynamicCurrentPage = 0
-            dynamicHistoryOffset = null
-            dynamicUpdateBaseline = null
-            _uiState.update {
-                it.copy(dynamicItems = emptyList(), dynamicHasMore = true, dynamicError = false)
+        suspend fun refreshForUser(tab: HomeTopNavItem): Boolean {
+            val request =
+                when (tab) {
+                    HomeTopNavItem.Recommend -> requestRecommend(reset = true)
+                    HomeTopNavItem.Popular -> requestPopular(reset = true)
+                    HomeTopNavItem.Dynamics -> requestDynamic(reset = true)
+                } ?: return false
+            val requestGeneration = generationFor(tab)
+            return try {
+                val success = request.await()
+                if (requestGeneration != generationFor(tab)) throw CancellationException("Home refresh superseded")
+                success
+            } catch (error: CancellationException) {
+                request.cancel()
+                throw error
             }
-            loadDynamic()
         }
+
+        private fun generationFor(tab: HomeTopNavItem): Long =
+            when (tab) {
+                HomeTopNavItem.Recommend -> recommendGeneration
+                HomeTopNavItem.Popular -> popularGeneration
+                HomeTopNavItem.Dynamics -> dynamicGeneration
+            }
 
         /**
          * 刷新指定 Tab 的数据。
@@ -323,11 +412,19 @@ class HomeViewModel
             if (isLogin) {
                 if (_uiState.value.dynamicItems.isEmpty()) loadDynamic()
             } else {
+                dynamicGeneration++
+                dynamicJob?.cancel()
                 dynamicCurrentPage = 0
                 dynamicHistoryOffset = null
                 dynamicUpdateBaseline = null
                 _uiState.update {
-                    it.copy(dynamicItems = emptyList(), dynamicHasMore = true, dynamicError = false, currentUid = 0L)
+                    it.copy(
+                        dynamicItems = emptyList(),
+                        dynamicHasMore = true,
+                        dynamicError = false,
+                        dynamicLoading = false,
+                        currentUid = 0L,
+                    )
                 }
             }
         }

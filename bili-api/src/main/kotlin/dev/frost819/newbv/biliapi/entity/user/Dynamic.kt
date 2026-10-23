@@ -52,6 +52,7 @@ data class DynamicVideoData(
  * @property play 视频播放量
  * @property danmaku 视频弹幕数
  * @property pubTime 视频发布时间
+ * @property authorAvatar 响应自带的创作者头像，无头像时为空。
  */
 data class DynamicVideo(
     val aid: Long,
@@ -67,6 +68,7 @@ data class DynamicVideo(
     val play: Int,
     val danmaku: Int,
     val pubTime: String? = null,
+    val authorAvatar: String? = null,
 ) {
     companion object {
         fun fromDynamicVideoItem(item: dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicItem): DynamicVideo {
@@ -88,6 +90,7 @@ data class DynamicVideo(
                 play = convertStringPlayCountToNumberPlayCount(archive.stat.play),
                 danmaku = convertStringPlayCountToNumberPlayCount(archive.stat.danmaku),
                 pubTime = author.pubTime,
+                authorAvatar = author.face.takeIf { it.isNotBlank() },
             )
         }
 
@@ -119,6 +122,7 @@ data class DynamicVideo(
                         play = convertStringPlayCountToNumberPlayCount(archive.coverLeftText2),
                         danmaku = convertStringPlayCountToNumberPlayCount(archive.coverLeftText3),
                         pubTime = author.ptimeLabelText.substringBefore(" "),
+                        authorAvatar = author.author.face.takeIf { it.isNotBlank() },
                     )
                 }
 
@@ -138,6 +142,7 @@ data class DynamicVideo(
                         play = convertStringPlayCountToNumberPlayCount(pgc.coverLeftText2),
                         danmaku = convertStringPlayCountToNumberPlayCount(pgc.coverLeftText3),
                         pubTime = author.ptimeLabelText.substringBefore(" "),
+                        authorAvatar = author.author.face.takeIf { it.isNotBlank() },
                     )
                 }
 

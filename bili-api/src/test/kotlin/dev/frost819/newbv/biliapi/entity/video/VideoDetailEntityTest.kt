@@ -596,4 +596,22 @@ class VideoDetailEntityTest {
             queryTags = null,
         )
     }
+
+    @Test
+    fun `HTTP follower mapping uses existing Card response and preserves zero`() {
+        val original = fakeHttpVideoDetail()
+        for (count in listOf(0, 5_026_000, Int.MAX_VALUE)) {
+            val response = original.copy(card = original.card.copy(follower = count))
+            assertThat(VideoDetail.fromVideoDetail(response).authorFollowerCount).isEqualTo(count.toLong())
+        }
+    }
+
+    @Test
+    fun `HTTP follower mapping keeps invalid or unrelated card data unknown`() {
+        val original = fakeHttpVideoDetail()
+        val invalid = original.copy(card = original.card.copy(follower = -1))
+        assertThat(VideoDetail.fromVideoDetail(invalid).authorFollowerCount).isNull()
+        val unrelated = original.copy(card = original.card.copy(card = original.card.card.copy(mid = "999999")))
+        assertThat(VideoDetail.fromVideoDetail(unrelated).authorFollowerCount).isNull()
+    }
 }

@@ -147,7 +147,6 @@ class SeasonRepositoryUnitTest {
     // ------------------------------------------------------------------
 
     @Test
-    @Disabled("Season timeline is Web-only")
     fun `getTimeline App maps timelines correctly`() =
         runTest {
             val timelineAppData =
@@ -167,7 +166,7 @@ class SeasonRepositoryUnitTest {
                     isNightMode = 0,
                     navigationTitle = "放送时间表",
                 )
-            coEvery { BiliHttpApi.getTimeline(any<Int>()) } returns
+            coEvery { BiliHttpApi.getTimeline(any<Int>(), any()) } returns
                 BiliResponse(code = 0, message = "", data = timelineAppData)
 
             val result = repository.getTimeline(filter = TimelineFilter.All, preferApiType = ApiType.App)
@@ -180,10 +179,9 @@ class SeasonRepositoryUnitTest {
         }
 
     @Test
-    @Disabled("Season timeline is Web-only")
     fun `getTimeline App passes appFilterId`() =
         runTest {
-            coEvery { BiliHttpApi.getTimeline(any<Int>()) } returns
+            coEvery { BiliHttpApi.getTimeline(any<Int>(), any()) } returns
                 BiliResponse(
                     code = 0,
                     message = "",
@@ -199,14 +197,13 @@ class SeasonRepositoryUnitTest {
 
             repository.getTimeline(filter = TimelineFilter.Anime, preferApiType = ApiType.App)
 
-            coVerify { BiliHttpApi.getTimeline(eq(TimelineFilter.Anime.appFilterId)) }
+            coVerify { BiliHttpApi.getTimeline(eq(TimelineFilter.Anime.appFilterId), eq("test-access-token")) }
         }
 
     @Test
-    @Disabled("Season timeline is Web-only")
     fun `getTimeline App returns empty list when no data`() =
         runTest {
-            coEvery { BiliHttpApi.getTimeline(any<Int>()) } returns
+            coEvery { BiliHttpApi.getTimeline(any<Int>(), any()) } returns
                 BiliResponse(
                     code = 0,
                     message = "",
@@ -223,6 +220,15 @@ class SeasonRepositoryUnitTest {
             val result = repository.getTimeline(filter = TimelineFilter.All, preferApiType = ApiType.App)
 
             assertThat(result).isEmpty()
+        }
+
+    @Test
+    fun `following timeline receives current app token instead of an empty credential`() =
+        runTest {
+            coEvery { BiliHttpApi.getTimeline(TimelineFilter.Following.appFilterId, "test-access-token") } returns
+                BiliResponse(code = 0, message = "", data = TimelineAppData("", emptyList(), emptyList(), 0, ""))
+            repository.getTimeline(TimelineFilter.Following, ApiType.App)
+            coVerify { BiliHttpApi.getTimeline(TimelineFilter.Following.appFilterId, "test-access-token") }
         }
 
     // ------------------------------------------------------------------

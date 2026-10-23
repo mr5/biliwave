@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -60,12 +62,26 @@ fun <T> PlayerThreeLevelMenu(
     val focusState = LocalMenuFocusStateData.current
     val restorerFocusRequester = remember { FocusRequester() }
     val focusRequester = remember { FocusRequester() }
+    val itemsFocusRequester = remember { FocusRequester() }
     var selectedCategory by remember { mutableStateOf(categories.first()) }
 
     val itemModifier =
         Modifier
             .width(216.dp)
             .padding(horizontal = 8.dp)
+            .focusRequester(itemsFocusRequester)
+
+    LaunchedEffect(focusState.focusState, selectedCategory) {
+        when (focusState.focusState) {
+            MenuFocusState.Menu -> runCatching { focusRequester.requestFocus() }
+            MenuFocusState.Items -> {
+                // 分类确认与新值面板组合在同一帧发生，等待节点挂载后再进入。
+                withFrameNanos { }
+                runCatching { itemsFocusRequester.requestFocus() }
+            }
+            MenuFocusState.MenuNav -> Unit
+        }
+    }
 
     val backToMenu: () -> Unit = {
         onFocusStateChange(MenuFocusState.Menu)

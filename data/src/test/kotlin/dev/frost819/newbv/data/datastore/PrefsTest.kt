@@ -3,12 +3,15 @@ package dev.frost819.newbv.data.datastore
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -23,6 +26,7 @@ import java.io.File
 class PrefsTest {
     private lateinit var dataStore: DataStore<Preferences>
     private lateinit var tempDir: File
+    private val storeJob = SupervisorJob()
 
     @BeforeEach
     fun setUp() {
@@ -32,18 +36,23 @@ class PrefsTest {
                 .toFile()
         dataStore =
             PreferenceDataStoreFactory.create(
-                scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                scope = CoroutineScope(Dispatchers.IO + storeJob),
                 produceFile = { File(tempDir, "Test.preferences_pb") },
             )
-        Prefs.resetForTesting()
+        resetPrefsAfterWrites()
         Prefs.init(dataStore)
     }
 
     @AfterEach
-    fun tearDown() {
-        Prefs.resetForTesting()
-        tempDir.deleteRecursively()
-    }
+    fun tearDown() =
+        runBlocking<Unit> {
+            try {
+                resetPrefsAfterWrites()
+            } finally {
+                storeJob.cancelAndJoin()
+                tempDir.deleteRecursively()
+            }
+        }
 
     // ===== 默认值测试 =====
 
@@ -101,6 +110,49 @@ class PrefsTest {
     fun `default playSpeed is X1`() {
         assertThat(Prefs.defaultPlaySpeed).isEqualTo(PlaySpeed.X1)
     }
+
+    @Test
+    fun `speed defaults include all six presets and keep memory disabled`() {
+        assertThat(Prefs.commonPlaySpeeds).containsExactly(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).inOrder()
+        assertThat(Prefs.rememberPlaySpeed).isFalse()
+        assertThat(Prefs.lastPlaySpeed).isEqualTo(1f)
+        assertThat(PlaySpeed.fromCode(5)).isEqualTo(PlaySpeed.X0_75)
+        assertThat(PlaySpeed.fromCode(4)).isEqualTo(PlaySpeed.X2)
+    }
+
+    @Test
+    fun `speed list and memory are normalized persisted and restored after restart`() =
+        runBlocking {
+            Prefs.commonPlaySpeeds = listOf(2f, 0.75f, 2f, Float.NaN, -1f, Float.POSITIVE_INFINITY, 9f)
+            Prefs.rememberPlaySpeed = true
+            Prefs.lastPlaySpeed = 1.75f
+            assertThat(Prefs.commonPlaySpeeds).containsExactly(0.75f, 1f, 2f).inOrder()
+            awaitAsyncWrite()
+            assertThat(dataStore.data.first()[PrefKeys.commonPlaySpeeds]).isEqualTo("0.75,1.0,2.0")
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.commonPlaySpeeds).containsExactly(0.75f, 1f, 2f).inOrder()
+            assertThat(Prefs.rememberPlaySpeed).isTrue()
+            assertThat(Prefs.lastPlaySpeed).isEqualTo(1.75f)
+            Prefs.commonPlaySpeeds = emptyList()
+            Prefs.lastPlaySpeed = Float.NaN
+            assertThat(Prefs.commonPlaySpeeds).containsExactly(1f)
+            assertThat(Prefs.lastPlaySpeed).isEqualTo(1f)
+            awaitAsyncWrite()
+        }
+
+    @Test
+    fun `corrupt speed storage cannot remove normal speed or restore an invalid last value`() =
+        runBlocking {
+            dataStore.edit {
+                it[PrefKeys.commonPlaySpeeds] = "invalid,NaN,Infinity,0,-1,9,0.75,0.75"
+                it[PrefKeys.lastPlaySpeed] = Float.NEGATIVE_INFINITY
+            }
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.commonPlaySpeeds).containsExactly(0.75f, 1f).inOrder()
+            assertThat(Prefs.lastPlaySpeed).isEqualTo(1f)
+        }
 
     @Test
     fun `default danmakuScale is 1_75`() {
@@ -300,7 +352,7 @@ class PrefsTest {
             awaitAsyncWrite()
 
             // 重置并重新初始化（模拟应用重启）
-            Prefs.resetForTesting()
+            resetPrefsAfterWrites()
             Prefs.init(dataStore)
 
             assertThat(Prefs.uid).isEqualTo(99999L)
@@ -328,7 +380,7 @@ class PrefsTest {
             Prefs.buvid = "custom_buvid_value"
             awaitAsyncWrite()
 
-            Prefs.resetForTesting()
+            resetPrefsAfterWrites()
             Prefs.init(dataStore)
 
             assertThat(Prefs.buvid).isEqualTo("custom_buvid_value")
@@ -463,10 +515,204 @@ class PrefsTest {
     /**
      * 等待异步写入完成。
      *
-     * Prefs 的写入是异步的（launchPersist 在 IO 协程执行），
-     * 需要短暂等待确保 DataStore 持久化完成。
+     * Prefs 写入通过短任务链异步执行，以同链标记确认前面的实际任务已结束。
      */
     private suspend fun awaitAsyncWrite() {
-        delay(200)
+        awaitPrefsWrites()
     }
+
+    @Test
+    fun `danmaku style defaults to normal weight and collision prevention`() {
+        assertThat(Prefs.defaultDanmakuBold).isFalse()
+        assertThat(Prefs.defaultDanmakuAllowOverlap).isFalse()
+    }
+
+    @Test
+    fun `danmaku style flags are persisted in DataStore and can be disabled again`() =
+        runBlocking {
+            Prefs.defaultDanmakuBold = true
+            Prefs.defaultDanmakuAllowOverlap = true
+            awaitAsyncWrite()
+
+            val enabled = dataStore.data.first()
+            assertThat(enabled[PrefKeys.defaultDanmakuBold]).isTrue()
+            assertThat(enabled[PrefKeys.defaultDanmakuAllowOverlap]).isTrue()
+
+            Prefs.defaultDanmakuBold = false
+            Prefs.defaultDanmakuAllowOverlap = false
+            awaitAsyncWrite()
+
+            val disabled = dataStore.data.first()
+            assertThat(disabled[PrefKeys.defaultDanmakuBold]).isFalse()
+            assertThat(disabled[PrefKeys.defaultDanmakuAllowOverlap]).isFalse()
+        }
+
+    @Test
+    fun `subtitle automation and bold defaults preserve manual playback behavior`() {
+        assertThat(Prefs.autoLoadSubtitles).isFalse()
+        assertThat(Prefs.autoLoadAiSubtitles).isFalse()
+        assertThat(Prefs.defaultSubtitleBold).isFalse()
+    }
+
+    @Test
+    fun `subtitle automation bold and existing appearance survive a real DataStore restart`() =
+        runBlocking {
+            Prefs.autoLoadSubtitles = true
+            Prefs.autoLoadAiSubtitles = true
+            Prefs.defaultSubtitleBold = true
+            Prefs.defaultSubtitleFontSize = 30
+            Prefs.defaultSubtitleBackgroundOpacity = 0.7f
+            Prefs.defaultSubtitleBottomPadding = 20
+            awaitAsyncWrite()
+            assertThat(dataStore.data.first()[PrefKeys.autoLoadSubtitles]).isTrue()
+            assertThat(dataStore.data.first()[PrefKeys.autoLoadAiSubtitles]).isTrue()
+            assertThat(dataStore.data.first()[PrefKeys.defaultSubtitleBold]).isTrue()
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.autoLoadSubtitles).isTrue()
+            assertThat(Prefs.autoLoadAiSubtitles).isTrue()
+            assertThat(Prefs.defaultSubtitleBold).isTrue()
+            assertThat(Prefs.defaultSubtitleFontSize).isEqualTo(30)
+            assertThat(Prefs.defaultSubtitleBackgroundOpacity).isEqualTo(0.7f)
+            assertThat(Prefs.defaultSubtitleBottomPadding).isEqualTo(20)
+        }
+
+    @Test
+    fun `frame rate filters default off to preserve all original playback sources`() {
+        assertThat(Prefs.filterAbove60Fps).isFalse()
+        assertThat(Prefs.filterAbove30Fps).isFalse()
+    }
+
+    @Test
+    fun `independent frame rate filters persist through real datastore reinitialization`() =
+        runBlocking {
+            Prefs.filterAbove60Fps = true
+            Prefs.filterAbove30Fps = true
+            awaitAsyncWrite()
+            assertThat(dataStore.data.first()[PrefKeys.filterAbove60Fps]).isTrue()
+            assertThat(dataStore.data.first()[PrefKeys.filterAbove30Fps]).isTrue()
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.filterAbove60Fps).isTrue()
+            assertThat(Prefs.filterAbove30Fps).isTrue()
+            Prefs.filterAbove60Fps = false
+            awaitAsyncWrite()
+            assertThat(dataStore.data.first()[PrefKeys.filterAbove60Fps]).isFalse()
+            assertThat(dataStore.data.first()[PrefKeys.filterAbove30Fps]).isTrue()
+        }
+
+    @Test
+    fun `continuous source defaults allow all three sources without changing legacy action codes`() {
+        assertThat(Prefs.continuousEpisodes).isTrue()
+        assertThat(Prefs.continuousCollections).isTrue()
+        assertThat(Prefs.continuousRecommendations).isTrue()
+        assertThat(ActionAfterPlay.entries.map { it.code }).containsExactly(0, 1, 2, 3).inOrder()
+    }
+
+    @Test
+    fun `continuous sources persist independently and never overwrite legacy completion action`() =
+        runBlocking {
+            Prefs.actionAfterPlay = ActionAfterPlay.Pause
+            Prefs.continuousEpisodes = false
+            Prefs.continuousCollections = true
+            Prefs.continuousRecommendations = false
+            awaitAsyncWrite()
+            assertThat(dataStore.data.first()[PrefKeys.continuousEpisodes]).isFalse()
+            assertThat(dataStore.data.first()[PrefKeys.continuousCollections]).isTrue()
+            assertThat(dataStore.data.first()[PrefKeys.continuousRecommendations]).isFalse()
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.continuousEpisodes).isFalse()
+            assertThat(Prefs.continuousCollections).isTrue()
+            assertThat(Prefs.continuousRecommendations).isFalse()
+            assertThat(Prefs.actionAfterPlay).isEqualTo(ActionAfterPlay.Pause)
+            Prefs.continuousRecommendations = true
+            awaitAsyncWrite()
+            assertThat(Prefs.continuousEpisodes).isFalse()
+            assertThat(Prefs.continuousCollections).isTrue()
+            assertThat(Prefs.actionAfterPlay).isEqualTo(ActionAfterPlay.Pause)
+        }
+
+    @Test
+    fun `appearance switches persist independently and preserve the original startup and pinned tabs`() =
+        runBlocking {
+            Prefs.homeLeftNavItem = LeftNaviItem.Search
+            Prefs.firstHomeTopNavItem = HomeTopNavItem.Popular
+            Prefs.firstPersonalTopNavItem = PersonalTopNavItem.History
+            Prefs.navigationStyle = NavigationStyle.Side
+            Prefs.showTabIcons = false
+            Prefs.reduceMotion = true
+            awaitAsyncWrite()
+            val stored = dataStore.data.first()
+            assertThat(stored[PrefKeys.navigationStyle]).isEqualTo(1)
+            assertThat(stored[PrefKeys.showTabIcons]).isFalse()
+            assertThat(stored[PrefKeys.reduceMotion]).isTrue()
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.navigationStyle).isEqualTo(NavigationStyle.Side)
+            assertThat(Prefs.showTabIcons).isFalse()
+            assertThat(Prefs.reduceMotion).isTrue()
+            assertThat(Prefs.homeLeftNavItem).isEqualTo(LeftNaviItem.Search)
+            assertThat(Prefs.firstHomeTopNavItem).isEqualTo(HomeTopNavItem.Popular)
+            assertThat(Prefs.firstPersonalTopNavItem).isEqualTo(PersonalTopNavItem.History)
+            withTimeout(5_000) {
+                assertThat(
+                    Prefs.appearanceFlow.first { it == AppearancePreferences(NavigationStyle.Side, false, true) },
+                ).isEqualTo(AppearancePreferences(NavigationStyle.Side, false, true))
+            }
+        }
+
+    @Test
+    fun `appearance observers share one flow and react without recreating the preferences store`() =
+        runBlocking {
+            val shared = Prefs.appearanceFlow
+            assertThat(Prefs.appearanceFlow).isSameInstanceAs(shared)
+            Prefs.navigationStyle = NavigationStyle.Side
+            Prefs.showTabIcons = false
+            Prefs.reduceMotion = true
+            withTimeout(5_000) { shared.first { it == AppearancePreferences(NavigationStyle.Side, false, true) } }
+            Prefs.showTabIcons = true
+            val changed =
+                withTimeout(5_000) { shared.first { it == AppearancePreferences(NavigationStyle.Side, true, true) } }
+            assertThat(changed.navigationStyle).isEqualTo(NavigationStyle.Side)
+            assertThat(changed.reduceMotion).isTrue()
+            assertThat(Prefs.appearanceFlow).isSameInstanceAs(shared)
+            awaitAsyncWrite()
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.appearanceFlow).isSameInstanceAs(shared)
+            withTimeout(5_000) { shared.first { it == AppearancePreferences(NavigationStyle.Side, true, true) } }
+            Prefs.reduceMotion = false
+            val restored =
+                withTimeout(5_000) { shared.first { it == AppearancePreferences(NavigationStyle.Side, true, false) } }
+            assertThat(restored.reduceMotion).isFalse()
+        }
+
+    @Test
+    fun `theme and density observers are reused and survive a preferences restart`() =
+        runBlocking {
+            val themes = Prefs.themeModeFlow
+            val densities = Prefs.densityFlow
+            repeat(42) {
+                assertThat(Prefs.themeModeFlow).isSameInstanceAs(themes)
+                assertThat(Prefs.densityFlow).isSameInstanceAs(densities)
+            }
+            Prefs.themeMode = ThemeMode.Dark
+            Prefs.density = 2.5f
+            withTimeout(5_000) { themes.first { it == ThemeMode.Dark } }
+            withTimeout(5_000) { densities.first { it == 2.5f } }
+            awaitAsyncWrite()
+            resetPrefsAfterWrites()
+            Prefs.init(dataStore)
+            assertThat(Prefs.themeModeFlow).isSameInstanceAs(themes)
+            assertThat(Prefs.densityFlow).isSameInstanceAs(densities)
+            withTimeout(5_000) { themes.first { it == ThemeMode.Dark } }
+            withTimeout(5_000) { densities.first { it == 2.5f } }
+            Prefs.themeMode = ThemeMode.Light
+            Prefs.density = 1.5f
+            withTimeout(5_000) { themes.first { it == ThemeMode.Light } }
+            withTimeout(5_000) { densities.first { it == 1.5f } }
+            assertThat(themes.value).isEqualTo(ThemeMode.Light)
+            assertThat(densities.value).isEqualTo(1.5f)
+        }
 }

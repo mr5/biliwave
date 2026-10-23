@@ -24,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videocard.SmallVideoCard
@@ -42,7 +43,7 @@ import kotlinx.coroutines.flow.filter
 /**
  * 收藏页面。
  *
- * 顶部收藏夹 Tab 栏 + 下方 4 列视频网格。
+ * 顶部收藏夹 Tab 栏 + 下方 3 列视频网格，适配个人页账户侧栏。
  * 切换收藏夹时自动加载该夹视频列表，无限滚动加载更多。
  *
  * @param viewModel 个人页 ViewModel。
@@ -57,6 +58,7 @@ fun FavoriteScreen(
     focusSaver: FocusSaver,
 ) {
     val state by viewModel.uiState.collectAsState()
+    val refreshRegistry = LocalTabRefreshRegistry.current
     val gridState = rememberLazyGridState()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
 
@@ -96,17 +98,19 @@ fun FavoriteScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                        .padding(start = 30.dp, top = 8.dp, end = 40.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(state.favoriteFolders.size) { index ->
                     val folder = state.favoriteFolders[index]
                     androidx.tv.material3.Surface(
                         onClick = {
+                            refreshRegistry?.cancel()
                             viewModel.loadFavoriteItems(folder.id, forceRefresh = true)
                         },
                         modifier =
                             Modifier.touchClickable(onClick = {
+                                refreshRegistry?.cancel()
                                 viewModel.loadFavoriteItems(folder.id, forceRefresh = true)
                             }),
                         shape =
@@ -143,10 +147,10 @@ fun FavoriteScreen(
 
         TvLazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(4),
-            contentPadding = PaddingValues(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            columns = GridCells.Fixed(3),
+            contentPadding = PaddingValues(start = 30.dp, top = 16.dp, end = 40.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(33.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             itemsIndexed(
                 items = state.favoriteItems,
@@ -163,6 +167,7 @@ fun FavoriteScreen(
                             timeString = (item.duration * 1000L).formatHourMinSec(),
                             upName = item.upper.name,
                             upMid = item.upper.mid,
+                            upAvatar = item.upper.face,
                         )
                     }
                 SmallVideoCard(

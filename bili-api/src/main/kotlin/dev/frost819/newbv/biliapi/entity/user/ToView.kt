@@ -50,6 +50,8 @@ data class ToViewItem(
     val duration: Int,
     val progress: Int,
     val type: ToViewItemType,
+    /** 响应已提供的 UP 主头像；无头像的 App 历史卡片保持 null。 */
+    val authorAvatar: String? = null,
 ) {
     companion object {
         fun fromToViewItem(item: dev.frost819.newbv.biliapi.http.entity.toview.ToViewItem) =
@@ -63,6 +65,7 @@ data class ToViewItem(
                 title = item.title,
                 cover = item.pic,
                 author = item.owner.name,
+                authorAvatar = item.owner.face?.takeIf { it.isNotBlank() },
                 mid = item.owner.mid,
                 duration = item.duration,
                 progress = item.progress,

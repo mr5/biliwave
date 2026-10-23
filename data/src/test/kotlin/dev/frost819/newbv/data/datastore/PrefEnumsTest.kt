@@ -24,6 +24,16 @@ class PrefEnumsTest {
     // ===== Resolution =====
 
     @Test
+    fun `highest quality adds a local policy code without changing any legacy resolution code or order`() {
+        val legacy = listOf(6, 16, 32, 64, 74, 80, 112, 116, 120, 125, 126, 127)
+        assertThat(Resolution.entries.take(legacy.size).map { it.code }).containsExactlyElementsIn(legacy).inOrder()
+        legacy.forEach { code -> assertThat(Resolution.fromCode(code).code).isEqualTo(code) }
+        assertThat(Resolution.fromCode(0)).isEqualTo(Resolution.HighestAvailable)
+        assertThat(Resolution.fromCode(-1)).isEqualTo(Resolution.R1080P)
+        assertThat(Resolution.R1080P.code).isEqualTo(80)
+    }
+
+    @Test
     fun `Resolution fromCode returns R240P for code 6`() {
         assertThat(Resolution.fromCode(6)).isEqualTo(Resolution.R240P)
     }

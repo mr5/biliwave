@@ -1,30 +1,36 @@
 package dev.frost819.newbv.app.ui.component.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ListItem
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.LocalReduceMotion
 
 /**
- * 设置列表项。
+ * 胶囊设置行：标题在左，当前值或操作在右，说明在行下方。
  *
- * 显示标题 + 副文本，点击触发回调。
- * 获焦时高亮（由 [ListItem] 的 selected 状态自动处理）。
- *
- * @param title 标题。
- * @param supportText 副文本（当前值描述）。
- * @param onClick 点击回调。
- * @param trailingContent 尾部内容（如开关），可选。
+ * @param title 标题，也是当前作用域内的稳定焦点 key。
+ * @param supportText 以“当前：”开头时作为右侧值，其它文字作为行下说明。
+ * @param onClick 整行的真实设置操作。
+ * @param trailingContent 尾部状态，不应再创建独立可聚焦开关。
  */
 @Composable
 fun SettingListItem(
@@ -34,19 +40,49 @@ fun SettingListItem(
     onClick: () -> Unit,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
-    var hasFocus by remember { mutableStateOf(false) }
-
-    ListItem(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp)
-                .onFocusChanged { hasFocus = it.hasFocus }
-                .touchClickable(onClick = onClick),
-        headlineContent = { Text(text = title) },
-        supportingContent = { Text(text = supportText) },
-        trailingContent = trailingContent,
-        onClick = onClick,
-        selected = hasFocus,
-    )
+    val currentValue = supportText.takeIf { it.startsWith("当前：") }?.removePrefix("当前：")
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Surface(
+            modifier = modifier.fillMaxWidth().settingsFocusItem(title).touchClickable(onClick),
+            onClick = onClick,
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (LocalReduceMotion.current) 1f else 1.012f),
+            colors =
+                ClickableSurfaceDefaults.colors(
+                    containerColor = Color.White.copy(alpha = 0.12f),
+                    contentColor = Color.White.copy(alpha = 0.92f),
+                    focusedContainerColor = Color.White,
+                    focusedContentColor = Color.Black,
+                ),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 13.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(text = title, modifier = Modifier.weight(1f), fontSize = 14.sp, lineHeight = 18.sp)
+                when {
+                    trailingContent != null -> trailingContent()
+                    currentValue != null ->
+                        Text(
+                            text = currentValue,
+                            modifier = Modifier.widthIn(max = 190.dp),
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            textAlign = TextAlign.End,
+                        )
+                    else -> Icon(TvIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+        if (currentValue == null && supportText.isNotBlank()) {
+            Text(
+                text = supportText,
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 2.dp),
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = Color.White.copy(alpha = 0.43f),
+            )
+        }
+    }
 }

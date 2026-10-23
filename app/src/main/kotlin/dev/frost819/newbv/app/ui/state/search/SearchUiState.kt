@@ -18,6 +18,7 @@ import dev.frost819.newbv.data.db.entity.SearchHistoryEntity
  * @param isLoadingHotwords 是否正在加载热搜
  * @param isLoadingSuggests 是否正在加载建议
  * @param hotwordsError 热搜加载是否失败
+ * @param keywordRevision 关键词编辑的单调修订号，用于忽略输入框收到的滞后回显
  */
 data class SearchInputUiState(
     val keyword: String = "",
@@ -27,6 +28,7 @@ data class SearchInputUiState(
     val isLoadingHotwords: Boolean = false,
     val isLoadingSuggests: Boolean = false,
     val hotwordsError: Boolean = false,
+    val keywordRevision: Long = 0,
 )
 
 /**

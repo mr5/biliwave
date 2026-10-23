@@ -19,5 +19,7 @@ data class PersonalTabItem(
             PersonalTopNavItem.History -> "历史"
             PersonalTopNavItem.Favorite -> "收藏"
             PersonalTopNavItem.FollowingSeason -> "追番"
+            PersonalTopNavItem.Courses -> "我的课程"
+            PersonalTopNavItem.FollowingCinema -> "追剧"
         }
 }

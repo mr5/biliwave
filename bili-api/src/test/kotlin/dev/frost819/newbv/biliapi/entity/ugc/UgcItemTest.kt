@@ -1,6 +1,7 @@
 package dev.frost819.newbv.biliapi.entity.ugc
 
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.biliapi.http.entity.home.RcmdTopData
 import dev.frost819.newbv.biliapi.http.entity.video.Dimension
 import dev.frost819.newbv.biliapi.http.entity.video.VideoInfo
 import dev.frost819.newbv.biliapi.http.entity.video.VideoOwner
@@ -24,6 +25,7 @@ class UgcItemTest {
         assertThat(item.cover).isEqualTo("http://pic.test")
         assertThat(item.author).isEqualTo("UP主")
         assertThat(item.authorMid).isEqualTo(1L)
+        assertThat(item.authorAvatar).isEqualTo("http://face.test")
         assertThat(item.play).isEqualTo(5000)
         assertThat(item.danmaku).isEqualTo(100)
         assertThat(item.duration).isEqualTo(300)
@@ -42,6 +44,47 @@ class UgcItemTest {
         assertThat(item.play).isEqualTo(100000)
         assertThat(item.danmaku).isEqualTo(5000)
     }
+
+    @Test
+    fun `fromVideoInfo keeps absent avatar nullable`() {
+        val videoInfo = fakeVideoInfo().copy(owner = VideoOwner(mid = 1L, name = "UP", face = ""))
+
+        assertThat(UgcItem.fromVideoInfo(videoInfo).authorAvatar).isNull()
+    }
+
+    @Test
+    fun `web recommendation preserves creator avatar from the existing response`() {
+        val owner = RcmdTopData.RcmdItem.Owner(face = "https://example.com/creator.png", mid = 2L, name = "UP")
+
+        assertThat(UgcItem.fromRcmdItem(fakeRecommendation(owner)).authorAvatar)
+            .isEqualTo("https://example.com/creator.png")
+    }
+
+    @Test
+    fun `web recommendation without owner keeps avatar nullable`() {
+        assertThat(UgcItem.fromRcmdItem(fakeRecommendation(null)).authorAvatar).isNull()
+    }
+
+    private fun fakeRecommendation(owner: RcmdTopData.RcmdItem.Owner?) =
+        RcmdTopData.RcmdItem(
+            businessInfo = null,
+            bvid = "BV1",
+            cid = 10L,
+            duration = 120,
+            enableVt = 0,
+            goto = "av",
+            id = 1L,
+            isFollowed = 0,
+            isStock = 0,
+            owner = owner,
+            pic = "https://example.com/cover.png",
+            pos = 0,
+            pubdate = 1700000000,
+            showInfo = 0,
+            title = "推荐",
+            trackId = "track",
+            uri = "video",
+        )
 
     private fun fakeVideoInfo(
         aid: Long = 1L,

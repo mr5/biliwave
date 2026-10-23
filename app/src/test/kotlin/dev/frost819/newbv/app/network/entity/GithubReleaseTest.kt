@@ -358,6 +358,62 @@ class GithubReleaseTest {
         assertThat(release.versionLabel).isEqualTo("1.1.0.r145.0b1c2d3e")
     }
 
+    @Test
+    fun `selectUpdateAsset matches build type and fonts and prefers newest version`() {
+        val release =
+            releaseWithName("test").copy(
+                assets =
+                    listOf(
+                        updateAsset("newBV_201_1.0_release-system-fonts.apk"),
+                        updateAsset("newBV_202_1.0_debug-apple-fonts.apk"),
+                        updateAsset("newBV_200_1.0_release-apple-fonts.apk"),
+                        updateAsset("newBV_203_1.0_release-apple-fonts.apk"),
+                    ),
+            )
+        assertThat(release.selectUpdateAsset(debug = false, privateFonts = true)?.versionCode).isEqualTo(203)
+        assertThat(release.selectUpdateAsset(debug = true, privateFonts = true)?.versionCode).isEqualTo(202)
+        assertThat(release.selectUpdateAsset(debug = false, privateFonts = false)?.versionCode).isEqualTo(201)
+    }
+
+    @Test
+    fun `legacy assets only update system fonts and retain build type`() {
+        val release = releaseWithName("test").copy(assets = listOf(updateAsset("newBV_200_1.0_release.apk")))
+        assertThat(release.selectUpdateAsset(debug = false, privateFonts = false)?.versionCode).isEqualTo(200)
+        assertThat(release.selectUpdateAsset(debug = false, privateFonts = true)).isNull()
+        assertThat(release.selectUpdateAsset(debug = true, privateFonts = false)).isNull()
+    }
+
+    @Test
+    fun `asset selection rejects malformed missing non apk and unuploaded assets`() {
+        val release =
+            releaseWithName("test").copy(
+                assets =
+                    listOf(
+                        updateAsset("newBV_bad_1.0_release.apk"),
+                        updateAsset("newBV_999999999999_1.0_release.apk"),
+                        updateAsset("newBV_200_1.0_release.apk.sha256"),
+                        updateAsset("newBV_200_1.0_release.apk").copy(state = "open"),
+                        updateAsset(
+                            "newBV_200_1.0_release.apk",
+                        ).copy(browserDownloadUrl = "https://example.com/file.apk"),
+                    ),
+            )
+        assertThat(release.selectUpdateAsset(debug = false, privateFonts = false)).isNull()
+        assertThat(release.copy(assets = emptyList()).selectUpdateAsset(false, false)).isNull()
+    }
+
+    private fun updateAsset(name: String) =
+        GithubRelease.Asset(
+            browserDownloadUrl = "https://github.com/mr5/bv-atv/releases/download/test/$name",
+            contentType = "application/vnd.android.package-archive",
+            downloadCount = 0,
+            id = 1,
+            name = name,
+            size = 100,
+            state = "uploaded",
+            url = "",
+        )
+
     private fun releaseWithName(name: String) =
         GithubRelease(
             assets = emptyList(),

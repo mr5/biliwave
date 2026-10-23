@@ -42,6 +42,7 @@ data class GithubRelease(
     @SerialName("zipball_url")
     val zipballUrl: String,
 ) {
+    /** 是否为预发布版本。 */
     val isPreRelease: Boolean get() = prerelease
 
     /**
@@ -75,3 +76,33 @@ data class GithubRelease(
         val url: String,
     )
 }
+
+/**
+ * 从 Release 中选择与当前构建类型及字体版本一致的 APK。
+ * 旧命名没有字体标识，只允许系统字体构建使用，避免覆盖私有字体版。
+ */
+fun GithubRelease.selectUpdateAsset(
+    debug: Boolean,
+    privateFonts: Boolean,
+): GithubRelease.Asset? {
+    val buildType = if (debug) "debug" else "release"
+    val fonts = if (privateFonts) "apple" else "system"
+    val suffix = "_$buildType-$fonts-fonts.apk"
+    val legacySuffix = "_$buildType.apk"
+    return assets
+        .filter { asset ->
+            asset.versionCode != null &&
+                asset.state == "uploaded" &&
+                asset.browserDownloadUrl.startsWith("https://github.com/") &&
+                (asset.name.endsWith(suffix) || (!privateFonts && asset.name.endsWith(legacySuffix)))
+        }.maxByOrNull { it.versionCode ?: 0 }
+}
+
+/** 从发布 APK 名称读取版本码；未知名称返回 null，不猜测可安装性。 */
+val GithubRelease.Asset.versionCode: Int?
+    get() =
+        Regex("^newBV_([0-9]+)_.+\\.apk$")
+            .matchEntire(name)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()

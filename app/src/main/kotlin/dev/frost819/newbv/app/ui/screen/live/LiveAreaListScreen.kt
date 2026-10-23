@@ -15,6 +15,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -40,6 +45,7 @@ import dev.frost819.newbv.biliapi.http.entity.live.LiveRoomItem
 import dev.frost819.newbv.biliapi.repositories.LiveRepository
 import dev.frost819.newbv.core.log.Loggers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,7 +67,9 @@ class LiveAreaListViewModel
             private const val LOAD_TIMEOUT_MS = 10_000L
         }
 
-        private val route = savedStateHandle.toRoute<LiveAreaRoute>()
+        // VM 只依赖原始筛选 ID；完整路由的 Android Bundle 解码保留在导航入口。
+        private val parentAreaId = checkNotNull(savedStateHandle.get<Int>("parentAreaId"))
+        private val areaId = savedStateHandle.get<Int>("areaId") ?: 0
 
         private val logger = Loggers.get("LiveAreaListScreen")
 
@@ -69,12 +77,17 @@ class LiveAreaListViewModel
         val uiState: StateFlow<LiveAreaListUiState> = _uiState.asStateFlow()
 
         private var currentPage = 1
+        private var loadJob: Job? = null
+        private var generation = 0
 
         init {
             loadFirstPage()
         }
 
+        /** 刷新当前分区；旧请求即使晚返回也不会混入新的第一页。 */
         fun loadFirstPage() {
+            loadJob?.cancel()
+            generation++
             currentPage = 1
             _uiState.update {
                 it.copy(items = emptyList(), hasMore = true, isLoading = false, isError = false)
@@ -82,42 +95,47 @@ class LiveAreaListViewModel
             loadMore()
         }
 
+        /** 按服务端分页并去重，失败保留页码供同一页重试。 */
         fun loadMore() {
             if (_uiState.value.isLoading || !_uiState.value.hasMore) return
-
+            val requestGeneration = generation
+            val requestPage = currentPage
             _uiState.update { it.copy(isLoading = true, isError = false) }
 
-            viewModelScope.launch {
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
-                        val result =
-                            liveRepository.getAreaLiveList(
-                                parentAreaId = route.parentAreaId,
-                                areaId = route.areaId,
-                                page = currentPage,
+            loadJob =
+                viewModelScope.launch {
+                    runCatching {
+                        withTimeout(LOAD_TIMEOUT_MS) {
+                            val result =
+                                liveRepository.getAreaLiveList(
+                                    parentAreaId = parentAreaId,
+                                    areaId = areaId,
+                                    page = requestPage,
+                                )
+                            val newItems = result.list.map { it.toCardData() }
+                            newItems to result.hasMore
+                        }
+                    }.onSuccess { (newItems, hasMore) ->
+                        if (requestGeneration != generation) return@launch
+                        currentPage = requestPage + 1
+                        _uiState.update {
+                            it.copy(
+                                items = (it.items + newItems).distinctBy { item -> item.roomId },
+                                hasMore = hasMore,
+                                isLoading = false,
+                                isError = false,
                             )
-                        val newItems = result.list.map { it.toCardData() }
-                        currentPage to (newItems to result.hasMore)
+                        }
+                    }.onFailure { error ->
+                        if (error is CancellationException && error !is TimeoutCancellationException) {
+                            throw error
+                        }
+                        if (requestGeneration == generation) {
+                            logger.warn(error) { "Failed to load area live list" }
+                            _uiState.update { it.copy(isLoading = false, isError = true) }
+                        }
                     }
-                }.onSuccess { (page, pair) ->
-                    val (newItems, hasMore) = pair
-                    _uiState.update {
-                        it.copy(
-                            items = it.items + newItems,
-                            hasMore = hasMore,
-                            isLoading = false,
-                            isError = false,
-                        )
-                    }
-                    currentPage = page + 1
-                }.onFailure { error ->
-                    if (error is CancellationException && error !is TimeoutCancellationException) {
-                        throw error
-                    }
-                    logger.warn(error) { "Failed to load area live list" }
-                    _uiState.update { it.copy(isLoading = false, isError = true) }
                 }
-            }
         }
     }
 
@@ -170,39 +188,49 @@ private fun LiveAreaListScreen(
 
     LaunchedEffect(gridState) {
         snapshotFlow {
-            gridState.layoutInfo.visibleItemsInfo
-                .lastOrNull()
-                ?.index
-        }.distinctUntilChanged()
-            .collect { index ->
-                if (index != null && index >= state.items.size - 5 && state.hasMore && !state.isLoading) {
-                    viewModel.loadMore()
-                }
+            val layout = gridState.layoutInfo
+            val index = layout.visibleItemsInfo.lastOrNull()?.index
+            val canLoad = state.hasMore && !state.isLoading && !state.isError
+            if (index != null && index >= layout.totalItemsCount - 5 && canLoad) {
+                index to state.items.size
+            } else {
+                null
             }
+        }.distinctUntilChanged().collect { request ->
+            if (request != null) viewModel.loadMore()
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            modifier = Modifier.padding(24.dp, 16.dp),
+            modifier = Modifier.padding(40.dp, 20.dp),
             text = title,
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
 
         TvLazyVerticalGrid(
-            modifier = Modifier.weight(1f),
+            modifier =
+                Modifier.weight(1f).onPreviewKeyEvent {
+                    if (it.key == Key.Menu && it.type == KeyEventType.KeyUp) {
+                        viewModel.loadFirstPage()
+                        true
+                    } else {
+                        false
+                    }
+                },
             state = gridState,
             columns = GridCells.Fixed(4),
-            contentPadding = PaddingValues(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             itemsIndexed(
                 items = state.items,
                 key = { _, item -> item.roomId },
-            ) { index, item ->
+            ) { _, item ->
                 LiveRoomCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "live_area_list_$index"),
+                    modifier = Modifier.focusSaverItem(focusSaver, "live_area_list_${item.roomId}"),
                     data = item,
                     onClick = {
                         navController.navigate(

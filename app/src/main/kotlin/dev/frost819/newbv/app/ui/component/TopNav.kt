@@ -1,17 +1,21 @@
 package dev.frost819.newbv.app.ui.component
 
+import android.os.SystemClock
+import android.view.ViewConfiguration
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +31,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -35,12 +41,13 @@ import androidx.tv.material3.TabRow
 import androidx.tv.material3.TabRowScope
 import androidx.tv.material3.Text
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.LocalReduceMotion
 
 /**
  * 顶部导航 Tab 栏。
  *
  * TV Material3 [TabRow] 封装，支持 D-Pad 焦点导航。
- * Tab 切换时触发 [onSelectedChanged]，点击同一 Tab 触发 [onClick]（用于刷新）。
+ * Tab 切换时触发 [onSelectedChanged]；单次确认触发 [onClick]，双击触发 [onDoubleClick]。
  *
  * @param items Tab 项列表（已按首选项排序）。
  * @param selectedIndex 当前选中的 Tab 索引（由外部控制，用于导航返回后恢复）。
@@ -56,18 +63,25 @@ fun TopNav(
     isLargePadding: Boolean,
     onSelectedChanged: (TopNavItem) -> Unit = {},
     onClick: (TopNavItem) -> Unit = {},
+    onDoubleClick: (TopNavItem) -> Unit = {},
+    refreshingItem: TopNavItem? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
+    val doubleActivation =
+        remember { TabDoubleActivation<TopNavItem>(ViewConfiguration.getDoubleTapTimeout().toLong()) }
 
     var selectedTabIndex by remember { mutableIntStateOf(selectedIndex) }
 
     LaunchedEffect(selectedIndex) {
         selectedTabIndex = selectedIndex
     }
-    val verticalPadding by animateDpAsState(
-        targetValue = if (isLargePadding) 12.dp else 6.dp,
-        label = "top-nav-padding",
-    )
+    val targetPadding = if (isLargePadding) 12.dp else 6.dp
+    val verticalPadding =
+        if (LocalReduceMotion.current) {
+            targetPadding
+        } else {
+            animateDpAsState(targetValue = targetPadding, label = "top-nav-padding").value
+        }
 
     Row(
         modifier =
@@ -85,14 +99,22 @@ fun TopNav(
         ) {
             items.forEachIndexed { index, tab ->
                 NavItemTab(
-                    modifier = if (index == 0) Modifier.focusRequester(focusRequester) else Modifier,
+                    modifier =
+                        (if (index == 0) Modifier.focusRequester(focusRequester) else Modifier)
+                            .onFocusChanged { if (!it.hasFocus) doubleActivation.reset() },
                     topNavItem = tab,
                     selected = index == selectedTabIndex,
+                    refreshing = refreshingItem == tab,
                     onFocus = {
                         selectedTabIndex = index
                         onSelectedChanged(tab)
                     },
-                    onClick = { onClick(tab) },
+                    onClick = {
+                        selectedTabIndex = index
+                        onSelectedChanged(tab)
+                        onClick(tab)
+                        if (doubleActivation.activate(tab, SystemClock.uptimeMillis())) onDoubleClick(tab)
+                    },
                 )
             }
         }
@@ -106,24 +128,23 @@ private fun TabRowScope.NavItemTab(
     selected: Boolean,
     onClick: () -> Unit,
     onFocus: () -> Unit,
+    refreshing: Boolean = false,
 ) {
-    // 统一使用品牌青绿作为 TopNav 强调色，避免各页面颜色不一致
-    val accentColor = MaterialTheme.colorScheme.secondary
+    val scheme = MaterialTheme.colorScheme
     var hasFocus by remember { mutableStateOf(false) }
     val containerColor =
-        if (selected) {
-            accentColor.copy(alpha = if (hasFocus) 0.24f else 0.14f)
-        } else {
-            Color.Transparent
+        when {
+            hasFocus -> scheme.onSurface
+            selected -> scheme.onSurface.copy(alpha = 0.12f)
+            else -> Color.Transparent
         }
-    val borderColor = if (hasFocus) accentColor else Color.Transparent
     Tab(
         modifier =
             modifier
                 .onFocusChanged { hasFocus = it.hasFocus }
                 .clip(RoundedCornerShape(50))
                 .background(containerColor)
-                .border(2.dp, borderColor, RoundedCornerShape(50))
+                .semantics { if (refreshing) stateDescription = "正在刷新" }
                 .touchClickable(onClick = onClick),
         selected = selected,
         onFocus = onFocus,
@@ -140,9 +161,24 @@ private fun TabRowScope.NavItemTab(
         ) {
             Text(
                 text = topNavItem.displayName,
-                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                color =
+                    if (hasFocus) {
+                        scheme.surface
+                    } else if (selected) {
+                        scheme.onSurface
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
                 style = MaterialTheme.typography.labelLarge,
             )
+            if (refreshing) {
+                // 使用既有左padding，不改变Tab宽度，也不替换文字/焦点节点。
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.CenterStart).offset(x = (-15).dp).size(14.dp),
+                    color = if (hasFocus) scheme.surface else scheme.onSurface,
+                    strokeWidth = 1.5.dp,
+                )
+            }
         }
     }
 }
@@ -151,6 +187,7 @@ private fun TabRowScope.NavItemTab(
  * 顶部导航项接口。
  */
 interface TopNavItem {
+    /** 导航中展示的名称。 */
     val displayName: String
 }
 

@@ -10,19 +10,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
@@ -30,11 +42,12 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BVTypography
 
 /**
  * 直播卡片。
  *
- * 展示直播封面、分区名、人气数、标题、主播名。
+ * 展示直播封面、LIVE 标记、主播、人气和封面下两行信息；分区仍保留在可访问说明中。
  * 点击卡片进入直播间。
  *
  * @param data 卡片数据。
@@ -46,35 +59,54 @@ fun LiveRoomCard(
     data: LiveRoomCardData,
     onClick: () -> Unit,
 ) {
+    var coverFocused by remember { mutableStateOf(false) }
+    var coverHeight by remember { mutableIntStateOf(0) }
+    val expansion = with(LocalDensity.current) { (coverHeight * 0.075f).toDp() }
     Column(modifier = modifier.fillMaxWidth()) {
         Card(
             onClick = onClick,
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1.78f)
-                    .touchClickable(onClick = onClick),
-            shape = CardDefaults.shape(MaterialTheme.shapes.large),
+                    .aspectRatio(1.625f)
+                    .onSizeChanged { coverHeight = it.height }
+                    .onFocusChanged { coverFocused = it.isFocused }
+                    .testTag("live_cover_${data.roomId}")
+                    .semantics {
+                        contentDescription =
+                            listOf(
+                                "直播：${data.title}",
+                                "主播：${data.uname}",
+                                "在线：${data.onlineString}",
+                                data.areaV2ParentName,
+                                data.areaV2Name,
+                            ).filter { it.isNotBlank() }.joinToString("，")
+                    }.touchClickable(onClick = onClick),
+            shape = CardDefaults.shape(RoundedCornerShape(6.dp)),
+            scale = CardDefaults.scale(focusedScale = 1.15f),
             border =
                 CardDefaults.border(
                     focusedBorder =
                         Border(
-                            border = androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.border),
-                            shape = MaterialTheme.shapes.large,
+                            border = androidx.compose.foundation.BorderStroke(0.dp, Color.Transparent),
+                            shape = RoundedCornerShape(6.dp),
                         ),
                 ),
         ) {
             LiveCardCover(
                 cover = data.cover,
-                areaName = data.areaV2Name,
+                uname = data.uname,
                 onlineString = data.onlineString,
+                roomId = data.roomId,
             )
         }
 
         LiveCardInfo(
-            modifier = Modifier.fillMaxWidth(),
+            // 焦点封面向上下各扩展 7.5%，说明文字同步下移，保持与参考一样的封面下间距。
+            modifier = Modifier.fillMaxWidth().padding(top = if (coverFocused) expansion else 0.dp),
             title = data.title,
             uname = data.uname,
+            roomId = data.roomId,
         )
     }
 }
@@ -83,20 +115,21 @@ fun LiveRoomCard(
 private fun LiveCardCover(
     modifier: Modifier = Modifier,
     cover: String,
-    areaName: String,
+    uname: String,
     onlineString: String,
+    roomId: Long,
 ) {
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .clip(MaterialTheme.shapes.large),
+                .clip(RoundedCornerShape(6.dp)),
     ) {
         AsyncImage(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clip(MaterialTheme.shapes.large),
+                    .clip(RoundedCornerShape(6.dp)),
             model = cover,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -119,24 +152,40 @@ private fun LiveCardCover(
                     ),
         )
 
-        if (areaName.isNotBlank()) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = areaName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                )
-            }
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFEC78A5))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = "LIVE",
+                modifier = Modifier.testTag("live_badge_$roomId"),
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+            )
         }
+
+        Text(
+            text = uname,
+            style = BVTypography.videoStats.copy(fontSize = 10.5.sp),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .align(
+                        Alignment.BottomStart,
+                    ).fillMaxWidth(0.72f)
+                    .padding(8.dp)
+                    .testTag("live_host_overlay_$roomId"),
+        )
 
         Row(
             modifier =
@@ -145,17 +194,10 @@ private fun LiveCardCover(
                     .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(MaterialTheme.colorScheme.error),
-            )
-            Spacer(Modifier.width(4.dp))
             Text(
                 text = onlineString,
-                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.testTag("live_online_$roomId"),
+                style = BVTypography.videoStats,
                 color = Color.White,
                 maxLines = 1,
             )
@@ -168,25 +210,26 @@ private fun LiveCardInfo(
     modifier: Modifier = Modifier,
     title: String,
     uname: String,
+    roomId: Long,
 ) {
     Column(
-        modifier = modifier.padding(vertical = 6.dp),
+        modifier = modifier.padding(top = 7.dp, bottom = 5.dp),
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
+            modifier = Modifier.fillMaxWidth().testTag("live_title_$roomId"),
+            style = BVTypography.videoTitle,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = uname,
-            style = MaterialTheme.typography.labelMedium,
+            style = BVTypography.videoCreator,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("live_host_$roomId"),
         )
     }
 }

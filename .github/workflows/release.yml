@@ -1,88 +1,84 @@
-name: Release
+name: Build and Release
 
 on:
   push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish
+        required: true
+        type: string
 
 permissions:
   contents: write
 
-jobs:
-  build-release:
-    name: Build & Publish Release
-    runs-on: ubuntu-latest
-    if: github.repository == 'Frost819/newBV'
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
 
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_BUILD: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Decode signing config
+          distribution: temurin
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Decode release signing config
+        if: env.RELEASE_BUILD == 'true'
         env:
           SIGNING_PROPERTIES: ${{ secrets.SIGNING_PROPERTIES }}
           SIGN_KEY: ${{ secrets.SIGN_KEY }}
         run: |
-          echo "$SIGNING_PROPERTIES" | base64 -d > signing.properties
-          echo "$SIGN_KEY" | base64 -d > key.jks
-
-      - name: Build release APK
-        env:
-          NEWBV_VERSION_BASE: ${{ github.ref_name }}
+          test -n "$SIGNING_PROPERTIES" && test -n "$SIGN_KEY"
+          printf '%s' "$SIGNING_PROPERTIES" | base64 --decode > signing.properties
+          printf '%s' "$SIGN_KEY" | base64 --decode > key.jks
+          chmod 600 signing.properties key.jks
+      - name: Build system-font APK
         run: |
-          export NEWBV_VERSION_BASE="${NEWBV_VERSION_BASE#v}"
-          ./gradlew assembleRelease
-
-      - name: Parse version
+          chmod +x gradlew
+          if [ "$RELEASE_BUILD" = true ]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+            test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+            export NEWBV_VERSION_BASE="${RELEASE_TAG#v}"
+            ./gradlew :app:assembleRelease -PprivateFonts=false
+          else
+            ./gradlew :app:assembleDebug -PprivateFonts=false
+          fi
+      - name: Verify APK
         run: |
-          META=app/build/outputs/apk/release/output-metadata.json
-          echo "versionCode=$(jq -r '.elements[0].versionCode' "$META")" >> "$GITHUB_ENV"
-          echo "versionName=$(jq -r '.elements[0].versionName' "$META")" >> "$GITHUB_ENV"
-
-      - name: Upload mapping to crash backend
-        env:
-          CRASH_UPLOAD_TOKEN: ${{ secrets.CRASH_UPLOAD_TOKEN }}
-        run: |
-          MAPPING=app/build/outputs/mapping/release/mapping.txt
-          SIZE=$(stat -c%s "$MAPPING")
-          gzip -9 -c "$MAPPING" > mapping.txt.gz
-          curl -sfS -X POST \
-            "https://crash-log.frost819.site/api/mapping/upload?versionCode=${versionCode}&gzip=1&size=${SIZE}" \
-            -H "Authorization: Bearer ${CRASH_UPLOAD_TOKEN}" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @mapping.txt.gz
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+          if [ "$RELEASE_BUILD" = true ]; then
+            python3 .github/scripts/verify_apk.py --fonts system --signed app/build/outputs/apk/release/*-system-fonts.apk
+          else
+            python3 .github/scripts/verify_apk.py --fonts system app/build/outputs/apk/debug/*-system-fonts.apk
+          fi
+      - uses: actions/upload-artifact@v4
         with:
-          name: newBV_${{ env.versionName }}
-          path: app/build/outputs/apk/release/newBV_${{ env.versionCode }}_${{ env.versionName }}_release.apk
-
-      - name: Generate release body
-        env:
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python3 .github/scripts/generate_release_body.py release_body.md
-
-      - name: Publish Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            app/build/outputs/apk/release/newBV_${{ env.versionCode }}_${{ env.versionName }}_release.apk
-          tag_name: ${{ github.ref_name }}
-          name: newBV ${{ env.versionName }}
-          body_path: release_body.md
-          draft: false
-          prerelease: false
+          name: newBV-system-fonts-${{ github.sha }}
+          path: app/build/outputs/apk/**/*-system-fonts.apk
+          if-no-files-found: error
+      - name: Publish to this private repository
+        if: env.RELEASE_BUILD == 'true'
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" app/build/outputs/apk/release/*-system-fonts.apk --repo "$GITHUB_REPOSITORY"
+          else
+            GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/generate_release_body.py release_body.md
+            gh release create "$RELEASE_TAG" app/build/outputs/apk/release/*-system-fonts.apk --repo "$GITHUB_REPOSITORY" --verify-tag --title "newBV $RELEASE_TAG" --notes-file release_body.md
+          fi
+      - name: Remove signing material
+        if: always()
+        run: rm -f signing.properties key.jks

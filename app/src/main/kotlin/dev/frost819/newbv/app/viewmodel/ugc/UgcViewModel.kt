@@ -10,12 +10,15 @@ import dev.frost819.newbv.biliapi.entity.ugc.region.UgcFeedPage
 import dev.frost819.newbv.biliapi.repositories.UgcRepository
 import dev.frost819.newbv.core.log.Loggers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
@@ -60,6 +63,8 @@ class UgcViewModel
 
         /** 当前分区的下一页游标。 */
         private var nextPage: UgcFeedPage = UgcFeedPage()
+        private var generation = 0L
+        private var loadJob: Deferred<Boolean>? = null
 
         init {
             loadMore()
@@ -74,10 +79,7 @@ class UgcViewModel
          */
         fun switchType(type: UgcTypeV2) {
             if (type == currentType && _uiState.value.items.isNotEmpty()) return
-            currentType = type
-            nextPage = UgcFeedPage()
-            _uiState.value = UgcUiState()
-            loadMore()
+            startLoad(reset = true, type = type)
         }
 
         /**
@@ -86,36 +88,79 @@ class UgcViewModel
          * 超时或失败时标记 error，不中断已有数据。
          */
         fun loadMore() {
+            startLoad(reset = false)
+        }
+
+        private fun startLoad(
+            reset: Boolean,
+            type: UgcTypeV2 = currentType,
+        ): Deferred<Boolean>? {
+            if (reset) {
+                generation++
+                loadJob?.cancel()
+                currentType = type
+                nextPage = UgcFeedPage()
+                _uiState.value = UgcUiState()
+            }
             val current = _uiState.value
-            if (current.loading || !current.hasMore) return
-
-            viewModelScope.launch {
-                _uiState.update { it.copy(loading = true, error = false) }
-
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
+            if (current.loading || !current.hasMore) return null
+            val requestType = currentType
+            val requestPage = nextPage
+            val requestGeneration = generation
+            _uiState.update { it.copy(loading = true, error = false) }
+            return viewModelScope
+                .async {
+                    try {
                         val data: UgcFeedData =
-                            ugcRepository.getRegionFeedRcmd(
-                                ugcType = currentType,
-                                page = nextPage,
-                            )
+                            withTimeout(LOAD_TIMEOUT_MS) {
+                                ugcRepository.getRegionFeedRcmd(
+                                    ugcType = requestType,
+                                    page = requestPage,
+                                )
+                            }
+                        currentCoroutineContext().ensureActive()
+                        if (requestGeneration != generation) return@async false
                         nextPage = data.nextPage
-                        _uiState.update {
-                            it.copy(
-                                items = it.items + data.items,
-                                hasMore = data.hasNext,
-                            )
-                        }
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException && error !is TimeoutCancellationException) {
+                        _uiState.update { it.copy(items = it.items + data.items, hasMore = data.hasNext) }
+                        true
+                    } catch (error: TimeoutCancellationException) {
+                        markFailure(error, requestGeneration)
+                        false
+                    } catch (error: CancellationException) {
                         throw error
+                    } catch (error: Exception) {
+                        markFailure(error, requestGeneration)
+                        false
+                    } finally {
+                        if (requestGeneration == generation) _uiState.update { it.copy(loading = false) }
                     }
-                    logger.error(error) { "Failed to load UGC region: $currentType" }
-                    _uiState.update { it.copy(error = true) }
-                }
+                }.also { loadJob = it }
+        }
 
-                _uiState.update { it.copy(loading = false) }
+        private fun markFailure(
+            error: Exception,
+            requestGeneration: Long,
+        ) {
+            if (requestGeneration != generation) return
+            logger.error(error) { "Failed to load UGC region: $currentType" }
+            _uiState.update { it.copy(error = true) }
+        }
+
+        /**
+         * 刷新指定分区第一页并等待本次真实请求；空结果成功，失败返回 false，取消正常抛出。
+         *
+         * @param type 保留或明确指定的当前分区。
+         */
+        suspend fun refreshForUser(type: UgcTypeV2 = currentType): Boolean {
+            val request = requireNotNull(startLoad(reset = true, type = type))
+            val requestGeneration = generation
+            return try {
+                val success = request.await()
+                if (requestGeneration != generation) throw CancellationException("UGC refresh superseded")
+                success
+            } catch (error: CancellationException) {
+                request.cancel()
+                throw error
             }
         }
 
@@ -123,8 +168,6 @@ class UgcViewModel
          * 刷新当前分区数据。
          */
         fun refresh() {
-            nextPage = UgcFeedPage()
-            _uiState.value = UgcUiState()
-            loadMore()
+            startLoad(reset = true)
         }
     }

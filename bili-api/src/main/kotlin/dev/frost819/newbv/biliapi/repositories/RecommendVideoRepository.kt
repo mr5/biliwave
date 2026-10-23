@@ -1,14 +1,19 @@
 package dev.frost819.newbv.biliapi.repositories
 
 import bilibili.app.show.v1.PopularGrpcKt
+import bilibili.app.show.v1.RankGrpcKt
 import bilibili.app.show.v1.popularResultReq
+import bilibili.app.show.v1.rankAllResultReq
+import bilibili.app.show.v1.rankRegionResultReq
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.home.RecommendData
 import dev.frost819.newbv.biliapi.entity.home.RecommendPage
+import dev.frost819.newbv.biliapi.entity.rank.PopularSource
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoData
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
+import dev.frost819.newbv.biliapi.http.util.smartDate
 
 class RecommendVideoRepository(
     private val authRepository: AuthRepository,
@@ -20,7 +25,32 @@ class RecommendVideoRepository(
                 PopularGrpcKt.PopularCoroutineStub(channelRepository.requireDefaultChannel())
             }.getOrNull()
 
+    /**
+     * 加载实际热门来源，失败保留异常由页面真实反馈。
+     *
+     * 综合热门和排行榜沿 Web/App 选择；每周必看及入站必刷使用其独立 Web 服务，
+     * 不是将其它来源的列表本地过滤，也不静默回退到综合热门。
+     */
     suspend fun getPopularVideos(
+        page: PopularVideoPage,
+        preferApiType: ApiType,
+        source: PopularSource = PopularSource.General,
+    ): PopularVideoData =
+        when (source) {
+            PopularSource.General -> getGeneralPopularVideos(page, preferApiType)
+            PopularSource.Weekly -> getWeeklyVideos()
+            PopularSource.Precious ->
+                finiteCollection(
+                    BiliHttpApi
+                        .getPopularPreciousVideos()
+                        .getResponseData()
+                        .list
+                        .map { it.toUgcItem() },
+                )
+            is PopularSource.Ranking -> getRankingVideos(source, page, preferApiType)
+        }
+
+    private suspend fun getGeneralPopularVideos(
         page: PopularVideoPage,
         preferApiType: ApiType,
     ): PopularVideoData =
@@ -54,25 +84,142 @@ class RecommendVideoRepository(
                 val reply =
                     stub.index(
                         popularResultReq {
-                            idx = page.nextAppIndex.toLong()
+                            idx = page.nextAppIndex
+                            lastParam = page.nextAppParam
+                            ver = page.nextAppVersion
                         },
                     )
                 val list =
                     reply
                         .itemsList
-                        ?.filter { it.itemCase == bilibili.app.card.v1.Card.ItemCase.SMALL_COVER_V5 }
-                        ?.map { UgcItem.fromSmallCoverV5(it.smallCoverV5) }
+                        ?.filter {
+                            it.itemCase == bilibili.app.card.v1.Card.ItemCase.SMALL_COVER_V5 &&
+                                it.smallCoverV5.base.goto
+                                    .let { target -> target.isBlank() || target == "av" } &&
+                                (
+                                    it.smallCoverV5.base.param
+                                        .toLongOrNull() ?: 0
+                                ) > 0
+                        }?.map { UgcItem.fromSmallCoverV5(it.smallCoverV5) }
                         ?: emptyList()
+                // 游标属于原始响应，包括未显示的非视频卡，不能因过滤后为空而误报结束。
+                val lastBase =
+                    reply.itemsList.mapNotNull(::popularCardBase).lastOrNull {
+                        it.idx > page.nextAppIndex
+                    }
+                val nextIndex = lastBase?.idx
                 val nextPage =
                     PopularVideoPage(
-                        nextAppIndex = list.lastOrNull()?.idx ?: -1,
+                        nextAppIndex = nextIndex ?: -1L,
+                        nextAppParam = lastBase?.param.orEmpty(),
+                        nextAppVersion = reply.ver,
                     )
                 PopularVideoData(
                     list = list,
                     nextPage = nextPage,
-                    noMore = nextPage.nextAppIndex == -1,
+                    noMore = nextPage.nextAppIndex == -1L,
                 )
             }
+        }
+
+    /** 每周必看独立Web服务提供期次；即使综合热门使用App，也不以App热门伪装周榜。 */
+    private suspend fun getWeeklyVideos(): PopularVideoData {
+        val series = BiliHttpApi.getPopularWeeklySeries().getResponseData()
+        val latest = series.list.filter { it.number > 0 }.maxByOrNull { it.number }
+        if (latest == null) {
+            check(series.list.isEmpty()) { "Weekly issue response contains no valid issue number" }
+            return finiteCollection(emptyList())
+        }
+        return finiteCollection(
+            BiliHttpApi
+                .getPopularWeeklyVideos(latest.number)
+                .getResponseData()
+                .list
+                .map { it.toUgcItem() },
+        )
+    }
+
+    private fun finiteCollection(items: List<UgcItem>): PopularVideoData =
+        PopularVideoData(items, PopularVideoPage(), noMore = true)
+
+    /** 真正调用全站 / 旧一级rid排行榜；App通道不可用时不暗中改用其它来源。 */
+    private suspend fun getRankingVideos(
+        source: PopularSource.Ranking,
+        page: PopularVideoPage,
+        preferApiType: ApiType,
+    ): PopularVideoData {
+        val rid = source.rid
+        val webRid = source.webRid
+        if (preferApiType == ApiType.Web) {
+            return finiteCollection(
+                BiliHttpApi
+                    .getPopularRanking(webRid)
+                    .getResponseData()
+                    .list
+                    .map { it.toUgcItem() },
+            )
+        }
+        val stub = RankGrpcKt.RankCoroutineStub(channelRepository.requireDefaultChannel())
+        val pageSize = 100
+        val reply =
+            if (rid == 0) {
+                stub.rankAll(
+                    rankAllResultReq {
+                        order = "all"
+                        pn = page.nextWebPageNumber
+                        ps = pageSize
+                    },
+                )
+            } else {
+                stub.rankRegion(
+                    rankRegionResultReq {
+                        this.rid = rid
+                        pn = page.nextWebPageNumber
+                        ps = pageSize
+                    },
+                )
+            }
+        val items =
+            reply.itemsList.filter { it.goto == "av" && (it.param.toLongOrNull() ?: 0) > 0 }.map { item ->
+                UgcItem(
+                    aid = requireNotNull(item.param.toLongOrNull()),
+                    title = item.title,
+                    cover = item.cover,
+                    author = item.name,
+                    authorMid = item.mid.takeIf { it > 0 },
+                    authorAvatar = item.face.takeIf { it.isNotBlank() },
+                    play = item.play,
+                    danmaku = item.danmaku,
+                    duration = item.duration.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+                    pubTime =
+                        item.pubDate
+                            .takeIf { it > 0 }
+                            ?.coerceAtMost(Int.MAX_VALUE.toLong())
+                            ?.toInt()
+                            ?.smartDate,
+                )
+            }
+        return PopularVideoData(
+            items,
+            page.copy(nextWebPageNumber = page.nextWebPageNumber + 1),
+            noMore = reply.itemsCount < pageSize,
+        )
+    }
+
+    private fun popularCardBase(card: bilibili.app.card.v1.Card): bilibili.app.card.v1.Base? =
+        when (card.itemCase) {
+            bilibili.app.card.v1.Card.ItemCase.SMALL_COVER_V5 -> card.smallCoverV5.base
+            bilibili.app.card.v1.Card.ItemCase.LARGE_COVER_V1 -> card.largeCoverV1.base
+            bilibili.app.card.v1.Card.ItemCase.THREE_ITEM_ALL_V2 -> card.threeItemAllV2.base
+            bilibili.app.card.v1.Card.ItemCase.THREE_ITEM_V1 -> card.threeItemV1.base
+            bilibili.app.card.v1.Card.ItemCase.HOT_TOPIC -> card.hotTopic.base
+            bilibili.app.card.v1.Card.ItemCase.THREE_ITEM_H_V5 -> card.threeItemHV5.base
+            bilibili.app.card.v1.Card.ItemCase.MIDDLE_COVER_V3 -> card.middleCoverV3.base
+            bilibili.app.card.v1.Card.ItemCase.LARGE_COVER_V4 -> card.largeCoverV4.base
+            bilibili.app.card.v1.Card.ItemCase.POPULAR_TOP_ENTRANCE -> card.popularTopEntrance.base
+            bilibili.app.card.v1.Card.ItemCase.RCMD_ONE_ITEM -> card.rcmdOneItem.base
+            bilibili.app.card.v1.Card.ItemCase.SMALL_COVER_V5_AD -> card.smallCoverV5Ad.base
+            else -> null
         }
 
     suspend fun getRecommendVideos(

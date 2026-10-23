@@ -1,34 +1,26 @@
 package dev.frost819.newbv.app.ui.component.settings
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ListItem
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Switch
-import androidx.tv.material3.SwitchDefaults
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import dev.frost819.newbv.core.focus.touchClickable
 
 /**
- * 带开关的设置列表项。
+ * 整行切换的设置开关；显示真实状态，不创建第二个遥控器焦点。
  *
- * 点击整行切换开关状态。Switch 本身不可聚焦（避免与行抢焦点）。
- *
- * @param title 标题。
- * @param supportText 副文本。
- * @param checked 当前开关状态。
- * @param onCheckedChange 开关变化回调。
+ * @param title 设置标题。
+ * @param supportText 行下说明。
+ * @param checked 当前偏好状态。
+ * @param onCheckedChange 实际偏好变化回调。
  */
 @Composable
 fun SettingSwitchListItem(
@@ -38,47 +30,19 @@ fun SettingSwitchListItem(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    var hasFocus by remember { mutableStateOf(false) }
-    var switchChecked by remember(checked) { mutableStateOf(checked) }
-
-    ListItem(
+    var current by remember(checked) { mutableStateOf(checked) }
+    SettingListItem(
         modifier =
-            modifier
-                .padding(horizontal = 12.dp)
-                .onFocusChanged { hasFocus = it.hasFocus }
-                .touchClickable(onClick = {
-                    switchChecked = !switchChecked
-                    onCheckedChange(switchChecked)
-                }),
-        headlineContent = { Text(text = title) },
-        supportingContent = { Text(text = supportText) },
-        trailingContent = {
-            Box(
-                modifier =
-                    Modifier
-                        .border(2.dp, MaterialTheme.colorScheme.border, CircleShape),
-            ) {
-                Switch(
-                    modifier =
-                        Modifier
-                            .focusable(false)
-                            .padding(2.dp),
-                    checked = switchChecked,
-                    onCheckedChange = null,
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary,
-                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        ),
-                )
-            }
-        },
+            modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(current)
+            },
+        title = title,
+        supportText = supportText,
         onClick = {
-            switchChecked = !switchChecked
-            onCheckedChange(switchChecked)
+            current = !current
+            onCheckedChange(current)
         },
-        selected = hasFocus,
+        trailingContent = { Text(text = if (current) "打开" else "关闭", fontSize = 13.sp) },
     )
 }

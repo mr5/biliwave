@@ -7,6 +7,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
@@ -62,6 +65,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
+import androidx.tv.material3.darkColorScheme
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.util.ToastUtils
@@ -170,6 +174,7 @@ private fun buildCommentRows(commentList: CommentListState): List<CommentRow> =
  * @param mode 弹窗展示模式
  * @param viewModel 评论状态 ViewModel
  * @param onDismiss 关闭回调
+ * @param backgroundCover 详情模式的可选模糊封面背景；播放器模式继续使用原窄栏。
  */
 @Composable
 fun CommentsDialog(
@@ -177,6 +182,7 @@ fun CommentsDialog(
     mode: CommentDialogMode,
     viewModel: CommentViewModel,
     onDismiss: () -> Unit,
+    backgroundCover: String? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -202,9 +208,11 @@ fun CommentsDialog(
         BackHandler(onBack = onDismiss)
 
         val focusRequester = remember { FocusRequester() }
-        LaunchedEffect(Unit) {
-            delay(50)
-            runCatching { focusRequester.requestFocus() }
+        LaunchedEffect(mode) {
+            if (mode == CommentDialogMode.Player) {
+                delay(50)
+                runCatching { focusRequester.requestFocus() }
+            }
         }
 
         Box(
@@ -213,20 +221,7 @@ fun CommentsDialog(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.62f)),
         ) {
-            Surface(
-                modifier =
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(if (mode == CommentDialogMode.Player) 520.dp else 680.dp)
-                        .focusRequester(focusRequester),
-                shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
-                colors =
-                    SurfaceDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-            ) {
+            val commentsContent: @Composable () -> Unit = {
                 CommentsContent(
                     state = state,
                     mode = mode,
@@ -243,6 +238,36 @@ fun CommentsDialog(
                     },
                 )
             }
+            if (mode == CommentDialogMode.Detail) {
+                DetailCommentsBackdrop(cover = backgroundCover)
+                MaterialTheme(
+                    colorScheme =
+                        darkColorScheme(
+                            primary = Color(0xFFFF6C9D),
+                            onSurface = Color.White,
+                            onSurfaceVariant = Color.White.copy(alpha = 0.6f),
+                        ),
+                ) {
+                    commentsContent()
+                }
+            } else {
+                Surface(
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(520.dp)
+                            .focusRequester(focusRequester),
+                    shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+                    colors =
+                        SurfaceDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                ) {
+                    commentsContent()
+                }
+            }
 
             imageViewerPictures?.let { pictures ->
                 CommentImageOverlay(
@@ -256,8 +281,9 @@ fun CommentsDialog(
     }
 }
 
+/** 评论页内容；共用排序缓存、主评论/楼中楼分页及交互回调，展示随模式变化。 */
 @Composable
-private fun CommentsContent(
+internal fun CommentsContent(
     state: CommentUiState,
     mode: CommentDialogMode,
     onRefresh: () -> Unit,
@@ -279,6 +305,13 @@ private fun CommentsContent(
 
     // 评论文本展开状态：纯 UI 态，按 rpid 记录，切换排序/分页重排时保持
     val expandedCommentIds = remember { mutableStateMapOf<Long, Boolean>() }
+    val detailFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(mode, state.aid, state.commentList.loaded) {
+        if (mode == CommentDialogMode.Detail && state.commentList.loaded && state.comments.isNotEmpty()) {
+            withFrameNanos { }
+            runCatching { detailFocusRequester.requestFocus() }
+        }
+    }
 
     // 主评论滚动接近末尾时自动加载下一页
     LaunchedEffect(listState, state.hasMore, state.loadingMore, state.loadMoreError, rows.size) {
@@ -316,18 +349,52 @@ private fun CommentsContent(
             }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Text(
-            text = "评论${state.total.takeIf { it > 0 }?.let { " ($it)" } ?: ""}",
-            style = MaterialTheme.typography.headlineSmall,
-        )
-
-        Row(
-            modifier = Modifier.padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SortButton(CommentSort.Hot, state.sort, onSortChange)
-            SortButton(CommentSort.Latest, state.sort, onSortChange)
+    val detailMode = mode == CommentDialogMode.Detail
+    Column(
+        modifier =
+            Modifier.fillMaxSize().padding(
+                if (detailMode) PaddingValues(start = 30.dp, end = 30.dp, top = 26.dp) else PaddingValues(20.dp),
+            ),
+    ) {
+        if (detailMode) {
+            Box(modifier = Modifier.fillMaxWidth().height(32.dp)) {
+                Text(
+                    text = "评论",
+                    fontSize = 24.sp,
+                    lineHeight = 30.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                if (state.total > 0) {
+                    Text(
+                        text = "共 ${state.total} 条",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.5f),
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SortButton(CommentSort.Hot, state.sort, onSortChange, compact = true)
+                    SortButton(CommentSort.Latest, state.sort, onSortChange, compact = true)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        } else {
+            Text(
+                text = "评论${state.total.takeIf { it > 0 }?.let { " ($it)" } ?: ""}",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Row(
+                modifier = Modifier.padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SortButton(CommentSort.Hot, state.sort, onSortChange)
+                SortButton(CommentSort.Latest, state.sort, onSortChange)
+            }
         }
 
         when {
@@ -363,13 +430,15 @@ private fun CommentsContent(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (detailMode) 12.dp else 10.dp),
+                    contentPadding = PaddingValues(bottom = if (detailMode) 24.dp else 0.dp),
                 ) {
                     items(rows, key = { it.key }) { row ->
                         when (row) {
                             is CommentRow.MainComment -> {
                                 val replyList = state.commentList.replyList(row.comment.rpid)
-                                CommentCard(
+                                CommentListCard(
+                                    mode = mode,
                                     comment = row.comment,
                                     compact = mode == CommentDialogMode.Player,
                                     isLiking = row.comment.rpid in state.likingIds,
@@ -384,10 +453,17 @@ private fun CommentsContent(
                                     onToggleReplies = { onToggleReplies(row.comment.rpid) },
                                     onToggleLike = { onToggleLike(row.comment.rpid) },
                                     onImageClick = onImageClick,
+                                    initialFocusRequester =
+                                        if (row.comment.rpid == state.comments.firstOrNull()?.rpid) {
+                                            detailFocusRequester
+                                        } else {
+                                            null
+                                        },
                                 )
                             }
                             is CommentRow.ReplyComment -> {
-                                CommentCard(
+                                CommentListCard(
+                                    mode = mode,
                                     comment = row.comment,
                                     compact = true,
                                     isLiking = row.comment.rpid in state.likingIds,
@@ -440,6 +516,56 @@ private fun CommentsContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CommentListCard(
+    mode: CommentDialogMode,
+    comment: Comment,
+    compact: Boolean,
+    isLiking: Boolean,
+    showReplyButton: Boolean,
+    isExpanded: Boolean,
+    isLoadingReplies: Boolean,
+    isTextExpanded: Boolean,
+    onToggleTextExpand: () -> Unit,
+    onToggleReplies: () -> Unit,
+    onToggleLike: () -> Unit,
+    onImageClick: (List<String>, Int) -> Unit,
+    indent: Dp = 0.dp,
+    initialFocusRequester: FocusRequester? = null,
+) {
+    if (mode == CommentDialogMode.Detail) {
+        DetailCommentCard(
+            comment = comment,
+            isLiking = isLiking,
+            showReplyButton = showReplyButton,
+            isExpanded = isExpanded,
+            isLoadingReplies = isLoadingReplies,
+            isTextExpanded = isTextExpanded,
+            onToggleTextExpand = onToggleTextExpand,
+            onToggleReplies = onToggleReplies,
+            onToggleLike = onToggleLike,
+            onImageClick = onImageClick,
+            indent = indent,
+            initialFocusRequester = initialFocusRequester,
+        )
+    } else {
+        CommentCard(
+            comment = comment,
+            compact = compact,
+            isLiking = isLiking,
+            showReplyButton = showReplyButton,
+            isExpanded = isExpanded,
+            isLoadingReplies = isLoadingReplies,
+            isTextExpanded = isTextExpanded,
+            onToggleTextExpand = onToggleTextExpand,
+            onToggleReplies = onToggleReplies,
+            onToggleLike = onToggleLike,
+            onImageClick = onImageClick,
+            indent = indent,
+        )
     }
 }
 
@@ -621,40 +747,61 @@ private fun SortButton(
     sort: CommentSort,
     selected: CommentSort,
     onClick: (CommentSort) -> Unit,
+    compact: Boolean = false,
 ) {
     Surface(
         modifier = Modifier.touchClickable(onClick = { onClick(sort) }),
         onClick = { onClick(sort) },
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor =
-                    if (sort ==
-                        selected
-                    ) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                contentColor =
-                    if (sort ==
-                        selected
-                    ) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+        shape =
+            ClickableSurfaceDefaults.shape(
+                shape = if (compact) RoundedCornerShape(50) else MaterialTheme.shapes.small,
             ),
+        colors =
+            if (compact) {
+                ClickableSurfaceDefaults.colors(
+                    containerColor = if (sort == selected) Color.White.copy(alpha = 0.1f) else Color.Transparent,
+                    contentColor = Color.White.copy(alpha = if (sort == selected) 0.95f else 0.5f),
+                    focusedContainerColor = Color.White.copy(alpha = 0.2f),
+                    focusedContentColor = Color.White,
+                )
+            } else {
+                ClickableSurfaceDefaults.colors(
+                    containerColor =
+                        if (sort == selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                    contentColor =
+                        if (sort == selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+            },
         border =
             ClickableSurfaceDefaults.border(
                 focusedBorder =
                     Border(
-                        border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.border),
-                        shape = MaterialTheme.shapes.small,
+                        border =
+                            androidx.compose.foundation.BorderStroke(
+                                if (compact) 0.7.dp else 2.dp,
+                                MaterialTheme.colorScheme.border,
+                            ),
+                        shape = if (compact) RoundedCornerShape(50) else MaterialTheme.shapes.small,
                     ),
             ),
     ) {
-        Text(sort.displayName, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(
+            text = sort.displayName,
+            fontSize = if (compact) 12.sp else MaterialTheme.typography.bodyMedium.fontSize,
+            modifier =
+                Modifier.padding(
+                    horizontal = if (compact) 10.dp else 16.dp,
+                    vertical = if (compact) 4.dp else 8.dp,
+                ),
+        )
     }
 }
 

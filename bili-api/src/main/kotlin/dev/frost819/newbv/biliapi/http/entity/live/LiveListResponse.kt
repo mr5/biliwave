@@ -11,6 +11,25 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class LiveListResponse(
     val modules: List<LiveModule> = emptyList(),
+    @SerialName("area_entrance_v2")
+    val areaEntranceV2: LiveAreaEntranceList = LiveAreaEntranceList(),
+)
+
+/** Ordered recommendation entrances supplied by the live homepage, separate from the complete area catalog. */
+@Serializable
+data class LiveAreaEntranceList(
+    val list: List<LiveAreaEntrance> = emptyList(),
+)
+
+/** A recommended live area with its actual room-list routing identifiers. */
+@Serializable
+data class LiveAreaEntrance(
+    val id: Int = 0,
+    val title: String = "",
+    @SerialName("area_v2_id")
+    val areaId: Int = 0,
+    @SerialName("area_v2_parent_id")
+    val parentAreaId: Int = 0,
 )
 
 @Serializable

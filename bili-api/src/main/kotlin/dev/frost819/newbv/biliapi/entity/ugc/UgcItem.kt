@@ -18,6 +18,8 @@ data class UgcItem(
     val duration: Int,
     val idx: Int = -1,
     val pubTime: String? = null,
+    /** 内容响应中附带的创作者头像，无值时由界面显示默认身份标识。 */
+    val authorAvatar: String? = null,
 ) {
     companion object {
         fun fromRcmdItem(rcmdItem: RcmdIndexData.RcmdItem) =
@@ -67,6 +69,7 @@ data class UgcItem(
                 danmaku = rcmdItem.stat?.danmaku ?: -1,
                 duration = rcmdItem.duration,
                 pubTime = rcmdItem.pubdate.smartDate,
+                authorAvatar = rcmdItem.owner?.face?.takeIf { it.isNotBlank() },
             )
 
         fun fromVideoInfo(videoInfo: dev.frost819.newbv.biliapi.http.entity.video.VideoInfo) =
@@ -80,6 +83,7 @@ data class UgcItem(
                 play = videoInfo.stat.view,
                 danmaku = videoInfo.stat.danmaku,
                 pubTime = videoInfo.pubdate.smartDate,
+                authorAvatar = videoInfo.owner.face.takeIf { it.isNotBlank() },
             )
 
         fun fromSmallCoverV5(card: bilibili.app.card.v1.SmallCoverV5): UgcItem {
@@ -97,6 +101,9 @@ data class UgcItem(
                 cover = card.base.cover,
                 play = play,
                 pubTime = pubTime,
+                authorAvatar =
+                    card.up.avatar.cover
+                        .takeIf { it.isNotBlank() },
                 danmaku = -1,
                 idx = card.base.idx.toInt(),
             )

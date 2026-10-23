@@ -4,9 +4,12 @@ import bilibili.app.space.v1.BiliSpaceVideo
 import dev.frost819.newbv.biliapi.http.util.smartDate
 import dev.frost819.newbv.biliapi.http.util.toSmartDate
 
+/** 作者投稿分页、全部投稿数与服务端真实分区目录。 */
 data class SpaceVideoData(
     val videos: List<SpaceVideo>,
     val page: SpaceVideoPage,
+    val totalCount: Int? = null,
+    val categories: List<SpaceCategory> = emptyList(),
 ) {
     companion object {
         fun fromWebSpaceVideoData(webSpaceVideoData: dev.frost819.newbv.biliapi.http.entity.user.WebSpaceVideoData) =
@@ -27,6 +30,16 @@ data class SpaceVideoData(
                         nextWebPageSize = webSpaceVideoData.page?.pageSize ?: 0,
                         nextWebPageNumber = (webSpaceVideoData.page?.pageNumber ?: 0) + 1,
                     ),
+                totalCount = webSpaceVideoData.page?.count,
+                categories =
+                    webSpaceVideoData.list
+                        ?.tlist
+                        .orEmpty()
+                        .mapNotNull { (key, category) ->
+                            val tid = category.tid.takeIf { it > 0 } ?: key.toIntOrNull() ?: return@mapNotNull null
+                            if (tid <= 0 || category.name.isBlank() || category.count < 0) return@mapNotNull null
+                            SpaceCategory(tid, category.name, category.count)
+                        }.distinctBy { it.tid },
             )
 
         fun fromAppSpaceVideoData(appSpaceVideoData: dev.frost819.newbv.biliapi.http.entity.user.AppSpaceVideoData) =
@@ -43,6 +56,7 @@ data class SpaceVideoData(
                                 ?.param
                                 ?.toLong() ?: 0,
                     ),
+                totalCount = appSpaceVideoData.count,
             )
 
         /** 将 App gRPC `Space.Archive` 响应转换为用户空间视频数据。 */

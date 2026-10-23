@@ -35,7 +35,7 @@ import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
 /**
  * 稍后再看页面。
  *
- * 按观看状态分为"未看完"和"已看完"两组，4 列网格展示。
+ * 按观看状态分为"未看完"和"已看完"两组，在个人侧栏右侧以 3 列网格展示。
  * 使用 [mutableStateListOf] 原地增删，删除项后 Compose 自动保持焦点到同位置下一项。
  *
  * @param viewModel 个人页 ViewModel。
@@ -84,10 +84,10 @@ fun ToViewScreen(
     TvLazyVerticalGrid(
         modifier = modifier,
         state = gridState,
-        columns = GridCells.Fixed(4),
-        contentPadding = PaddingValues(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        columns = GridCells.Fixed(3),
+        contentPadding = PaddingValues(start = 30.dp, top = 16.dp, end = 40.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(33.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         if (unwatched.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "unwatched_header") {
@@ -121,6 +121,7 @@ fun ToViewScreen(
                             timeString = timeString,
                             upName = item.author,
                             upMid = item.mid,
+                            upAvatar = item.authorAvatar,
                             progress = progressRatio,
                         )
                     }
@@ -164,6 +165,7 @@ fun ToViewScreen(
                             timeString = "已看完 / ${durationMs.formatHourMinSec()}",
                             upName = item.author,
                             upMid = item.mid,
+                            upAvatar = item.authorAvatar,
                             progress = 1f,
                         )
                     }

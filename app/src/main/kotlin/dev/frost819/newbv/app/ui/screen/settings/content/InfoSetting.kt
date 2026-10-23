@@ -5,28 +5,21 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.focusSaverItem
-import dev.frost819.newbv.app.ui.screen.settings.SettingsMenuNavItem
-import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.app.ui.component.settings.SettingListItem
+import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
+import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import java.text.DecimalFormat
 import kotlin.math.pow
 
@@ -45,7 +38,6 @@ fun InfoSetting(
     screenFocusSaver: FocusSaver? = null,
 ) {
     val context = LocalContext.current
-    val scrollState = rememberScrollState()
 
     val memoryInfo =
         remember {
@@ -76,37 +68,31 @@ fun InfoSetting(
     val screenInfo =
         remember {
             runCatching {
-                val display = context.display ?: return@runCatching Triple(0, 0, 0f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    val mode = display.mode
-                    Triple(mode.physicalWidth, mode.physicalHeight, mode.refreshRate)
-                } else {
-                    Triple(0, 0, 0f)
-                }
-            }.getOrDefault(Triple(0, 0, 0f))
+                val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+
+                @Suppress("DEPRECATION")
+                val display =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        context.display ?: windowManager?.defaultDisplay
+                    } else {
+                        windowManager?.defaultDisplay
+                    }
+                val mode = checkNotNull(display).mode
+                Triple(mode.physicalWidth, mode.physicalHeight, mode.refreshRate)
+            }.getOrNull()
         }
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = SettingsMenuNavItem.Info.displayName,
-            style = MaterialTheme.typography.displaySmall,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+    SettingsColumn(modifier) {
+        SettingSectionTitle("设备信息")
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(text = "厂商：${Build.MANUFACTURER}")
             Text(text = "型号：${Build.MODEL} (${Build.PRODUCT})")
             Text(text = "系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            Text(text = "屏幕：${screenInfo.first}x${screenInfo.second} @ ${String.format("%.1f", screenInfo.third)}fps")
+            val screenDescription =
+                screenInfo?.let { "${it.first}x${it.second} @ ${String.format("%.1f", it.third)}fps" } ?: "无法读取"
+            Text(text = "屏幕：$screenDescription")
             if (Build.VERSION.SDK_INT >= 31) {
                 Text(text = "SOC：${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}")
             }
@@ -114,11 +100,11 @@ fun InfoSetting(
             Text(text = "存储：可用 ${storageInfo.first} / 总共 ${storageInfo.second}")
         }
         val buttonModifier = screenFocusSaver?.let { Modifier.focusSaverItem(it, "content_media_codec") } ?: Modifier
-        Button(
+        SettingListItem(
+            modifier = buttonModifier,
+            title = "编解码信息",
+            supportText = "查看设备支持的视频与音频解码器",
             onClick = onOpenMediaCodec,
-            modifier = buttonModifier.touchClickable(onClick = onOpenMediaCodec),
-        ) {
-            Text(text = "编解码信息")
-        }
+        )
     }
 }

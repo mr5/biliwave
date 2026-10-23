@@ -253,10 +253,11 @@ fun <T> EpisodeListDialog(
                 val end = minOf(start + pageSize, entries.size)
                 val slice = entries.subList(start, end)
                 TvLazyVerticalGrid(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(8.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    // At most 278dp per cell: default 1.1 focus grows each edge by <14dp inside this gutter.
+                    contentPadding =
+                        androidx.compose.foundation.layout
+                            .PaddingValues(20.dp),
                     columns = GridCells.Fixed(2),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),

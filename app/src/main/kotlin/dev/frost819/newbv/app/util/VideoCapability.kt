@@ -1,8 +1,10 @@
 package dev.frost819.newbv.app.util
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
@@ -57,6 +59,7 @@ interface VideoCapabilityProvider {
  * @param context 应用上下文（查询系统解码器能力）。
  * @param useSoftwareDecoder 是否按软件解码选择器判定；默认读取用户偏好。测试可注入固定值。
  */
+@OptIn(UnstableApi::class)
 class MediaCodecVideoCapabilityProvider(
     private val context: Context,
     private val useSoftwareDecoder: () -> Boolean = { Prefs.enableSoftwareVideoDecoder },

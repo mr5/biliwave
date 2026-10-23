@@ -164,7 +164,7 @@ private fun LiveFollowScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            modifier = Modifier.padding(24.dp, 16.dp),
+            modifier = Modifier.padding(40.dp, 20.dp),
             text = "我的关注",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
@@ -173,16 +173,16 @@ private fun LiveFollowScreen(
         TvLazyVerticalGrid(
             state = gridState,
             columns = GridCells.Fixed(4),
-            contentPadding = PaddingValues(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             itemsIndexed(
                 items = state.items,
                 key = { _, item -> item.roomId },
-            ) { index, item ->
+            ) { _, item ->
                 LiveRoomCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "live_follow_$index"),
+                    modifier = Modifier.focusSaverItem(focusSaver, "live_follow_${item.roomId}"),
                     data = item,
                     onClick = {
                         navController.navigate(

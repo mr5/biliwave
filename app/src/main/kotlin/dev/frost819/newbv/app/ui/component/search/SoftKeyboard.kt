@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,10 +111,15 @@ private fun SoftKeyboardKey(
     Surface(
         modifier = modifier.touchClickable(onClick = onClick),
         onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
         colors =
             ClickableSurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
             ),
     ) {
         Box(
@@ -137,10 +143,15 @@ private fun SoftKeyboardButton(
     Surface(
         modifier = modifier.height(38.dp).touchClickable(onClick = onClick),
         onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
         colors =
             ClickableSurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
             ),
     ) {
         Box(

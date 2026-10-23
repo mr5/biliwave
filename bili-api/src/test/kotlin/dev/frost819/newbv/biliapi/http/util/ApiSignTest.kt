@@ -265,6 +265,17 @@ class ApiSignTest {
     }
 
     @Test
+    fun `ranking v2 uses WBI signing without signing unrelated popular collection endpoints`() {
+        assertThat(isWbiSignedPath("/x/web-interface/ranking/v2")).isTrue()
+        assertThat(isWbiSignedPath("/x/web-interface/wbi/search/type")).isTrue()
+        assertThat(isWbiSignedPath("/xlive/web-room/v1/index/getDanmuInfo")).isTrue()
+        assertThat(isWbiSignedPath("/x/web-interface/popular/series/list")).isFalse()
+        assertThat(isWbiSignedPath("/x/web-interface/popular/series/one")).isFalse()
+        assertThat(isWbiSignedPath("/x/web-interface/popular/precious")).isFalse()
+        assertThat(isWbiSignedPath("/x/web-interface/ranking/v2/unrelated")).isFalse()
+    }
+
+    @Test
     fun `getMixinKey produces correct 32-char key from known concatenated keys`() {
         val mixinKey = invokeGetMixinKey("7cd084941338484aae1ad9425b81277e" + "4932caff0ff746eab6f01bf08b70ac45")
 

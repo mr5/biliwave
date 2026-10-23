@@ -44,6 +44,8 @@ import dev.frost819.newbv.app.ui.state.player.PlayerState
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
 import dev.frost819.newbv.app.ui.state.player.SeekerState
 import dev.frost819.newbv.app.util.VideoShotImageCache
+import dev.frost819.newbv.app.viewmodel.player.VideoPlayerMenuNavItem
+import dev.frost819.newbv.app.viewmodel.player.VideoPlayerPictureMenuItem
 import dev.frost819.newbv.biliapi.entity.video.Subtitle
 import dev.frost819.newbv.core.theme.BVTheme
 import dev.frost819.newbv.core.theme.ThemeMode
@@ -51,6 +53,10 @@ import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 播放器根控制器。
@@ -101,19 +107,44 @@ fun VideoPlayerController(
     onRelatedVideoClicked: (dev.frost819.newbv.app.ui.component.videocard.VideoCardData) -> Unit,
     onToggleDanmaku: () -> Unit,
     onShowShortcutTip: (String) -> Unit,
+    onRetry: () -> Unit = onPlay,
+    onDebugInfoChange: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val playCountText =
+        remember(uiState.playCount) {
+            uiState.playCount?.let { NumberFormat.getIntegerInstance(Locale.US).format(it) }.orEmpty()
+        }
+    val commentCountText =
+        remember(uiState.commentCount) {
+            uiState.commentCount?.let { NumberFormat.getIntegerInstance(Locale.US).format(it) }.orEmpty()
+        }
+    val publishDateText =
+        remember(uiState.publishTimeMillis) {
+            uiState.publishTimeMillis
+                ?.let {
+                    SimpleDateFormat("yyyy年M月d日", Locale.getDefault()).format(Date(it))
+                }.orEmpty()
+        }
 
     // 覆盖层可见性
     var showListController by remember { mutableStateOf(false) }
     var showMenuController by remember { mutableStateOf(false) }
+    var selectedMenu by remember { mutableStateOf(VideoPlayerMenuNavItem.PlaySpeed) }
+    var selectedPicture by remember { mutableStateOf<VideoPlayerPictureMenuItem?>(null) }
+    var showDebugMenu by remember { mutableStateOf(false) }
+    var showAllSettings by remember { mutableStateOf(false) }
+    var showInfoOverlay by remember { mutableStateOf(false) }
+    var showInfoSheet by remember { mutableStateOf(false) }
+    var focusSheetTabOnOpen by remember { mutableStateOf(false) }
     var showInfoSeekController by remember { mutableStateOf(false) }
     var showRelatedVideosController by remember { mutableStateOf(false) }
     val showClickableControllers by remember {
         derivedStateOf {
             showListController ||
+                showInfoSheet ||
                 showMenuController ||
                 showInfoSeekController ||
                 showRelatedVideosController
@@ -167,7 +198,7 @@ fun VideoPlayerController(
     // 控制器自动隐藏：可见时 5 秒无交互自动收起，输入入口调用 onInteraction 续期
     val onInteraction =
         rememberControllerAutoHide(
-            visible = showInfoSeekController,
+            visible = showInfoSeekController && !showMenuController && !showInfoOverlay,
             onHide = { hideController() },
         )
 
@@ -213,8 +244,38 @@ fun VideoPlayerController(
     fun closeAllControllers() {
         hideController()
         showListController = false
+        showInfoSheet = false
         showMenuController = false
         showRelatedVideosController = false
+    }
+
+    fun openInfoSheet() {
+        if (isPgc) return
+        closeAllControllers()
+        showInfoSheet = true
+    }
+
+    fun openEpisodeSheet(focusTab: Boolean = false) {
+        closeAllControllers()
+        focusSheetTabOnOpen = focusTab
+        showListController = true
+    }
+
+    fun openMenu(
+        menu: VideoPlayerMenuNavItem = VideoPlayerMenuNavItem.PlaySpeed,
+        picture: VideoPlayerPictureMenuItem? = null,
+        debug: Boolean = false,
+        allSettings: Boolean = false,
+    ) {
+        selectedMenu = menu
+        selectedPicture = picture
+        showDebugMenu = debug
+        showAllSettings = allSettings
+        showListController = false
+        showInfoSheet = false
+        showRelatedVideosController = false
+        showInfoSeekController = true
+        showMenuController = true
     }
 
     /**
@@ -240,9 +301,20 @@ fun VideoPlayerController(
             showShortcutTip(action, "番剧不支持")
             return
         }
+        val courseUnsupported =
+            setOf(
+                PlayerCustomShortcutAction.OpenUpPage,
+                PlayerCustomShortcutAction.OpenRelatedVideos,
+                PlayerCustomShortcutAction.OpenComments,
+                PlayerCustomShortcutAction.OpenInteraction,
+            )
+        if (uiState.isCourse && action in courseUnsupported) {
+            showShortcutTip(action, "课程不支持")
+            return
+        }
         var status: String? = null
         when (action) {
-            PlayerCustomShortcutAction.OpenSettings -> showMenuController = true
+            PlayerCustomShortcutAction.OpenSettings -> openMenu(allSettings = true)
             PlayerCustomShortcutAction.OpenRelatedVideos -> showRelatedVideosController = true
             PlayerCustomShortcutAction.PlayPrevious -> onPlayPrevious()
             PlayerCustomShortcutAction.PlayNext -> onPlayNext()
@@ -255,7 +327,7 @@ fun VideoPlayerController(
                 onToggleLoop()
             }
             PlayerCustomShortcutAction.ToggleDanmaku -> {
-                status = if (uiState.danmakuState.enabledTypes.isEmpty()) "开" else "关"
+                status = if (uiState.danmakuState.enabled) "关" else "开"
                 onToggleDanmaku()
             }
             PlayerCustomShortcutAction.ToggleSubtitle -> {
@@ -311,6 +383,13 @@ fun VideoPlayerController(
         // 始终生效的按键（KeyUp 已被顶层过滤，此处均为 KeyDown）
         when (event.key) {
             Key.Back -> {
+                if (showMenuController) return false
+                if (showListController || showInfoSheet) {
+                    showListController = false
+                    showInfoSheet = false
+                    showInfoSeekController = true
+                    return true
+                }
                 if (showClickableControllers) {
                     closeAllControllers()
                     return true
@@ -320,8 +399,7 @@ fun VideoPlayerController(
             }
 
             Key.Menu, Key(763) -> {
-                hideController()
-                showMenuController = !showMenuController
+                if (showMenuController) showMenuController = false else openMenu(allSettings = true)
                 return true
             }
 
@@ -347,7 +425,7 @@ fun VideoPlayerController(
                 in confirmKeys -> {
                     if (event.type == KeyEventType.KeyDown) {
                         if (event.nativeKeyEvent.isLongPress) {
-                            showMenuController = true
+                            openMenu(allSettings = true)
                         }
                         return true
                     } else {
@@ -361,7 +439,11 @@ fun VideoPlayerController(
                 }
 
                 Key.DirectionUp -> {
-                    showListController = true
+                    when {
+                        uiState.videoList.isNotEmpty() -> openEpisodeSheet()
+                        !isPgc -> openInfoSheet()
+                        else -> showInfoSeekController = true
+                    }
                     return true
                 }
 
@@ -468,7 +550,7 @@ fun VideoPlayerController(
             content()
 
             // 调试信息
-            if (Prefs.showPlayerDebugInfo) {
+            if (uiState.debugInfoEnabled) {
                 Box(
                     modifier =
                         Modifier
@@ -508,6 +590,8 @@ fun VideoPlayerController(
                             androidx.compose.ui.unit.TextUnitType.Sp,
                         ),
                     opacity = uiState.subtitleState.opacity,
+                    bold = uiState.subtitleState.bold,
+                    style = uiState.subtitleState.style,
                     padding =
                         androidx.compose.ui.unit
                             .Dp(uiState.subtitleState.bottomPadding.toFloat()),
@@ -551,12 +635,19 @@ fun VideoPlayerController(
                 goTime = goTime,
                 seekerState = seekerState.value,
                 title = uiState.title,
+                authorName = uiState.authorName,
+                authorAvatar = uiState.authorAvatar,
+                playCount = playCountText,
+                commentCount = commentCountText,
+                publishDate = publishDateText,
+                isPlaying = uiState.playerState == PlayerState.Playing,
                 clock = uiState.clock,
                 onlineWatching = uiState.onlineWatching,
                 videoShot = uiState.videoShot,
                 videoShotCache = videoShotCache,
                 isPgc = isPgc,
-                danmakuEnabled = uiState.danmakuState.enabledTypes.isNotEmpty(),
+                isCourse = uiState.isCourse,
+                danmakuEnabled = uiState.danmakuState.enabled,
                 isLooping = isLooping,
                 onDirectionLeft = ::onDirectionLeft,
                 onDirectionRight = ::onDirectionRight,
@@ -564,9 +655,27 @@ fun VideoPlayerController(
                 onSeekToPosition = ::onSeekToPosition,
                 onPlayPause = { onPlay() },
                 onDanmakuSwitchChange = { onToggleDanmaku() },
-                onShowSettings = { showMenuController = true },
-                onShowRelatedVideos = { showRelatedVideosController = true },
-                onGoToVideoInfo = onGoToVideoDetail,
+                onShowSettings = { openMenu(allSettings = true) },
+                onShowPlayerMenu = { openMenu(menu = it) },
+                onShowPictureSetting = { openMenu(menu = VideoPlayerMenuNavItem.Picture, picture = it) },
+                onShowDebugSettings = { openMenu(debug = true) },
+                onOverlayVisibilityChange = { showInfoOverlay = it },
+                onPlaybackKeyEvent = { handleKeyEvent(it) },
+                onShowVideoList =
+                    if (uiState.videoList.size > 1 ||
+                        uiState.videoList.any { (it.ugcPages?.size ?: 0) > 1 }
+                    ) {
+                        {
+                            openEpisodeSheet()
+                        }
+                    } else {
+                        null
+                    },
+                onShowRelatedVideos = {
+                    hideController()
+                    showRelatedVideosController = true
+                },
+                onGoToVideoInfo = ::openInfoSheet,
                 onToggleLoop = { onToggleLoop() },
                 onGoToUpPage = onGoToUpPage,
                 onShowInteraction = onShowInteraction,
@@ -578,21 +687,74 @@ fun VideoPlayerController(
                 show = showListController,
                 currentCid = uiState.cid,
                 videoList = uiState.videoList,
+                relatedVideos = if (isPgc || uiState.isCourse) emptyList() else uiState.relatedVideos,
+                onRelatedVideoClicked = { video ->
+                    closeAllControllers()
+                    onRelatedVideoClicked(video)
+                },
                 onPlayNewVideo = { item ->
                     onPlayNewVideo(item)
                     showListController = false
                 },
+                fallbackCover = uiState.cover,
+                focusTabOnOpen = focusSheetTabOnOpen,
+                onShowInfo = if (isPgc) null else ::openInfoSheet,
+                onDismiss = {
+                    showListController = false
+                    showInfoSeekController = true
+                },
+                onPlaybackKeyEvent = ::handleKeyEvent,
+            )
+
+            PlayerInfoSheet(
+                show = showInfoSheet,
+                title = uiState.title,
+                authorName = uiState.authorName,
+                description = uiState.description,
+                cover = uiState.cover,
+                durationMillis = seekerState.value.totalDuration.takeIf { it > 0 } ?: uiState.durationMillis,
+                qualityBadge =
+                    when {
+                        uiState.videoHeight >= 2160 -> "4K"
+                        uiState.videoHeight >= 720 -> "HD"
+                        uiState.videoHeight > 0 -> "SD"
+                        else -> ""
+                    },
+                hasSubtitles = uiState.subtitleList.isNotEmpty(),
+                hasEpisodes = uiState.videoList.size > 1 || uiState.videoList.any { (it.ugcPages?.size ?: 0) > 1 },
+                onShowEpisodes = { openEpisodeSheet(focusTab = true) },
+                onOpenFullDetail = onGoToVideoDetail,
+                onFromStart = {
+                    closeAllControllers()
+                    onGoTime(0)
+                    if (uiState.playerState != PlayerState.Playing) onPlay()
+                },
+                onDismiss = {
+                    showInfoSheet = false
+                    showInfoSeekController = true
+                },
+                onPlaybackKeyEvent = ::handleKeyEvent,
             )
 
             // 设置菜单
             MenuController(
                 show = showMenuController,
+                selectedMenu = selectedMenu,
+                selectedPicture = selectedPicture,
+                showDebug = showDebugMenu,
+                showAllSettings = showAllSettings,
+                onDismiss = { showMenuController = false },
+                onRetry = onRetry,
+                onDebugInfoChange = onDebugInfoChange,
+                onPlaybackKeyEvent = { handleKeyEvent(it) },
                 uiState = uiState,
                 onResolutionChange = { onMediaProfileSettingChange(MediaProfileSettingAction.SetQuality(it)) },
                 onCodecChange = { onMediaProfileSettingChange(MediaProfileSettingAction.SetVideoCodec(it)) },
                 onAspectRatioChange = onAspectRatioChange,
                 onPlaySpeedChange = onPlaySpeedChange,
                 onAudioChange = { onMediaProfileSettingChange(MediaProfileSettingAction.SetAudio(it)) },
+                onDanmakuEnabledChange = { onDanmakuSettingChange(DanmakuSettingAction.SetEnabled(it)) },
+                onDanmakuMaskRetry = { onDanmakuSettingChange(DanmakuSettingAction.RetryMask) },
                 onDanmakuSwitchChange = { types ->
                     // data DanmakuType → danmaku entity DanmakuType
                     val entityTypes =
@@ -607,10 +769,14 @@ fun VideoPlayerController(
                 onDanmakuSpeedFactorChange = { onDanmakuSettingChange(DanmakuSettingAction.SetSpeedFactor(it)) },
                 onDanmakuAreaChange = { onDanmakuSettingChange(DanmakuSettingAction.SetArea(it)) },
                 onDanmakuMaskChange = { onDanmakuSettingChange(DanmakuSettingAction.SetMaskEnabled(it)) },
+                onDanmakuBoldChange = { onDanmakuSettingChange(DanmakuSettingAction.SetBold(it)) },
+                onDanmakuAllowOverlapChange = { onDanmakuSettingChange(DanmakuSettingAction.SetAllowOverlap(it)) },
                 onSubtitleChange = { subtitle -> onSubtitleChange(subtitle) },
                 onSubtitleSizeChange = { onSubtitleSettingChange(SubtitleSettingAction.SetFontSize(it)) },
                 onSubtitleBackgroundOpacityChange = { onSubtitleSettingChange(SubtitleSettingAction.SetOpacity(it)) },
                 onSubtitleBottomPadding = { onSubtitleSettingChange(SubtitleSettingAction.SetBottomPadding(it)) },
+                onSubtitleBoldChange = { onSubtitleSettingChange(SubtitleSettingAction.SetBold(it)) },
+                onSubtitleStyleChange = { onSubtitleSettingChange(SubtitleSettingAction.SetStyle(it)) },
             )
         }
     }

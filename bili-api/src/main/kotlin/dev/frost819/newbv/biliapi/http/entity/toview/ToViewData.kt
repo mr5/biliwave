@@ -82,6 +82,8 @@ data class ToViewItem(
     data class Owner(
         val name: String,
         val mid: Long,
+        /** 同一次稍后再看响应中的 UP 主头像，兼容未提供此字段的服务端响应。 */
+        val face: String? = null,
     )
     // @Serializable
     // data class HistoryInfo(

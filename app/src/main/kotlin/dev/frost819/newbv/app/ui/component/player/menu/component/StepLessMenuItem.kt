@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowDropUp
@@ -17,6 +19,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
@@ -66,9 +69,8 @@ fun StepLessMenuItem(
             modifier
                 .fillMaxHeight()
                 .onPreviewKeyEvent {
-                    if (it.type == KeyEventType.KeyUp) return@onPreviewKeyEvent true
                     if (it.key == Key.DirectionRight) {
-                        onFocusBackToParent()
+                        if (it.type == KeyEventType.KeyDown) onFocusBackToParent()
                         return@onPreviewKeyEvent true
                     }
                     false
@@ -83,10 +85,16 @@ fun StepLessMenuItem(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Surface(
-                modifier = Modifier.touchClickable(onClick = increment),
+                modifier = Modifier.size(40.dp).testTag("step_less_increment").touchClickable(onClick = increment),
                 onClick = increment,
             ) {
-                Icon(imageVector = Icons.Rounded.ArrowDropUp, contentDescription = "增加")
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowDropUp,
+                        contentDescription = "增加",
+                        modifier = Modifier.size(24.dp).testTag("step_less_increment_icon"),
+                    )
+                }
             }
             MenuListItem(
                 modifier =
@@ -114,10 +122,16 @@ fun StepLessMenuItem(
                 onClick = {},
             )
             Surface(
-                modifier = Modifier.touchClickable(onClick = decrement),
+                modifier = Modifier.size(40.dp).testTag("step_less_decrement").touchClickable(onClick = decrement),
                 onClick = decrement,
             ) {
-                Icon(imageVector = Icons.Rounded.ArrowDropDown, contentDescription = "减少")
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowDropDown,
+                        contentDescription = "减少",
+                        modifier = Modifier.size(24.dp).testTag("step_less_decrement_icon"),
+                    )
+                }
             }
         }
     }

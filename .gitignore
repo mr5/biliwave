@@ -55,3 +55,13 @@ logs/
 
 # B 站 API 参考文档（第三方，不纳入版本控制）
 /docs/bilibili-API-collect-master/
+
+# 本机私用字体：默认 debug / 显式本机 release 资产，字体二进制不得提交
+/core/src/debug/assets/private_fonts/
+
+# Python verification cache
+__pycache__/
+*.pyc
+
+# Kotlin local compiler cache
+.kotlin/

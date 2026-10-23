@@ -37,7 +37,7 @@
 | 代理功能 | **完全删除**所有代理相关功能 |
 | 崩溃监控 | 本地为主 + 可选自建上报（移除 Firebase Crashlytics） |
 | 诊断日志 | Core Logger 输出 Logcat，崩溃/手动日志由 Ktor 网页端查看 |
-| minSdk | 21（Android 5.0+，与原版一致） |
+| minSdk | 28（Android 9+，2026-10-23 用户指定本分支最低目标版本） |
 | Kotlin / KSP / Java | 2.4.10 / 2.3.10 / 17 |
 | AGP / Gradle | 9.1.1 / 9.3.1 |
 | compileSdk / targetSdk | 36 / 36 |
@@ -135,7 +135,7 @@ BV 是一款基于 Jetpack Compose 开发的哔哩哔哩第三方 Android TV 应
 | KSP | 2.3.10 | Kotlin Symbol Processing（适配 Kotlin 2.4 + AGP 9） |
 | Java (JDK) | 17 | AGP 9 最低要求 |
 | compileSdk | 36 | Android 16 Baklava |
-| minSdk | 21 | Android 5.0+，与原版一致，兼容老电视盒子 |
+| minSdk | 28 | Android 9+，按本分支用户要求；高 API 能力仍须兼容 |
 | targetSdk | 36 | 最新 |
 
 #### 2.1.2 核心依赖

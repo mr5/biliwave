@@ -3,6 +3,7 @@ package dev.frost819.newbv.app.viewmodel.personal
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderData
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
@@ -27,14 +28,21 @@ import dev.frost819.newbv.data.datastore.Prefs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
@@ -50,6 +58,7 @@ import java.io.File
  * 使用 MockK mock 四个 Repository。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PersonalViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
@@ -96,6 +105,7 @@ class PersonalViewModelTest {
 
     @AfterEach
     fun tearDown() {
+        if (this::viewModel.isInitialized) viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -784,5 +794,446 @@ class PersonalViewModelTest {
             advanceUntilIdle()
 
             coVerify(exactly = 2) { toViewRepo.getToView(any(), any()) }
+        }
+
+    @Test
+    fun `Cinema section requests real cinema type and clears previous cache`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            coEvery { seasonRepo.getFollowingSeasons(any(), any(), any(), any(), any()) } returns
+                fakeFollowingSeasonData(listOf(fakeFollowingSeason(10)), total = 1)
+            val vm = createViewModel()
+            vm.selectFollowingSection(FollowingSeasonType.Cinema)
+            assertThat(vm.uiState.value.followingSeasons).isEmpty()
+            assertThat(vm.uiState.value.followingLoading).isTrue()
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.followingSection).isEqualTo(FollowingSeasonType.Cinema)
+            assertThat(vm.uiState.value.followingType).isEqualTo(FollowingSeasonType.Cinema)
+            coVerify(exactly = 1) {
+                seasonRepo.getFollowingSeasons(FollowingSeasonType.Cinema, FollowingSeasonStatus.All, 1, any(), any())
+            }
+            assertThat(
+                vm.uiState.value.followingSeasons
+                    .single()
+                    .seasonId,
+            ).isEqualTo(10)
+        }
+
+    @Test
+    fun `old response cannot replace Cinema result and pagination resets`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            val old = CompletableDeferred<FollowingSeasonData>()
+            coEvery {
+                seasonRepo.getFollowingSeasons(
+                    FollowingSeasonType.Bangumi,
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                )
+            } coAnswers
+                {
+                    withContext(NonCancellable) { old.await() }
+                }
+            coEvery { seasonRepo.getFollowingSeasons(FollowingSeasonType.Cinema, any(), 1, any(), any()) } returns
+                fakeFollowingSeasonData(listOf(fakeFollowingSeason(10)), total = 2)
+            coEvery { seasonRepo.getFollowingSeasons(FollowingSeasonType.Cinema, any(), 2, any(), any()) } returns
+                fakeFollowingSeasonData(listOf(fakeFollowingSeason(20)), total = 2)
+            val vm = createViewModel()
+            vm.selectFollowingSection(FollowingSeasonType.Bangumi)
+            runCurrent()
+            vm.selectFollowingSection(FollowingSeasonType.Cinema)
+            runCurrent()
+            old.complete(fakeFollowingSeasonData(listOf(fakeFollowingSeason(1)), total = 1))
+            advanceUntilIdle()
+            assertThat(
+                vm.uiState.value.followingSeasons
+                    .map { it.seasonId },
+            ).containsExactly(10)
+            assertThat(vm.uiState.value.followingLoading).isFalse()
+            vm.loadFollowingSeasons()
+            advanceUntilIdle()
+            assertThat(
+                vm.uiState.value.followingSeasons
+                    .map { it.seasonId },
+            ).containsExactly(10, 20).inOrder()
+            coVerify(exactly = 1) {
+                seasonRepo.getFollowingSeasons(FollowingSeasonType.Cinema, FollowingSeasonStatus.All, 2, any(), any())
+            }
+        }
+
+    @Test
+    fun `late old failure cannot mark new Cinema result as error`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            val old = CompletableDeferred<FollowingSeasonData>()
+            coEvery {
+                seasonRepo.getFollowingSeasons(
+                    FollowingSeasonType.Bangumi,
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                )
+            } coAnswers
+                {
+                    withContext(NonCancellable) { old.await() }
+                }
+            coEvery { seasonRepo.getFollowingSeasons(FollowingSeasonType.Cinema, any(), any(), any(), any()) } returns
+                fakeFollowingSeasonData(listOf(fakeFollowingSeason(10)), total = 1)
+            val vm = createViewModel()
+            vm.selectFollowingSection(FollowingSeasonType.Bangumi)
+            runCurrent()
+            vm.selectFollowingSection(FollowingSeasonType.Cinema)
+            runCurrent()
+            old.completeExceptionally(IllegalStateException("old failed"))
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.followingError).isFalse()
+            assertThat(
+                vm.uiState.value.followingSeasons
+                    .single()
+                    .seasonId,
+            ).isEqualTo(10)
+        }
+
+    @Test
+    fun `both sections keep every type and watch status filter`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            coEvery { seasonRepo.getFollowingSeasons(any(), any(), any(), any(), any()) } returns
+                fakeFollowingSeasonData(emptyList(), total = 0)
+            val vm = createViewModel()
+            for (type in FollowingSeasonType.entries) {
+                for (status in FollowingSeasonStatus.entries) {
+                    vm.setFollowingFilter(type, status)
+                    advanceUntilIdle()
+                    assertThat(vm.uiState.value.followingType).isEqualTo(type)
+                    assertThat(vm.uiState.value.followingStatus).isEqualTo(status)
+                    coVerify { seasonRepo.getFollowingSeasons(type, status, 1, any(), any()) }
+                }
+            }
+        }
+
+    @Test
+    fun `FollowingCinema refresh changes actual type and reentry retains status only`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            coEvery { seasonRepo.getFollowingSeasons(any(), any(), any(), any(), any()) } returns
+                fakeFollowingSeasonData(emptyList(), total = 0)
+            val vm = createViewModel()
+            vm.setFollowingFilter(FollowingSeasonType.Bangumi, FollowingSeasonStatus.Watching)
+            advanceUntilIdle()
+            vm.refresh(dev.frost819.newbv.data.datastore.PersonalTopNavItem.FollowingCinema)
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.followingType).isEqualTo(FollowingSeasonType.Cinema)
+            assertThat(vm.uiState.value.followingStatus).isEqualTo(FollowingSeasonStatus.Watching)
+            vm.setFollowingFilter(FollowingSeasonType.Bangumi, FollowingSeasonStatus.Watched)
+            advanceUntilIdle()
+            vm.selectFollowingSection(FollowingSeasonType.Cinema)
+            assertThat(vm.uiState.value.followingType).isEqualTo(FollowingSeasonType.Bangumi)
+            vm.selectFollowingSection(FollowingSeasonType.Cinema, force = true)
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.followingType).isEqualTo(FollowingSeasonType.Cinema)
+            assertThat(vm.uiState.value.followingStatus).isEqualTo(FollowingSeasonStatus.Watched)
+        }
+
+    @Test
+    fun `duplicate following page retries the failed page instead of skipping it`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            coEvery { seasonRepo.getFollowingSeasons(any(), any(), 1, any(), any()) } returns
+                fakeFollowingSeasonData(listOf(fakeFollowingSeason(1)), total = 2)
+            coEvery { seasonRepo.getFollowingSeasons(any(), any(), 2, any(), any()) } returns
+                fakeFollowingSeasonData(listOf(fakeFollowingSeason(1)), total = 2)
+            val vm = createViewModel()
+            vm.selectFollowingSection(FollowingSeasonType.Cinema)
+            advanceUntilIdle()
+            vm.loadFollowingSeasons()
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.followingError).isTrue()
+            assertThat(
+                vm.uiState.value.followingSeasons
+                    .map { it.seasonId },
+            ).containsExactly(1)
+
+            coEvery { seasonRepo.getFollowingSeasons(any(), any(), 2, any(), any()) } returns
+                fakeFollowingSeasonData(listOf(fakeFollowingSeason(2)), total = 2)
+            vm.loadFollowingSeasons()
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.followingError).isFalse()
+            assertThat(
+                vm.uiState.value.followingSeasons
+                    .map { it.seasonId },
+            ).containsExactly(1, 2).inOrder()
+            assertThat(vm.uiState.value.followingHasMore).isFalse()
+            coVerify(exactly = 2) {
+                seasonRepo.getFollowingSeasons(FollowingSeasonType.Cinema, any(), 2, any(), any())
+            }
+            coVerify(exactly = 0) { seasonRepo.getFollowingSeasons(any(), any(), 3, any(), any()) }
+        }
+
+    @Test
+    fun `first favorite folder loads under immediate main dispatch`() =
+        runTest(testDispatcher) {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            Prefs.isLogin = false
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(fakeFolder(1))
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 1,
+                    pageSize = any(),
+                    pageNumber = 1,
+                    preferApiType = any(),
+                )
+            } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false)
+            val vm = createViewModel()
+            vm.loadFavoriteFolders()
+
+            assertThat(vm.uiState.value.favoriteError).isFalse()
+            assertThat(vm.uiState.value.favoriteLoading).isFalse()
+            assertThat(vm.uiState.value.currentFolderId).isEqualTo(1L)
+            assertThat(
+                vm.uiState.value.favoriteItems
+                    .map { it.id },
+            ).containsExactly(10L)
+            coVerify(exactly = 1) {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 1,
+                    pageSize = any(),
+                    pageNumber = 1,
+                    preferApiType = any(),
+                )
+            }
+        }
+
+    @Test
+    fun `switching favorite folder during load ignores late old items and pagination`() =
+        runTest(testDispatcher) {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            Prefs.isLogin = false
+            val old = CompletableDeferred<FavoriteFolderData>()
+            coEvery { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(fakeFolder(1), fakeFolder(2))
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 1,
+                    pageSize = any(),
+                    pageNumber = 1,
+                    preferApiType = any(),
+                )
+            } coAnswers {
+                withContext(NonCancellable) { old.await() }
+            }
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 2,
+                    pageSize = any(),
+                    pageNumber = 1,
+                    preferApiType = any(),
+                )
+            } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(20)), hasMore = true)
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 2,
+                    pageSize = any(),
+                    pageNumber = 2,
+                    preferApiType = any(),
+                )
+            } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(21)), hasMore = false)
+            val vm = createViewModel()
+            vm.loadFavoriteFolders()
+            vm.loadFavoriteItems(2, forceRefresh = true)
+            old.complete(fakeFavoriteFolderData(listOf(fakeFavoriteItem(10)), hasMore = false))
+            runCurrent()
+
+            assertThat(vm.uiState.value.currentFolderId).isEqualTo(2L)
+            assertThat(
+                vm.uiState.value.favoriteItems
+                    .map { it.id },
+            ).containsExactly(20L)
+            assertThat(vm.uiState.value.favoriteHasMore).isTrue()
+            assertThat(vm.uiState.value.favoriteLoading).isFalse()
+            vm.loadFavoriteItems(2)
+            assertThat(
+                vm.uiState.value.favoriteItems
+                    .map { it.id },
+            ).containsExactly(20L, 21L).inOrder()
+            assertThat(vm.uiState.value.favoriteHasMore).isFalse()
+            coVerify(exactly = 1) {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 2,
+                    pageSize = any(),
+                    pageNumber = 2,
+                    preferApiType = any(),
+                )
+            }
+        }
+
+    @Test
+    fun `late failed favorite folder cannot mark the selected folder as failed`() =
+        runTest(testDispatcher) {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            Prefs.isLogin = false
+            val old = CompletableDeferred<FavoriteFolderData>()
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 1,
+                    pageSize = any(),
+                    pageNumber = 1,
+                    preferApiType = any(),
+                )
+            } coAnswers {
+                withContext(NonCancellable) { old.await() }
+            }
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(
+                    mediaId = 2,
+                    pageSize = any(),
+                    pageNumber = 1,
+                    preferApiType = any(),
+                )
+            } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(20)), hasMore = false)
+            val vm = createViewModel()
+            vm.loadFavoriteItems(1)
+            vm.loadFavoriteItems(2, forceRefresh = true)
+            old.completeExceptionally(IllegalStateException("old folder failed"))
+            runCurrent()
+
+            assertThat(vm.uiState.value.currentFolderId).isEqualTo(2L)
+            assertThat(
+                vm.uiState.value.favoriteItems
+                    .map { it.id },
+            ).containsExactly(20L)
+            assertThat(vm.uiState.value.favoriteError).isFalse()
+            assertThat(vm.uiState.value.favoriteLoading).isFalse()
+        }
+
+    @Test
+    fun `user toview refresh waits for its own empty response`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            val vm = createViewModel()
+            Prefs.isLogin = true
+            val response = CompletableDeferred<ToViewData>()
+            coEvery { toViewRepo.getToView(any(), any()) } coAnswers { response.await() }
+            val refresh = async { vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.ToView) }
+            runCurrent()
+            assertThat(refresh.isCompleted).isFalse()
+            assertThat(vm.uiState.value.toViewLoading).isTrue()
+            response.complete(fakeToViewData(emptyList()))
+            runCurrent()
+            assertThat(refresh.await()).isTrue()
+            assertThat(vm.toViewItems).isEmpty()
+            assertThat(vm.uiState.value.toViewLoading).isFalse()
+        }
+
+    @Test
+    fun `user refresh returns false for actual failure and cancellation remains cancellation`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            val vm = createViewModel()
+            Prefs.isLogin = true
+            coEvery { toViewRepo.getToView(any(), any()) } throws IllegalStateException("offline")
+            assertThat(vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.ToView)).isFalse()
+            assertThat(vm.uiState.value.toViewError).isTrue()
+            val response = CompletableDeferred<ToViewData>()
+            coEvery { toViewRepo.getToView(any(), any()) } coAnswers { response.await() }
+            val refresh = async { vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.ToView) }
+            runCurrent()
+            refresh.cancel()
+            runCurrent()
+            assertThat(refresh.isCancelled).isTrue()
+            assertThat(vm.uiState.value.toViewLoading).isFalse()
+            assertThat(vm.uiState.value.toViewError).isFalse()
+        }
+
+    @Test
+    fun `user favorite refresh retains the selected folder rather than reloading the first one`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            val vm = createViewModel()
+            Prefs.isLogin = true
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(mediaId = 7, pageSize = any(), pageNumber = 1, preferApiType = any())
+            } returns
+                fakeFavoriteFolderData(listOf(fakeFavoriteItem(7)), false)
+            vm.loadFavoriteItems(7, forceRefresh = true)
+            runCurrent()
+            val response = CompletableDeferred<FavoriteFolderData>()
+            coEvery {
+                favoriteRepo.getFavoriteFolderData(mediaId = 7, pageSize = any(), pageNumber = 1, preferApiType = any())
+            } coAnswers { response.await() }
+            val refresh = async { vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.Favorite) }
+            runCurrent()
+            assertThat(refresh.isCompleted).isFalse()
+            assertThat(vm.uiState.value.currentFolderId).isEqualTo(7L)
+            response.complete(fakeFavoriteFolderData(emptyList(), false))
+            runCurrent()
+            assertThat(refresh.await()).isTrue()
+            assertThat(vm.uiState.value.currentFolderId).isEqualTo(7L)
+            coVerify(exactly = 0) {
+                favoriteRepo.getAllFavoriteFolderMetadataList(
+                    mid = any(),
+                    type = any(),
+                    rid = any(),
+                    preferApiType = any(),
+                )
+            }
+        }
+
+    @Test
+    fun `user following refresh preserves actual type status and section`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            val vm = createViewModel()
+            Prefs.isLogin = true
+            coEvery { seasonRepo.getFollowingSeasons(any(), any(), any(), any(), any()) } returns
+                fakeFollowingSeasonData(emptyList(), 0)
+            vm.setFollowingFilter(FollowingSeasonType.Cinema, FollowingSeasonStatus.Watching)
+            runCurrent()
+            assertThat(vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.FollowingSeason)).isTrue()
+            val state = vm.uiState.value
+            assertThat(state.followingSection).isEqualTo(FollowingSeasonType.Bangumi)
+            assertThat(state.followingType).isEqualTo(FollowingSeasonType.Cinema)
+            assertThat(state.followingStatus).isEqualTo(FollowingSeasonStatus.Watching)
+            coVerify(exactly = 2) {
+                seasonRepo.getFollowingSeasons(
+                    FollowingSeasonType.Cinema,
+                    FollowingSeasonStatus.Watching,
+                    1,
+                    any(),
+                    any(),
+                )
+            }
+        }
+
+    @Test
+    fun `user history refresh isolates an already pending pagination response`() =
+        runTest(testDispatcher) {
+            Prefs.isLogin = false
+            val vm = createViewModel()
+            Prefs.isLogin = true
+            coEvery { historyRepo.getHistories(0, any()) } returns fakeHistoryData(listOf(fakeHistoryItem(1)), 100)
+            vm.loadHistory()
+            runCurrent()
+            val old = CompletableDeferred<HistoryData>()
+            coEvery { historyRepo.getHistories(100, any()) } coAnswers { withContext(NonCancellable) { old.await() } }
+            vm.loadHistory()
+            runCurrent()
+            coEvery { historyRepo.getHistories(0, any()) } returns fakeHistoryData(listOf(fakeHistoryItem(2)), 0)
+            assertThat(vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.History)).isTrue()
+            old.complete(fakeHistoryData(listOf(fakeHistoryItem(9)), 200))
+            runCurrent()
+            assertThat(
+                vm.uiState.value.historyItems
+                    .map { it.oid },
+            ).containsExactly(2L)
+            assertThat(vm.uiState.value.historyHasMore).isFalse()
         }
 }

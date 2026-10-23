@@ -6,9 +6,11 @@
  */
 object AppConfiguration {
     const val appId = "dev.frost819.newbv"
-    const val applicationId = "dev.frost819.newbv"
+    const val applicationId = "io.github.mr5.bvatv"
     const val compileSdk = 36
-    const val minSdk = 21
+
+    // 当前自用重构以 Android 9 为最低兼容基线（用户指定）。
+    const val minSdk = 28
     const val targetSdk = 36
 
     private const val major = 0
@@ -28,4 +30,11 @@ object AppConfiguration {
         get() = "git rev-list --count HEAD".exec().toIntOrNull() ?: 1
 }
 
-fun String.exec() = String(Runtime.getRuntime().exec(this).inputStream.readBytes()).trim()
+fun String.exec() =
+    String(
+        Runtime
+            .getRuntime()
+            .exec(this)
+            .inputStream
+            .readBytes(),
+    ).trim()

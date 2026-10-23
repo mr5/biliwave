@@ -3,6 +3,7 @@ package dev.frost819.newbv.biliapi.entity.video
 import bilibili.app.archive.v1.arc
 import bilibili.app.archive.v1.author
 import bilibili.app.archive.v1.stat
+import bilibili.app.view.v1.OnwerExt
 import bilibili.app.view.v1.activitySeason
 import bilibili.app.view.v1.history
 import bilibili.app.view.v1.playerIcon
@@ -438,5 +439,32 @@ class VideoDetailGrpcTest {
 
         assertThat(detail.redirectToEp).isTrue()
         assertThat(detail.epid).isEqualTo(99999)
+    }
+
+    @Test
+    fun `ordinary reply preserves real follower zero and large values while absent owner data stays unknown`() {
+        assertThat(VideoDetail.fromViewReply(viewReply {}).authorFollowerCount).isNull()
+        for (count in listOf(0L, 5_026_000L, 3_000_000_000L)) {
+            val response = viewReply { ownerExt = OnwerExt.newBuilder().setFans(count).build() }
+            assertThat(VideoDetail.fromViewReply(response).authorFollowerCount).isEqualTo(count)
+        }
+        val invalid = viewReply { ownerExt = OnwerExt.newBuilder().setFans(-1L).build() }
+        assertThat(VideoDetail.fromViewReply(invalid).authorFollowerCount).isNull()
+    }
+
+    @Test
+    fun `activity season uses its own follower data rather than another outer author`() {
+        val response =
+            viewReply {
+                ownerExt = OnwerExt.newBuilder().setFans(999L).build()
+                activitySeason = activitySeason { ownerExt = OnwerExt.newBuilder().setFans(0L).build() }
+            }
+        assertThat(VideoDetail.fromViewReply(response).authorFollowerCount).isEqualTo(0L)
+        val missing =
+            viewReply {
+                ownerExt = OnwerExt.newBuilder().setFans(999L).build()
+                activitySeason = activitySeason {}
+            }
+        assertThat(VideoDetail.fromViewReply(missing).authorFollowerCount).isNull()
     }
 }

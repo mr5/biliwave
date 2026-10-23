@@ -14,6 +14,9 @@ import dev.frost819.newbv.biliapi.entity.video.VideoPage
  * @property seasonId 番剧 season ID，UGC 视频为 null
  * @property title 视频标题
  * @property ugcPages UGC 合集内的分 P 列表，无分 P 时为 null
+ * @property courseSeasonId 课程专用 season ID，非课程为 0。
+ * @property courseEpisodeId 课程专用 episode ID，不写入番剧 [epid]。
+ * @property cover 该条目的真实封面；同视频分 P 可留空使用播放器封面。
  */
 data class VideoListItem(
     val aid: Long,
@@ -22,4 +25,7 @@ data class VideoListItem(
     val seasonId: Int? = null,
     val title: String,
     val ugcPages: List<VideoPage>? = null,
+    val courseSeasonId: Long = 0L,
+    val courseEpisodeId: Long = 0L,
+    val cover: String = "",
 )

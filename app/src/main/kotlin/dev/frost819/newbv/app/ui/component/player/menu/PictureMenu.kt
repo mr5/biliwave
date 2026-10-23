@@ -119,6 +119,7 @@ private val Resolution.displayName: String
             Resolution.RHdr -> "HDR"
             Resolution.RDolby -> "Dolby"
             Resolution.R8K -> "8K"
+            Resolution.HighestAvailable -> "最高可用画质"
         }
 
 /** 编码显示名称。 */

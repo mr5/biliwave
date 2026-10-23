@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.viewmodel.pgc
 
+import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.CarouselData
 import dev.frost819.newbv.biliapi.entity.pgc.PgcFeedData
@@ -10,12 +11,18 @@ import dev.frost819.newbv.biliapi.repositories.PgcRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -41,6 +48,7 @@ class PgcViewModelTest {
 
     @AfterEach
     fun tearDown() {
+        if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -346,5 +354,166 @@ class PgcViewModelTest {
                 viewModel.uiState.value.carouselItems[0]
                     .title,
             ).isEqualTo("B1")
+        }
+
+    @Test
+    fun `late old region feed and carousel cannot replace new region`() =
+        runTest(testDispatcher) {
+            val release = CompletableDeferred<Unit>()
+            coEvery { pgcRepository.getFeed(PgcType.Anime, any()) } coAnswers {
+                withContext(NonCancellable) { release.await() }
+                fakeFeedData(listOf(fakePgcItem(1)), hasNext = true, cursor = 99)
+            }
+            coEvery { pgcRepository.getFeed(PgcType.Movie, any()) } returns
+                fakeFeedData(listOf(fakePgcItem(2)), hasNext = false, cursor = 2)
+            coEvery { pgcRepository.getCarousel(PgcType.Anime) } coAnswers {
+                withContext(NonCancellable) { release.await() }
+                fakeCarouselData()
+            }
+            coEvery { pgcRepository.getCarousel(PgcType.Movie) } returns CarouselData(emptyList())
+            viewModel = PgcViewModel(pgcRepository)
+            runCurrent()
+            viewModel.switchType(PgcType.Movie)
+            runCurrent()
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.type).isEqualTo(PgcType.Movie)
+            assertThat(
+                viewModel.uiState.value.items
+                    .map { it.seasonId },
+            ).containsExactly(2)
+            assertThat(viewModel.uiState.value.carouselItems).isEmpty()
+            assertThat(viewModel.uiState.value.loading).isFalse()
+            assertThat(viewModel.uiState.value.carouselLoading).isFalse()
+        }
+
+    @Test
+    fun `feed rank groups survive later page without ranks and refresh clears them`() =
+        runTest(testDispatcher) {
+            val rank = PgcFeedData.FeedRank("cover", "真实榜单", "副标题", listOf(fakePgcItem(3)))
+            coEvery { pgcRepository.getFeed(any(), 0) } returns
+                PgcFeedData(true, 1, listOf(fakePgcItem(1)), listOf(rank))
+            coEvery { pgcRepository.getFeed(any(), 1) } returns
+                PgcFeedData(false, 2, listOf(fakePgcItem(2)))
+            coEvery { pgcRepository.getCarousel(any()) } returns fakeCarouselData()
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+            viewModel.loadMore()
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.ranks).containsExactly(rank)
+            coVerify(exactly = 1) { pgcRepository.getFeed(any(), 1) }
+            coEvery { pgcRepository.getFeed(any(), 0) } returns PgcFeedData(false, 1)
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.ranks).isEmpty()
+        }
+
+    @Test
+    fun `rank pagination merges new ids and updates same id while empty page retains previous groups`() =
+        runTest(testDispatcher) {
+            val rankA = PgcFeedData.FeedRank("a", "榜A", "", listOf(fakePgcItem(10)), rankId = 101)
+            val rankB = PgcFeedData.FeedRank("b", "榜B", "", listOf(fakePgcItem(20)), rankId = 202)
+            val updatedA = rankA.copy(items = listOf(fakePgcItem(11)))
+            coEvery { pgcRepository.getCarousel(any()) } returns fakeCarouselData()
+            coEvery { pgcRepository.getFeed(any(), 0) } returns PgcFeedData(true, 1, ranks = listOf(rankA))
+            coEvery { pgcRepository.getFeed(any(), 1) } returns PgcFeedData(true, 2, ranks = listOf(rankB))
+            coEvery { pgcRepository.getFeed(any(), 2) } returns PgcFeedData(true, 3)
+            coEvery { pgcRepository.getFeed(any(), 3) } returns PgcFeedData(false, 4, ranks = listOf(updatedA))
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.ranks).containsExactly(rankA, rankB).inOrder()
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.ranks).containsExactly(rankA, rankB).inOrder()
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.ranks).containsExactly(updatedA, rankB).inOrder()
+        }
+
+    @Test
+    fun `same region preserves successfully loaded rank-only and empty feed while explicit refresh reloads`() =
+        runTest(testDispatcher) {
+            val rank = PgcFeedData.FeedRank("cover", "真实榜单", "", listOf(fakePgcItem(1)), rankId = 1)
+            coEvery { pgcRepository.getCarousel(any()) } returns fakeCarouselData()
+            coEvery { pgcRepository.getFeed(any(), 0) } returns PgcFeedData(false, 1, ranks = listOf(rank))
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+            viewModel.switchType(PgcType.Anime)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.ranks).containsExactly(rank)
+            coVerify(exactly = 1) { pgcRepository.getFeed(any(), 0) }
+            coEvery { pgcRepository.getFeed(any(), 0) } returns PgcFeedData(false, 1)
+            viewModel.refresh()
+            advanceUntilIdle()
+            viewModel.switchType(PgcType.Anime)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.items).isEmpty()
+            assertThat(viewModel.uiState.value.ranks).isEmpty()
+            assertThat(viewModel.uiState.value.hasMore).isFalse()
+            coVerify(exactly = 2) { pgcRepository.getFeed(any(), 0) }
+        }
+
+    @Test
+    fun `user PGC refresh awaits carousel and reports its failure despite successful feed`() =
+        runTest(testDispatcher) {
+            coEvery { pgcRepository.getFeed(any(), any()) } returns fakeFeedData(emptyList(), false, 1)
+            coEvery { pgcRepository.getCarousel(any()) } returns CarouselData(emptyList())
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+            val carousel = CompletableDeferred<CarouselData>()
+            coEvery { pgcRepository.getCarousel(PgcType.Movie) } coAnswers { carousel.await() }
+            coEvery { pgcRepository.getFeed(PgcType.Movie, 0) } returns
+                fakeFeedData(listOf(fakePgcItem(100)), false, 1)
+            val refresh = async { viewModel.refreshForUser(PgcType.Movie) }
+            runCurrent()
+            assertThat(refresh.isCompleted).isFalse()
+            assertThat(
+                viewModel.uiState.value.items
+                    .map { it.seasonId },
+            ).containsExactly(100)
+            carousel.completeExceptionally(IOException("carousel offline"))
+            assertThat(refresh.await()).isFalse()
+            assertThat(viewModel.uiState.value.type).isEqualTo(PgcType.Movie)
+            assertThat(viewModel.uiState.value.loading).isFalse()
+            assertThat(viewModel.uiState.value.carouselLoading).isFalse()
+        }
+
+    @Test
+    fun `user PGC refresh treats both empty responses as real success`() =
+        runTest(testDispatcher) {
+            coEvery { pgcRepository.getFeed(any(), any()) } returns fakeFeedData(emptyList(), false, 1)
+            coEvery { pgcRepository.getCarousel(any()) } returns CarouselData(emptyList())
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+            assertThat(viewModel.refreshForUser(PgcType.Movie)).isTrue()
+            assertThat(viewModel.uiState.value.type).isEqualTo(PgcType.Movie)
+            assertThat(viewModel.uiState.value.items).isEmpty()
+            coVerify(exactly = 1) { pgcRepository.getFeed(PgcType.Movie, 0) }
+            coVerify(exactly = 1) { pgcRepository.getCarousel(PgcType.Movie) }
+        }
+
+    @Test
+    fun `cancelled user PGC refresh cancels both requests and clears current loading`() =
+        runTest(testDispatcher) {
+            coEvery { pgcRepository.getFeed(any(), any()) } returns fakeFeedData(emptyList(), false, 1)
+            coEvery { pgcRepository.getCarousel(any()) } returns CarouselData(emptyList())
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+            val feed = CompletableDeferred<PgcFeedData>()
+            val carousel = CompletableDeferred<CarouselData>()
+            coEvery { pgcRepository.getFeed(any(), any()) } coAnswers { feed.await() }
+            coEvery { pgcRepository.getCarousel(any()) } coAnswers { carousel.await() }
+            val refresh = async { viewModel.refreshForUser() }
+            runCurrent()
+            assertThat(refresh.isCompleted).isFalse()
+            refresh.cancel()
+            runCurrent()
+            assertThat(refresh.isCancelled).isTrue()
+            assertThat(viewModel.uiState.value.loading).isFalse()
+            assertThat(viewModel.uiState.value.carouselLoading).isFalse()
+            assertThat(viewModel.uiState.value.error).isFalse()
         }
 }

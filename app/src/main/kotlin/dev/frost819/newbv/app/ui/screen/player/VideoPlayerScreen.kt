@@ -29,9 +29,8 @@ import dev.frost819.newbv.app.ui.component.player.VideoInteractionDialog
 import dev.frost819.newbv.app.ui.component.player.VideoPlayerController
 import dev.frost819.newbv.app.ui.component.rememberDoublePressExit
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
-import dev.frost819.newbv.app.ui.component.videocard.isPgc
+import dev.frost819.newbv.app.ui.navigation.CourseDetailRoute
 import dev.frost819.newbv.app.ui.navigation.UserSpaceRoute
-import dev.frost819.newbv.app.ui.navigation.navigateFromVideoCard
 import dev.frost819.newbv.app.ui.navigation.navigateToVideoDetailFromPlayer
 import dev.frost819.newbv.app.ui.state.player.PlayerState
 import dev.frost819.newbv.app.util.ToastUtils
@@ -115,8 +114,21 @@ fun VideoPlayerScreen(
                 subtitleId = subtitleId,
                 subtitleData = subtitleData,
                 subtitleList = subtitleList,
-                videoList = videoListState.videoList,
-                relatedVideos = videoListState.relatedVideos.map { VideoCardData.fromRelatedVideo(it) },
+                videoList =
+                    videoListState.videoList.filter { item ->
+                        if (uiState.isCourse) {
+                            item.courseSeasonId == uiState.courseSeasonId
+                        } else {
+                            item.courseSeasonId ==
+                                0L
+                        }
+                    },
+                relatedVideos =
+                    if (uiState.isCourse) {
+                        emptyList()
+                    } else {
+                        videoListState.relatedVideos.map { VideoCardData.fromRelatedVideo(it) }
+                    },
             )
         }
 
@@ -260,6 +272,8 @@ fun VideoPlayerScreen(
             logger.info { "[PLAYBACK] pause aid=${uiState.aid}, cid=${uiState.cid}" }
             playerViewModel.togglePlayPause()
         },
+        onRetry = { playerViewModel.retryPlayback() },
+        onDebugInfoChange = { playerViewModel.setDebugInfoEnabled(it) },
         onExit = {
             logger.info { "[PLAYBACK] exit aid=${uiState.aid}, cid=${uiState.cid}" }
             handleBack()
@@ -290,7 +304,14 @@ fun VideoPlayerScreen(
         },
         onGoToVideoDetail = {
             logger.info { "[NAV] playerToVideoDetail aid=${uiState.aid}" }
-            navController.navigateToVideoDetailFromPlayer(uiState.aid)
+            if (uiState.isCourse) {
+                val courseRoute = CourseDetailRoute(uiState.courseSeasonId)
+                if (!navController.popBackStack(courseRoute, inclusive = false)) {
+                    navController.navigate(courseRoute) { launchSingleTop = true }
+                }
+            } else {
+                navController.navigateToVideoDetailFromPlayer(uiState.aid)
+            }
         },
         onShowInteraction = {
             logger.info { "[CARD] openVideoInteraction aid=${uiState.aid}" }
@@ -318,17 +339,7 @@ fun VideoPlayerScreen(
         onSubtitleSettingChange = { action -> subtitleViewModel.updateSubtitleState(action) },
         onRelatedVideoClicked = { video: VideoCardData ->
             logger.info { "[CARD] relatedVideo aid=${video.avid}, cid=${video.cid ?: 0L}, epid=${video.epid}" }
-            if (video.isPgc) {
-                navController.navigateFromVideoCard(video)
-            } else {
-                playerViewModel.playNewVideo(
-                    VideoListItem(
-                        aid = video.avid,
-                        cid = video.cid ?: 0,
-                        title = video.title,
-                    ),
-                )
-            }
+            navController.playRelatedVideo(video, playerViewModel::playNewVideo)
         },
         onToggleDanmaku = { danmakuViewModel.toggleDanmaku() },
         onShowShortcutTip = { text -> playerViewModel.showShortcutTip(text) },
@@ -360,7 +371,7 @@ fun VideoPlayerScreen(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .alpha(if (danmakuState.enabledTypes.isNotEmpty()) danmakuState.alpha else 0f)
+                            .alpha(if (danmakuState.visible) danmakuState.alpha else 0f)
                             .danmakuMask(
                                 frame = currentDanmakuMaskFrame,
                                 aspectRatio = aspectRatio,

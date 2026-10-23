@@ -1,17 +1,14 @@
 package dev.frost819.newbv.app.ui.screen.settings.content
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,18 +21,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
-import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.settings.SettingListItem
+import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
+import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
+import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
+import dev.frost819.newbv.app.ui.component.settings.SettingsFocusGroup
 import dev.frost819.newbv.app.ui.component.settings.SettingsMenuSelectItem
-import dev.frost819.newbv.app.ui.screen.settings.SettingsMenuNavItem
 import dev.frost819.newbv.app.util.CacheManager
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.log.CrashHandler
@@ -86,71 +84,38 @@ fun StorageSetting(modifier: Modifier = Modifier) {
         }
     }
 
-    Box(modifier = modifier) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = SettingsMenuNavItem.Storage.displayName,
-                style = MaterialTheme.typography.displaySmall,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    SettingListItem(
-                        title = "缓存上限",
-                        supportText =
-                            "当前：" +
-                                if (cacheThreshold == CacheManager.THRESHOLD_UNLIMITED) {
-                                    "无限制"
-                                } else {
-                                    "$cacheThreshold MB"
-                                },
-                        onClick = { showThresholdDialog = true },
-                    )
-                }
-                item {
-                    SettingListItem(
-                        title = "自动清空缓存",
-                        supportText = "开启后缓存超过阈值时自动清理",
-                        trailingContent = {
-                            Switch(
-                                checked = autoCleanEnabled,
-                                onCheckedChange = {
-                                    autoCleanEnabled = it
-                                    Prefs.cacheAutoClean = it
-                                },
-                            )
-                        },
-                        onClick = {
-                            autoCleanEnabled = !autoCleanEnabled
-                            Prefs.cacheAutoClean = autoCleanEnabled
-                        },
-                    )
-                }
-                item {
-                    SettingListItem(
-                        title = "清理缓存",
-                        supportText = if (loading) "计算中..." else "当前：${cacheSize / CacheManager.BYTES_PER_MB} MB",
-                        onClick = { showClearDialog = true },
-                    )
-                }
-                item {
-                    SettingListItem(
-                        title = "清理日志",
-                        supportText = if (loading) "计算中..." else "当前：${crashLogsSize / CacheManager.BYTES_PER_MB} MB",
-                        onClick = { showClearLogsDialog = true },
-                    )
-                }
-            }
-        }
+    SettingsColumn(modifier) {
+        SettingSectionTitle("缓存管理")
+        SettingListItem(
+            title = "缓存上限",
+            supportText =
+                "当前：" +
+                    if (cacheThreshold == CacheManager.THRESHOLD_UNLIMITED) {
+                        "无限制"
+                    } else {
+                        "$cacheThreshold MB"
+                    },
+            onClick = { showThresholdDialog = true },
+        )
+        SettingSwitchListItem(
+            title = "自动清空缓存",
+            supportText = "开启后缓存超过阈值时自动清理",
+            checked = autoCleanEnabled,
+            onCheckedChange = {
+                autoCleanEnabled = it
+                Prefs.cacheAutoClean = it
+            },
+        )
+        SettingListItem(
+            title = "清理缓存",
+            supportText = if (loading) "计算中..." else "当前：${cacheSize / CacheManager.BYTES_PER_MB} MB",
+            onClick = { showClearDialog = true },
+        )
+        SettingListItem(
+            title = "清理日志",
+            supportText = if (loading) "计算中..." else "当前：${crashLogsSize / CacheManager.BYTES_PER_MB} MB",
+            onClick = { showClearLogsDialog = true },
+        )
     }
 
     if (showClearDialog) {
@@ -232,32 +197,31 @@ private fun ThresholdOptionDialog(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 4.dp,
         ) {
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .wrapContentHeight()
-                        .heightIn(max = 360.dp)
-                        .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            SettingsFocusGroup(
+                initialFocusKey =
+                    if (selected ==
+                        CacheManager.THRESHOLD_UNLIMITED
+                    ) {
+                        "无限制"
+                    } else {
+                        "$selected MB"
+                    },
             ) {
-                item {
-                    Text(
-                        text = "缓存阈值",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
-                items(options.size) { index ->
-                    val option = options[index]
-                    SettingsMenuSelectItem(
-                        text = if (option == CacheManager.THRESHOLD_UNLIMITED) "无限制" else "$option MB",
-                        selected = option == selected,
-                        onClick = {
-                            onSelect(option)
-                            onDismiss()
-                        },
-                    )
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SettingSectionTitle("缓存阈值")
+                    options.forEach { option ->
+                        SettingsMenuSelectItem(
+                            text = if (option == CacheManager.THRESHOLD_UNLIMITED) "无限制" else "$option MB",
+                            selected = option == selected,
+                            onClick = {
+                                onSelect(option)
+                                onDismiss()
+                            },
+                        )
+                    }
                 }
             }
         }

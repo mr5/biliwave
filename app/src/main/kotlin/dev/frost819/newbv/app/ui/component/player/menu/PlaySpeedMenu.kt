@@ -23,11 +23,13 @@ import androidx.compose.ui.unit.dp
 import dev.frost819.newbv.app.ui.component.player.ifElse
 import dev.frost819.newbv.app.ui.component.player.menu.component.MenuListItem
 import dev.frost819.newbv.app.viewmodel.player.MenuFocusState
+import dev.frost819.newbv.data.datastore.PlaybackSpeeds
+import dev.frost819.newbv.data.datastore.Prefs
 
 /**
  * 倍速设置面板。
  *
- * 单列列表，5 个预设倍速选项。
+ * 单列常用倍速列表，包含当前倍速和始终可用的 1 倍速。
  * 按方向右键返回导航列表。
  *
  * @param modifier 修饰符
@@ -41,8 +43,10 @@ fun PlaySpeedMenuList(
     currentSelectedPlaySpeedItem: PlaySpeedItem,
     onPlaySpeedChange: (Float) -> Unit,
     onFocusStateChange: (MenuFocusState) -> Unit,
+    commonSpeeds: List<Float> = Prefs.commonPlaySpeeds,
 ) {
     val focusRequester = remember { FocusRequester() }
+    val speeds = PlaybackSpeeds.normalizeCommon(commonSpeeds + currentSelectedPlaySpeedItem.speed).sortedDescending()
 
     Row(
         modifier = modifier.fillMaxHeight(),
@@ -67,17 +71,17 @@ fun PlaySpeedMenuList(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(8.dp),
         ) {
-            itemsIndexed(PlaySpeedItem.entries.toMutableList()) { index, item ->
+            itemsIndexed(speeds) { _, speed ->
                 MenuListItem(
                     modifier =
                         Modifier
                             .ifElse(
-                                index == currentSelectedPlaySpeedItem.ordinal,
+                                speed == currentSelectedPlaySpeedItem.speed,
                                 Modifier.focusRequester(focusRequester),
                             ),
-                    text = item.displayName,
-                    selected = currentSelectedPlaySpeedItem == item,
-                    onClick = { onPlaySpeedChange(item.speed) },
+                    text = PlaybackSpeeds.label(speed),
+                    selected = currentSelectedPlaySpeedItem.speed == speed,
+                    onClick = { onPlaySpeedChange(speed) },
                 )
             }
         }
@@ -100,6 +104,7 @@ enum class PlaySpeedItem(
     X1_5(3, "1.5x", 1.5f),
     X1_25(2, "1.25x", 1.25f),
     X1(1, "1.0x", 1f),
+    X0_75(5, "0.75x", 0.75f),
     X0_5(0, "0.5x", 0.5f),
     ;
 

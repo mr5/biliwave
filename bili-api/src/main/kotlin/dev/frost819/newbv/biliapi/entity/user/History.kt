@@ -44,6 +44,8 @@ data class HistoryItem(
     val duration: Int,
     val progress: Int,
     val type: HistoryItemType,
+    /** 响应已提供的 UP 主头像；无头像的 App 历史卡片保持 null。 */
+    val authorAvatar: String? = null,
 ) {
     companion object {
         fun fromHistoryItem(item: dev.frost819.newbv.biliapi.http.entity.history.HistoryItem) =
@@ -57,6 +59,7 @@ data class HistoryItem(
                 title = item.title,
                 cover = item.cover,
                 author = item.authorName,
+                authorAvatar = item.authorFace.takeIf { it.isNotBlank() },
                 mid = item.authorMid,
                 duration = item.duration,
                 progress = item.progress,

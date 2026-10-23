@@ -25,7 +25,7 @@ class PopularTest {
 
         assertThat(page.nextWebPageSize).isEqualTo(20)
         assertThat(page.nextWebPageNumber).isEqualTo(1)
-        assertThat(page.nextAppIndex).isEqualTo(0)
+        assertThat(page.nextAppIndex).isEqualTo(0L)
     }
 
     @Test
@@ -34,7 +34,7 @@ class PopularTest {
 
         assertThat(page.nextWebPageSize).isEqualTo(30)
         assertThat(page.nextWebPageNumber).isEqualTo(5)
-        assertThat(page.nextAppIndex).isEqualTo(100)
+        assertThat(page.nextAppIndex).isEqualTo(100L)
     }
 
     @Test

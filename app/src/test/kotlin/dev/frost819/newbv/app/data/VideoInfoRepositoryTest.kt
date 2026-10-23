@@ -10,14 +10,19 @@ import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.entity.video.UserActions
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.entity.video.VideoPage
+import dev.frost819.newbv.biliapi.entity.video.season.Episode
+import dev.frost819.newbv.biliapi.entity.video.season.SeasonDetail
 import dev.frost819.newbv.biliapi.repositories.VideoDetailRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -350,6 +355,156 @@ class VideoInfoRepositoryTest {
             advanceUntilIdle()
 
             assertThat(repository.videoList.value).isEmpty()
+            assertThat(repository.videoDetail.value).isNull()
+            assertThat(repository.relatedVideos.value).isEmpty()
+            assertThat(repository.videoSharedState.value).isNull()
+        }
+
+    @Test
+    fun `known CID recommendation uses its real identity without another detail request`() =
+        runTest(testDispatcher) {
+            val related = fakeRelatedVideo(20).copy(cid = 222, cover = "known-cover")
+            val result = repository.resolveRelatedPlayback(related, ApiType.Web)
+            assertThat(result.target.aid).isEqualTo(20L)
+            assertThat(result.target.cid).isEqualTo(222L)
+            assertThat(result.target.cover).isEqualTo("known-cover")
+            assertThat(result.queue).containsExactly(result.target)
+            coVerify(exactly = 0) { videoDetailRepository.getVideoDetail(any(), any(), any()) }
+            coVerify(exactly = 0) { videoDetailRepository.getPgcVideoDetail(any(), any(), any()) }
+        }
+
+    @Test
+    fun `unknown CID recommendation resolves real first part without publishing into the active session`() =
+        runTest(testDispatcher) {
+            val current = fakeVideoDetail(listOf(fakeRelatedVideo(20)))
+            val currentQueue = listOf(VideoListItem(1, 10, title = "当前"))
+            repository.updateVideoDetail(current)
+            repository.updateVideoList(currentQueue)
+            val pages =
+                listOf(
+                    VideoPage(222, 1, "P1", 60, Dimension(1920, 1080)),
+                    VideoPage(333, 2, "P2", 60, Dimension(1920, 1080)),
+                )
+            val target = fakeVideoDetail().copy(aid = 20, cid = 0, title = "真实推荐", cover = "real-cover", pages = pages)
+            coEvery { videoDetailRepository.getVideoDetail(20, ApiType.App, "") } returns target
+            val result = repository.resolveRelatedPlayback(fakeRelatedVideo(20).copy(cid = 0), ApiType.App)
+            assertThat(
+                result.target,
+            ).isEqualTo(VideoListItem(20, 222, title = "真实推荐", cover = "real-cover", ugcPages = pages))
+            assertThat(repository.videoDetail.value).isEqualTo(current)
+            assertThat(repository.videoList.value).isEqualTo(currentQueue)
+            assertThat(repository.videoSharedState.value?.aid).isEqualTo(1L)
+            coVerify(exactly = 1) { videoDetailRepository.getVideoDetail(20, ApiType.App, "") }
+        }
+
+    @Test
+    fun `PGC recommendation resolves the requested EP and preserves the real season queue`() =
+        runTest(testDispatcher) {
+            val detail =
+                SeasonDetail(
+                    title = "真实季",
+                    styles = emptyList(),
+                    cover = "season-cover",
+                    description = "简介",
+                    subType = 2,
+                    seasonId = 91,
+                    userStatus = SeasonDetail.UserStatus(false, false),
+                    publish = SeasonDetail.Publish(true, ""),
+                    newEpDesc = "",
+                    episodes =
+                        listOf(
+                            Episode(51, 11, "BV11", 111, 51, "1", "第一集", "", 100, null),
+                            Episode(52, 22, "BV22", 222, 52, "2", "第二集", "ep-cover", 100, null),
+                        ),
+                )
+            coEvery { videoDetailRepository.getPgcVideoDetail(52, null, ApiType.Web) } returns detail
+            val related = fakeRelatedVideo(0).copy(cid = 0, jumpToSeason = true, epid = 52)
+            val result = repository.resolveRelatedPlayback(related, ApiType.Web)
+            assertThat(result.target).isEqualTo(VideoListItem(22, 222, 52, 91, "第二集", cover = "ep-cover"))
+            assertThat(result.queue.map { it.epid }).containsExactly(51, 52).inOrder()
+            assertThat(result.queue.first().cover).isEqualTo("season-cover")
+            assertThat(result.pgcSubType).isEqualTo(2)
+            assertThat(repository.videoDetail.value).isNull()
+            assertThat(repository.videoList.value).isEmpty()
+            coVerify(exactly = 0) { videoDetailRepository.getVideoDetail(any(), any(), any()) }
+            coEvery { videoDetailRepository.getVideoDetail(20, ApiType.Web, "") } returns
+                fakeVideoDetail().copy(aid = 20, cid = 0, redirectToEp = true, epid = 52)
+            val redirected = repository.resolveRelatedPlayback(fakeRelatedVideo(20).copy(cid = 0), ApiType.Web)
+            assertThat(redirected).isEqualTo(result)
+            coVerify(exactly = 2) { videoDetailRepository.getPgcVideoDetail(52, null, ApiType.Web) }
+        }
+
+    @Test
+    fun `malformed or mismatched recommendation fails visibly instead of guessing a playback identity`() =
+        runTest(testDispatcher) {
+            val missingEp =
+                runCatching {
+                    repository.resolveRelatedPlayback(
+                        fakeRelatedVideo().copy(jumpToSeason = true, epid = null),
+                        ApiType.Web,
+                    )
+                }
+            assertThat(missingEp.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+            coEvery { videoDetailRepository.getVideoDetail(20, ApiType.Web, "") } returns
+                fakeVideoDetail().copy(aid = 30)
+            val wrongAid =
+                runCatching {
+                    repository.resolveRelatedPlayback(fakeRelatedVideo(20).copy(cid = 0), ApiType.Web)
+                }
+            assertThat(wrongAid.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
+            coEvery { videoDetailRepository.getVideoDetail(20, ApiType.Web, "") } returns
+                fakeVideoDetail().copy(aid = 20, cid = 0)
+            val noCid =
+                runCatching {
+                    repository.resolveRelatedPlayback(fakeRelatedVideo(20).copy(cid = 0), ApiType.Web)
+                }
+            assertThat(noCid.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
+            assertThat(repository.videoList.value).isEmpty()
+        }
+
+    @Test
+    fun `late UGC detail cannot overwrite a newer directly published detail`() =
+        runTest(testDispatcher) {
+            val delayed = CompletableDeferred<VideoDetail>()
+            coEvery { videoDetailRepository.getVideoDetail(1, ApiType.Web, "") } coAnswers { delayed.await() }
+            val oldRequest = launch { repository.loadVideoDetail(1, ApiType.Web) }
+            runCurrent()
+            val newer = fakeVideoDetail(listOf(fakeRelatedVideo(30))).copy(aid = 20, cid = 200)
+            repository.updateVideoDetail(newer)
+            delayed.complete(fakeVideoDetail(listOf(fakeRelatedVideo(2))))
+            oldRequest.join()
+            assertThat(repository.videoDetail.value).isEqualTo(newer)
+            assertThat(repository.relatedVideos.value.map { it.aid }).containsExactly(30L)
+            assertThat(repository.videoSharedState.value?.aid).isEqualTo(20L)
+        }
+
+    @Test
+    fun `late UGC detail cannot repopulate course metadata after source switch`() =
+        runTest(testDispatcher) {
+            val delayed = CompletableDeferred<VideoDetail>()
+            coEvery { videoDetailRepository.getVideoDetail(1, ApiType.Web, "") } coAnswers { delayed.await() }
+            val oldRequest = launch { repository.loadVideoDetail(1, ApiType.Web) }
+            runCurrent()
+            val course = VideoListItem(20, 200, title = "课程", courseSeasonId = 61, courseEpisodeId = 790)
+            repository.updateCourseVideoList(listOf(course))
+            delayed.complete(fakeVideoDetail(listOf(fakeRelatedVideo(2))))
+            oldRequest.join()
+            assertThat(repository.videoDetail.value).isNull()
+            assertThat(repository.relatedVideos.value).isEmpty()
+            assertThat(repository.videoSharedState.value).isNull()
+            assertThat(repository.videoList.value).containsExactly(course)
+        }
+
+    @Test
+    fun `reset invalidates a previously started detail request`() =
+        runTest(testDispatcher) {
+            val delayed = CompletableDeferred<VideoDetail>()
+            coEvery { videoDetailRepository.getVideoDetail(1, ApiType.Web, "") } coAnswers { delayed.await() }
+            val oldRequest = launch { repository.loadVideoDetail(1, ApiType.Web) }
+            runCurrent()
+            repository.reset()
+            delayed.complete(fakeVideoDetail(listOf(fakeRelatedVideo(2))))
+            oldRequest.join()
             assertThat(repository.videoDetail.value).isNull()
             assertThat(repository.relatedVideos.value).isEmpty()
             assertThat(repository.videoSharedState.value).isNull()

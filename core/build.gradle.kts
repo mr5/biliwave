@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+// Explicit override keeps CI free of local-only font assets.
+val privateFontsOverride = providers.gradleProperty("privateFonts").orNull?.toBooleanStrict()
+
 android {
     namespace = "${AppConfiguration.appId}.core"
     compileSdk = AppConfiguration.compileSdk
@@ -17,13 +20,22 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "PRIVATE_UI_FONTS", (privateFontsOverride ?: true).toString())
+        }
         release {
+            buildConfigField("boolean", "PRIVATE_UI_FONTS", (privateFontsOverride ?: false).toString())
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
         }
+    }
+
+    sourceSets {
+        if (privateFontsOverride == false) getByName("debug").assets.setSrcDirs(emptyList<String>())
+        if (privateFontsOverride == true) getByName("release").assets.srcDir("src/debug/assets")
     }
 
     compileOptions {

@@ -13,10 +13,12 @@ import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.action.player.MediaProfileSettingAction
 import dev.frost819.newbv.app.ui.component.settings.displayName
 import dev.frost819.newbv.app.ui.state.player.MediaProfileState
+import dev.frost819.newbv.app.ui.state.player.PlaybackSource
 import dev.frost819.newbv.app.ui.state.player.PlayerState
 import dev.frost819.newbv.app.ui.state.player.PlayerUiEffect
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
 import dev.frost819.newbv.app.ui.state.player.SeekerState
+import dev.frost819.newbv.app.util.FrameRateFilter
 import dev.frost819.newbv.app.util.PlaybackCandidate
 import dev.frost819.newbv.app.util.PlayerConstants
 import dev.frost819.newbv.app.util.VideoCapabilityProvider
@@ -24,21 +26,27 @@ import dev.frost819.newbv.app.util.VideoDecodeProfile
 import dev.frost819.newbv.app.util.collectCodecs
 import dev.frost819.newbv.app.util.findTrack
 import dev.frost819.newbv.app.util.orderQualities
+import dev.frost819.newbv.app.util.parseFrameRate
 import dev.frost819.newbv.app.util.pickDecodableProfile
 import dev.frost819.newbv.app.util.trackMatchesCodec
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
+import dev.frost819.newbv.biliapi.entity.course.CourseDetail
+import dev.frost819.newbv.biliapi.entity.course.CoursePermissionException
+import dev.frost819.newbv.biliapi.entity.course.isPlayable
 import dev.frost819.newbv.biliapi.entity.video.HeartbeatVideoType
-import dev.frost819.newbv.biliapi.entity.video.VideoPage
+import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
+import dev.frost819.newbv.biliapi.repositories.CourseRepository
 import dev.frost819.newbv.biliapi.repositories.FavoriteRepository
 import dev.frost819.newbv.biliapi.repositories.LikeRepository
 import dev.frost819.newbv.biliapi.repositories.OneClickTripleActionRepository
 import dev.frost819.newbv.biliapi.repositories.VideoPlayRepository
 import dev.frost819.newbv.core.log.Loggers
 import dev.frost819.newbv.data.datastore.Audio
+import dev.frost819.newbv.data.datastore.PlaybackSpeeds
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.Resolution
 import dev.frost819.newbv.data.datastore.VideoCodec
@@ -54,7 +62,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -111,6 +121,7 @@ class PlayerViewModel
         private val favoriteRepository: FavoriteRepository,
         private val oneClickTripleActionRepository: OneClickTripleActionRepository,
         private val cdnSelector: CdnSelector,
+        private val courseRepository: CourseRepository,
     ) : ViewModel() {
         private val logger = Loggers.get("PlayerViewModel")
 
@@ -119,6 +130,19 @@ class PlayerViewModel
             private set
 
         private var playData: PlayData? = null
+
+        /** 区分最高策略的加载占位与本资源已解析的实际画质，重试不能用占位覆盖策略。 */
+        private var hasResolvedQuality = false
+        private var courseDetailCache: CourseDetail? = null
+        private var loadedCourseEpisodeId: Long = 0L
+        private var courseSwitchJob: Job? = null
+
+        /** 手动重试的毫秒级续播位置；历史接口的 lastPlayed 仍以秒保存。 */
+        private var retryPositionMs: Long? = null
+
+        /** 新资源交给播放器前，播放器当前进度仍属于旧分 P，不得用于新资源重试。 */
+        private var isResourceSwitchPending = false
+        private var sessionSpeedInitialized = false
 
         /** 本次播放已尝试过的「画质|编码」组合，用于解码回退去重与终止。 */
         private val attemptedDecodeProfiles = mutableSetOf<String>()
@@ -134,7 +158,7 @@ class PlayerViewModel
 
         private val detachedWorkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        private val _uiState = MutableStateFlow(PlayerUiState())
+        private val _uiState = MutableStateFlow(PlayerUiState(debugInfoEnabled = Prefs.showPlayerDebugInfo))
         val uiState = _uiState.asStateFlow()
 
         private val _seekerState = MutableStateFlow(SeekerState())
@@ -162,6 +186,8 @@ class PlayerViewModel
         private var loadVideoJob: Job? = null
         private var backToStartCountdownJob: Job? = null
         private var playNextCountdownJob: Job? = null
+        private var automaticPlaybackGeneration = 0L
+        private var automaticFinishJob: Job? = null
         private var shortcutTipJob: Job? = null
         private var previewTipCountdownJob: Job? = null
         private var onlineWatchJob: Job? = null
@@ -210,7 +236,7 @@ class PlayerViewModel
                 override fun onPlay() {
                     logger.info { "onPlay" }
                     _uiState.update { it.copy(playerState = PlayerState.Playing, isBuffering = false) }
-                    if (_uiState.value.lastPlayed > 0) {
+                    if (_uiState.value.lastPlayed > 0 || retryPositionMs != null) {
                         seekToLastPlayed()
                         _uiState.update { it.copy(lastPlayed = 0) }
                     }
@@ -264,23 +290,58 @@ class PlayerViewModel
             seasonId: Int,
             authorMid: Long = 0,
             authorName: String,
+            courseSeasonId: Long = 0L,
+            courseEpisodeId: Long = 0L,
+            cover: String = "",
         ) {
+            invalidateAutomaticPlayback()
+            courseSwitchJob?.cancel()
+            courseDetailCache = null
+            loadedCourseEpisodeId = 0L
+            retryPositionMs = null
+            hasResolvedQuality = false
+            if (courseSeasonId > 0L || courseEpisodeId > 0L) {
+                videoInfoRepository.updateCourseVideoList(emptyList())
+            } else if (videoInfoRepository.videoList.value.any { it.courseSeasonId > 0L }) {
+                videoInfoRepository.updateVideoList(emptyList())
+            }
+            isResourceSwitchPending = videoPlayer != null
+            stopDebugInfoUpdater()
+            _seekerState.update { it.copy(debugInfo = "") }
             _uiState.update {
                 it.copy(
                     aid = aid,
                     cid = cid,
                     epid = epid.takeIf { it != null && it != 0 },
                     seasonId = seasonId,
+                    playbackSource =
+                        when {
+                            courseSeasonId > 0L || courseEpisodeId > 0L -> PlaybackSource.Course
+                            fromSeason || (epid ?: 0) > 0 -> PlaybackSource.Pgc
+                            else -> PlaybackSource.Ugc
+                        },
+                    courseSeasonId = courseSeasonId,
+                    courseEpisodeId = courseEpisodeId,
+                    description = "",
+                    cover = cover,
+                    durationMillis = 0L,
+                    videoHeight = 0,
+                    videoWidth = 0,
                     title = title,
                     lastPlayed = lastPlayed,
                     fromSeason = fromSeason,
                     subType = subType,
                     authorMid = authorMid,
                     authorName = authorName,
+                    authorAvatar = "",
+                    playCount = null,
+                    commentCount = null,
+                    publishTimeMillis = null,
+                    debugInfoEnabled = Prefs.showPlayerDebugInfo,
                     // 按用户偏好重置媒体格式，避免沿用上一个视频的画质/编码
                     mediaProfileState =
                         MediaProfileState(
-                            qualityId = Prefs.defaultQuality.code,
+                            qualityId = initialQualityId(),
                             videoCodec = Prefs.defaultVideoCodec,
                             audio = Prefs.defaultAudio,
                         ),
@@ -311,13 +372,14 @@ class PlayerViewModel
             bvid: String = "",
         ) {
             videoInfoRepository.loadVideoDetail(aid, getApiType(), bvid)
-            val detail = videoInfoRepository.videoDetail.value
+            val detail = videoInfoRepository.videoDetail.value?.takeIf { it.aid == aid }
             // 仅采纳属于当前视频的历史，避免误用其它 aid 的进度
             val matched = videoInfoRepository.videoSharedState.value?.takeIf { it.aid == aid }
             val historyCid = matched?.lastPlayedCid ?: 0L
             val historyTime = matched?.lastPlayedTime ?: 0
 
             _uiState.update { state ->
+                if (state.aid != aid || state.isCourse) return@update state
                 val targetCid =
                     when {
                         // 已指定分 P：保留（点击指定分 P 进入时必须播放所选分 P）
@@ -333,8 +395,119 @@ class PlayerViewModel
                     lastPlayed = if (targetCid == historyCid && historyTime > 0) historyTime else 0,
                     authorMid = detail?.author?.mid ?: state.authorMid,
                     authorName = detail?.author?.name ?: state.authorName,
+                    authorAvatar = detail?.author?.face ?: state.authorAvatar,
+                    playCount = detail?.stat?.view ?: state.playCount,
+                    commentCount = detail?.stat?.reply ?: state.commentCount,
+                    publishTimeMillis = detail?.publishDate?.time ?: state.publishTimeMillis,
+                    description = detail?.description ?: state.description,
+                    cover = detail?.cover ?: state.cover,
+                    durationMillis =
+                        detail
+                            ?.pages
+                            ?.firstOrNull { it.cid == targetCid }
+                            ?.duration
+                            ?.toLong()
+                            ?.times(1_000L) ?: state.durationMillis,
                 )
             }
+        }
+
+        /**
+         * 加载课程真实目录和权限，保持课程 EP 与番剧 ID 空间隔离。
+         *
+         * 当前分集不属于该课程、已锁定或数据与路由不匹配时，保留明确错误供重试。
+         * 课程学习进度只应用于匹配的分集；手动重试不会再次覆盖当前播放进度。
+         */
+        suspend fun loadCourseDetail(): Boolean {
+            val request = _uiState.value
+            if (!request.isCourse) return false
+            if (hasLoadedCourse(request)) return true
+            return try {
+                val detail =
+                    courseDetailCache?.takeIf { it.seasonId == request.courseSeasonId }
+                        ?: withTimeout(30_000L) { courseRepository.getCourseDetail(request.courseSeasonId) }
+                currentCoroutineContext().ensureActive()
+                val episode =
+                    detail.episodes.firstOrNull { it.id == request.courseEpisodeId }
+                        ?: throw IllegalStateException("课程中找不到当前分集")
+                if (!episode.isPlayable) throw CoursePermissionException("当前账号不可观看此课程分集")
+                check(episode.aid == request.aid && episode.cid == request.cid) { "课程播放参数与目录不匹配" }
+                val current = _uiState.value
+                if (!current.matchesCourseRequest(request)) return false
+                courseDetailCache = detail
+                loadedCourseEpisodeId = request.courseEpisodeId
+                videoInfoRepository.updateCourseVideoList(
+                    detail.episodes.filter { it.isPlayable }.map {
+                        VideoListItem(
+                            aid = it.aid,
+                            cid = it.cid,
+                            title = it.title,
+                            courseSeasonId = detail.seasonId,
+                            courseEpisodeId = it.id,
+                            cover = it.cover.ifBlank { detail.cover },
+                        )
+                    },
+                )
+                val progress = courseRepository.localProgress.value[detail.seasonId] ?: detail.userStatus.progress
+                val resumeTime = if (progress?.episodeId == episode.id) progress.time else episode.watchedHistory
+                _uiState.update {
+                    if (!it.matchesCourseRequest(request)) return@update it
+                    it.copy(
+                        title = episode.title,
+                        description = detail.subtitle,
+                        cover = detail.cover,
+                        durationMillis = episode.duration.toLong() * 1_000L,
+                        authorMid = detail.author.mid,
+                        authorName = detail.author.uname,
+                        authorAvatar = detail.author.avatar,
+                        playCount = detail.stat.play,
+                        commentCount = null,
+                        publishTimeMillis = episode.releaseDate.takeIf { time -> time > 0L }?.times(1_000L),
+                        lastPlayed = if (retryPositionMs != null) it.lastPlayed else resumeTime.coerceAtLeast(0),
+                    )
+                }
+                true
+            } catch (error: TimeoutCancellationException) {
+                reportCourseFailure(request, error)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reportCourseFailure(request, error)
+            }
+        }
+
+        private fun hasLoadedCourse(request: PlayerUiState): Boolean {
+            val detail = courseDetailCache ?: return false
+            if (loadedCourseEpisodeId != request.courseEpisodeId || detail.seasonId != request.courseSeasonId) {
+                return false
+            }
+            return detail.episodes.any {
+                it.id == request.courseEpisodeId && it.aid == request.aid && it.cid == request.cid
+            }
+        }
+
+        private fun PlayerUiState.matchesCourseRequest(request: PlayerUiState): Boolean =
+            isCourse && request.isCourse && courseIdentity() == request.courseIdentity()
+
+        private fun PlayerUiState.courseIdentity(): CoursePlaybackIdentity =
+            CoursePlaybackIdentity(courseSeasonId, courseEpisodeId, aid, cid)
+
+        private data class CoursePlaybackIdentity(
+            val seasonId: Long,
+            val episodeId: Long,
+            val aid: Long,
+            val cid: Long,
+        )
+
+        private fun reportCourseFailure(
+            request: PlayerUiState,
+            error: Exception,
+        ): Boolean {
+            _uiState.update {
+                if (!it.matchesCourseRequest(request)) return@update it
+                it.copy(playerState = PlayerState.Error(error.message ?: "课程加载失败"), isBuffering = false)
+            }
+            return false
         }
 
         /**
@@ -358,7 +531,7 @@ class PlayerViewModel
                         .collectLatest {
                             while (isActive) {
                                 val state = _uiState.value
-                                if (state.cid > 0L && state.aid > 0L) {
+                                if (!state.isCourse && state.cid > 0L && state.aid > 0L) {
                                     fetchOnlineWatching(state)
                                 }
                                 delay(ONLINE_WATCH_REFRESH_MS)
@@ -421,13 +594,22 @@ class PlayerViewModel
             newPlayer.setPlayerEventListener(videoPlayerListener)
             videoPlayer = newPlayer
 
-            val initialSpeed = Prefs.defaultPlaySpeed.speed
+            val initialSpeed =
+                if (sessionSpeedInitialized) {
+                    _uiState.value.playSpeed
+                } else if (Prefs.rememberPlaySpeed) {
+                    PlaybackSpeeds.validLastSpeed(Prefs.lastPlaySpeed)
+                } else {
+                    Prefs.defaultPlaySpeed.speed
+                }
+            sessionSpeedInitialized = true
             _uiState.update { it.copy(playSpeed = initialSpeed) }
             newPlayer.speed = initialSpeed
         }
 
         /** 释放播放器资源，同步进度到 B 站。 */
         fun detachPlayer() {
+            invalidateAutomaticPlayback()
             syncProgress(scope = detachedWorkScope, isDetaching = true)
             videoPlayer?.release()
             videoPlayer = null
@@ -439,6 +621,7 @@ class PlayerViewModel
 
         /** 播放/暂停切换。 */
         fun togglePlayPause() {
+            invalidateAutomaticPlayback()
             val player = videoPlayer ?: return
             if (player.isPlaying) {
                 player.pause()
@@ -449,16 +632,31 @@ class PlayerViewModel
 
         /** 暂停视频，不改变其它播放器设置。 */
         fun pausePlayback() {
+            invalidateAutomaticPlayback()
             if (videoPlayer?.isPlaying == true) videoPlayer?.pause()
         }
 
         /** 恢复视频播放。 */
         fun resumePlayback() {
+            invalidateAutomaticPlayback()
             if (videoPlayer?.isPlaying != true) videoPlayer?.start()
+        }
+
+        /** 持久化调试信息开关，并立即启动或停止采样；关闭时清除屏幕上的旧信息。 */
+        fun setDebugInfoEnabled(enabled: Boolean) {
+            Prefs.showPlayerDebugInfo = enabled
+            _uiState.update { it.copy(debugInfoEnabled = enabled) }
+            if (enabled) {
+                startDebugInfoUpdater()
+            } else {
+                stopDebugInfoUpdater()
+                _seekerState.update { it.copy(debugInfo = "") }
+            }
         }
 
         /** 切换当前视频点赞状态，并同步详情页。 */
         fun toggleVideoLike() {
+            if (_uiState.value.isCourse) return
             val aid = _uiState.value.aid.takeIf { it > 0L } ?: return
             val current =
                 videoInfoRepository.videoSharedState.value
@@ -481,6 +679,7 @@ class PlayerViewModel
 
         /** 为当前视频投一枚硬币，并同步详情页。 */
         fun sendVideoCoin() {
+            if (_uiState.value.isCourse) return
             val aid = _uiState.value.aid.takeIf { it > 0L } ?: return
             viewModelScope.launch {
                 runCatching {
@@ -499,6 +698,7 @@ class PlayerViewModel
 
         /** 收藏当前视频到默认收藏夹，并同步详情页。 */
         fun toggleVideoFavorite() {
+            if (_uiState.value.isCourse) return
             val aid = _uiState.value.aid.takeIf { it > 0L } ?: return
             val current =
                 videoInfoRepository.videoSharedState.value
@@ -543,6 +743,7 @@ class PlayerViewModel
 
         /** 执行当前视频一键三连，并同步详情页。 */
         fun oneClickTripleAction() {
+            if (_uiState.value.isCourse) return
             val aid = _uiState.value.aid.takeIf { it > 0L } ?: return
             val bvid = videoInfoRepository.videoDetail.value?.bvid
             viewModelScope.launch {
@@ -574,12 +775,14 @@ class PlayerViewModel
 
         /** 跳转到指定位置（毫秒）。 */
         fun seekToTime(time: Long) {
+            invalidateAutomaticPlayback()
             videoPlayer?.seekTo(time)
             _seekerState.update { it.copy(currentTime = time) }
         }
 
         /** 回到开头。 */
         fun backToStart() {
+            invalidateAutomaticPlayback()
             backToStartCountdownJob?.cancel()
             _uiState.update { it.copy(showBackToStart = false) }
             videoPlayer?.seekTo(0)
@@ -587,8 +790,7 @@ class PlayerViewModel
 
         /** 立即播放下一集。 */
         fun playNextNow() {
-            playNextCountdownJob?.cancel()
-            _uiState.update { it.copy(showSkipToNextEp = false) }
+            invalidateAutomaticPlayback()
             val target = findNextPlayTarget()
             if (target != null) {
                 playNextTarget(target)
@@ -599,8 +801,7 @@ class PlayerViewModel
 
         /** 立即播放上一集。 */
         fun playPreviousNow() {
-            playNextCountdownJob?.cancel()
-            _uiState.update { it.copy(showSkipToNextEp = false) }
+            invalidateAutomaticPlayback()
             val target = findPreviousPlayTarget()
             if (target != null) {
                 playNextTarget(target)
@@ -622,8 +823,7 @@ class PlayerViewModel
 
         /** 取消自动播放下一集。 */
         fun cancelPlayNext() {
-            playNextCountdownJob?.cancel()
-            _uiState.update { it.copy(showSkipToNextEp = false) }
+            invalidateAutomaticPlayback()
         }
 
         /**
@@ -645,35 +845,31 @@ class PlayerViewModel
          * 根据 Prefs.actionAfterPlay 决定：暂停 / 播放下一集 / 退出 / 播放相关视频。
          */
         fun checkAndPlayNext() {
+            invalidateAutomaticPlayback()
             when (Prefs.actionAfterPlay) {
                 dev.frost819.newbv.data.datastore.ActionAfterPlay.Pause -> return
                 dev.frost819.newbv.data.datastore.ActionAfterPlay.Exit -> {
-                    viewModelScope.launch { _uiEffect.emit(PlayerUiEffect.FinishActivity) }
+                    finishAutomaticPlayback()
                     return
                 }
-                dev.frost819.newbv.data.datastore.ActionAfterPlay.PlayRelated -> {
-                    val firstRelated = videoInfoRepository.relatedVideos.value.firstOrNull()
-                    if (firstRelated != null) {
-                        startNextEpisodeCountdown(
-                            NextPlayTarget.VideoItem(
-                                VideoListItem(
-                                    aid = firstRelated.aid,
-                                    cid = firstRelated.cid,
-                                    title = firstRelated.title,
-                                ),
-                            ),
-                        )
-                        return
-                    }
-                }
-                dev.frost819.newbv.data.datastore.ActionAfterPlay.PlayNext -> { /* 继续执行 */ }
+                else -> Unit
             }
-
-            val nextTarget = findNextPlayTarget()
-            if (nextTarget != null) {
-                startNextEpisodeCountdown(nextTarget)
+            val options = continuousPlaybackOptions()
+            val sequence = findNextPlayTarget(automatic = true)?.takeIf { options.allows(it.kind) }
+            val recommendation = currentRelatedCandidate()?.takeIf { options.recommendations }
+            val preferRelated = Prefs.actionAfterPlay == dev.frost819.newbv.data.datastore.ActionAfterPlay.PlayRelated
+            val candidate =
+                if (preferRelated && recommendation != null) {
+                    AutomaticCandidate.Related(recommendation)
+                } else if (sequence != null) {
+                    AutomaticCandidate.Sequence(sequence)
+                } else {
+                    recommendation?.let { AutomaticCandidate.Related(it) }
+                }
+            if (candidate != null) {
+                startNextEpisodeCountdown(candidate)
             } else {
-                viewModelScope.launch { _uiEffect.emit(PlayerUiEffect.FinishActivity) }
+                finishAutomaticPlayback()
             }
         }
 
@@ -684,18 +880,29 @@ class PlayerViewModel
          * 通过 [videoSwitchEvent] 通知 UI 层协调弹幕/字幕重载。
          */
         fun playNewVideo(newVideo: VideoListItem) {
+            invalidateAutomaticPlayback()
             videoPlayer?.pause()
 
             val state = _uiState.value
-            val shouldUpdateDetail = state.aid != newVideo.aid
-            val shouldUpdateList = videoInfoRepository.videoList.value.none { it.aid == newVideo.aid }
+            val isCourse = newVideo.courseSeasonId > 0L || newVideo.courseEpisodeId > 0L
+            val shouldUpdateDetail = state.aid != newVideo.aid || state.isCourse != isCourse
+            courseSwitchJob?.cancel()
+            loadVideoJob?.cancel()
+            val shouldUpdateList =
+                state.isCourse != isCourse ||
+                    videoInfoRepository.videoList.value.none { it.aid == newVideo.aid }
 
             syncProgress(viewModelScope)
 
             // 清空旧视频状态，防止新视频加载失败时残留旧数据
             playData = null
+            hasResolvedQuality = false
             stopSeekerUpdater()
             stopDebugInfoUpdater()
+
+            retryPositionMs = null
+            isResourceSwitchPending = true
+            _seekerState.update { SeekerState() }
 
             _uiState.update {
                 it.copy(
@@ -704,6 +911,26 @@ class PlayerViewModel
                     epid = newVideo.epid,
                     seasonId = newVideo.seasonId ?: 0,
                     title = newVideo.title,
+                    playbackSource =
+                        when {
+                            isCourse -> PlaybackSource.Course
+                            (newVideo.epid ?: 0) > 0 -> PlaybackSource.Pgc
+                            else -> PlaybackSource.Ugc
+                        },
+                    courseSeasonId = newVideo.courseSeasonId,
+                    courseEpisodeId = newVideo.courseEpisodeId,
+                    fromSeason = !isCourse && (newVideo.epid ?: 0) > 0,
+                    description = if (shouldUpdateDetail) "" else it.description,
+                    cover = if (shouldUpdateDetail) newVideo.cover else it.cover,
+                    durationMillis = if (shouldUpdateDetail) 0L else it.durationMillis,
+                    videoHeight = 0,
+                    videoWidth = 0,
+                    authorMid = if (shouldUpdateDetail) 0L else it.authorMid,
+                    authorName = if (shouldUpdateDetail) "" else it.authorName,
+                    authorAvatar = if (shouldUpdateDetail) "" else it.authorAvatar,
+                    playCount = if (shouldUpdateDetail) null else it.playCount,
+                    commentCount = if (shouldUpdateDetail) null else it.commentCount,
+                    publishTimeMillis = if (shouldUpdateDetail) null else it.publishTimeMillis,
                     lastPlayed = 0,
                     isBuffering = true,
                     playerState = PlayerState.Ready,
@@ -722,7 +949,7 @@ class PlayerViewModel
                     shortcutTipText = null,
                     mediaProfileState =
                         MediaProfileState(
-                            qualityId = Prefs.defaultQuality.code,
+                            qualityId = initialQualityId(),
                             videoCodec = Prefs.defaultVideoCodec,
                             audio = Prefs.defaultAudio,
                         ),
@@ -733,16 +960,51 @@ class PlayerViewModel
             // 通知 UI 层重载弹幕/字幕（非阻塞，避免卡住 playNewVideo）
             viewModelScope.launch { _videoSwitchEvent.emit(VideoSwitchEvent(newVideo.aid, newVideo.cid)) }
 
+            if (isCourse) {
+                courseSwitchJob =
+                    viewModelScope.launch {
+                        if (loadCourseDetail()) loadVideoWithResources()
+                    }
+                return
+            }
+
             // 异步加载详情 + 历史进度（不阻塞 playVideoWithResources）
             if (shouldUpdateDetail) {
                 viewModelScope.launch(Dispatchers.IO) {
                     videoInfoRepository.loadVideoDetail(newVideo.aid, getApiType())
                     // 仅当历史 cid 与当前播放 cid 一致时才应用断点续播
-                    val sharedState = videoInfoRepository.videoSharedState.value
+                    val detail = videoInfoRepository.videoDetail.value?.takeIf { it.aid == newVideo.aid }
+                    val sharedState = videoInfoRepository.videoSharedState.value?.takeIf { it.aid == newVideo.aid }
                     val historyCid = sharedState?.lastPlayedCid ?: 0L
                     val historyTime = sharedState?.lastPlayedTime ?: 0
-                    if (historyCid == newVideo.cid && historyTime > 0) {
-                        _uiState.update { it.copy(lastPlayed = historyTime) }
+                    _uiState.update { current ->
+                        if (current.aid != newVideo.aid || current.isCourse) return@update current
+                        current.copy(
+                            lastPlayed =
+                                if (current.cid == newVideo.cid &&
+                                    historyCid == newVideo.cid &&
+                                    historyTime > 0
+                                ) {
+                                    historyTime
+                                } else {
+                                    current.lastPlayed
+                                },
+                            authorMid = detail?.author?.mid ?: current.authorMid,
+                            authorName = detail?.author?.name ?: current.authorName,
+                            authorAvatar = detail?.author?.face ?: current.authorAvatar,
+                            playCount = detail?.stat?.view ?: current.playCount,
+                            commentCount = detail?.stat?.reply ?: current.commentCount,
+                            publishTimeMillis = detail?.publishDate?.time ?: current.publishTimeMillis,
+                            description = detail?.description ?: current.description,
+                            cover = detail?.cover ?: current.cover,
+                            durationMillis =
+                                detail
+                                    ?.pages
+                                    ?.firstOrNull { it.cid == current.cid }
+                                    ?.duration
+                                    ?.toLong()
+                                    ?.times(1_000L) ?: current.durationMillis,
+                        )
                     }
                 }
             }
@@ -759,11 +1021,64 @@ class PlayerViewModel
         }
 
         /**
+         * 重新解析并播放当前资源，保留分 P、当前媒体选择、倍速、弹幕状态和播放位置。
+         *
+         * 清除已耗尽的解码/CDN 回退候选，错误状态同样可以重试；资源加载失败时保留
+         * 待续播位置供下一次重试。有效会话和播放器尚未就绪时忽略调用。
+         */
+        fun retryPlayback() {
+            invalidateAutomaticPlayback()
+            val player = videoPlayer ?: return
+            val state = _uiState.value
+            if ((state.aid <= 0L || state.cid <= 0L) && (state.epid ?: 0) <= 0) return
+            val resumePosition =
+                retryPositionMs
+                    ?: state.lastPlayed
+                        .takeIf { it > 0 }
+                        ?.toLong()
+                        ?.times(1_000L)
+                    ?: player.currentPosition.takeIf { !isResourceSwitchPending && it > 0L }
+                    ?: _seekerState.value.currentTime.coerceAtLeast(0L)
+            courseSwitchJob?.cancel()
+            loadVideoJob?.cancel()
+            stopSeekerUpdater()
+            stopDebugInfoUpdater()
+            backToStartCountdownJob?.cancel()
+            playNextCountdownJob?.cancel()
+            previewTipCountdownJob?.cancel()
+            player.pause()
+            retryPositionMs = resumePosition.takeIf { it > 0L }
+            playData = null
+            resetDecodeFallbackState()
+            videoCdnCandidates = emptyList()
+            audioCdnCandidates = emptyList()
+            cdnFallbackIndex = 0
+            _uiState.update {
+                it.copy(
+                    lastPlayed = (resumePosition / 1_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    playerState = PlayerState.Ready,
+                    isBuffering = true,
+                    showBackToStart = false,
+                    showSkipToNextEp = false,
+                    showPreviewTip = false,
+                )
+            }
+            // 最高模式首次取流失败时，1080P 只是加载占位；已有实际轨道时仍保留手选画质。
+            val profile =
+                state.mediaProfileState.takeUnless {
+                    Prefs.defaultQuality == Resolution.HighestAvailable && !hasResolvedQuality
+                }
+            loadVideoWithResources(profile)
+        }
+
+        /**
          * 加载视频资源并开始播放。
          *
          * 并行加载：播放地址 + 弹幕 + 字幕 + 蒙版 + 缩略图 + 分 P。
          */
-        fun loadVideoWithResources() {
+        fun loadVideoWithResources() = loadVideoWithResources(preferredProfile = null)
+
+        private fun loadVideoWithResources(preferredProfile: MediaProfileState?) {
             val state = _uiState.value
             val aid = state.aid
             val cid = state.cid
@@ -773,9 +1088,10 @@ class PlayerViewModel
             loadVideoJob =
                 viewModelScope.launch(Dispatchers.IO) {
                     try {
-                        resolveUrlsAndPlay(aid, cid, epid ?: 0)
+                        if (state.isCourse && !loadCourseDetail()) return@launch
+                        resolveUrlsAndPlay(aid, cid, epid ?: 0, preferredProfile)
                         launch { updateVideoShot() }
-                        launch { updateVideoPages() }
+                        if (!state.isCourse) launch { updateVideoPages() }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -797,6 +1113,11 @@ class PlayerViewModel
         ) {
             val currentSpeed = _uiState.value.playSpeed
             val targetSpeed = speed ?: currentSpeed
+            if (!PlaybackSpeeds.isValid(targetSpeed)) return
+            if (speed != null) {
+                Prefs.lastPlaySpeed = targetSpeed
+                sessionSpeedInitialized = true
+            }
             if (!forceUpdate && currentSpeed == targetSpeed) return
             _uiState.update { it.copy(playSpeed = targetSpeed) }
             videoPlayer?.speed = targetSpeed
@@ -809,6 +1130,7 @@ class PlayerViewModel
 
         /** 切换循环播放。 */
         fun toggleLoop() {
+            invalidateAutomaticPlayback()
             _uiState.update { it.copy(isLooping = !it.isLooping) }
         }
 
@@ -818,6 +1140,7 @@ class PlayerViewModel
          * 如果当前正在播放，会暂停、重新解析 URL、恢复进度后继续播放。
          */
         fun updateMediaProfile(action: MediaProfileSettingAction) {
+            if (action is MediaProfileSettingAction.SetQuality && action.qualityId <= 0) return
             val old = _uiState.value.mediaProfileState
             val new =
                 when (action) {
@@ -826,6 +1149,7 @@ class PlayerViewModel
                     is MediaProfileSettingAction.SetAudio -> old.copy(audio = action.audio)
                 }
             if (old == new) return
+            invalidateAutomaticPlayback()
 
             // 用户手动切换，重置回退状态，避免误判为「已尝试」
             resetDecodeFallbackState()
@@ -949,7 +1273,10 @@ class PlayerViewModel
                                             codec = codec,
                                             width = track.width,
                                             height = track.height,
-                                            frameRate = track.frameRate.toFloatOrNull(),
+                                            frameRate =
+                                                parseFrameRate(
+                                                    track.frameRate,
+                                                )?.toFloat()?.takeIf { it.isFinite() },
                                             codecs = track.codecs,
                                         ),
                                     )
@@ -985,9 +1312,10 @@ class PlayerViewModel
             aid: Long,
             cid: Long,
             epid: Int = 0,
+            preferredProfile: MediaProfileState? = null,
         ) {
             try {
-                val mediaUrls = fetchMediaUrls(aid, cid, epid)
+                val mediaUrls = fetchMediaUrls(aid, cid, epid, preferredProfile)
                 withContext(Dispatchers.Main) { executePlayback(mediaUrls) }
             } catch (e: CancellationException) {
                 throw e
@@ -1001,8 +1329,9 @@ class PlayerViewModel
             aid: Long,
             cid: Long,
             epid: Int,
+            preferredProfile: MediaProfileState? = null,
         ): MediaUrls {
-            val config = loadPlaybackConfig(aid, cid, epid)
+            val config = loadPlaybackConfig(aid, cid, epid, preferredProfile)
             return resolveMediaUrls(config.qn, config.codec, config.audio)
                 ?: throw IllegalStateException("视频源解析失败")
         }
@@ -1011,10 +1340,31 @@ class PlayerViewModel
             aid: Long,
             cid: Long,
             epid: Int = 0,
+            preferredProfile: MediaProfileState? = null,
         ): PlaybackConfig {
             val apiType = getApiType()
-            val playData = fetchPlayData(aid, cid, epid, apiType)
+            val frameRateFilter = FrameRateFilter(Prefs.filterAbove60Fps, Prefs.filterAbove30Fps)
+            val originalData = fetchPlayData(aid, cid, epid, apiType)
+            currentCoroutineContext().ensureActive()
+            val playData = frameRateFilter.applyTo(originalData)
+            // 菜单、默认选择、手切、解码回退与最终 URL 兜底共用已过滤数据，不能暗中绕过策略。
             this.playData = playData
+            if (frameRateFilter.enabled && playData.dashVideos.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        availableQuality = emptyMap(),
+                        availableVideoCodec = emptyList(),
+                        availableAudio = emptyList(),
+                    )
+                }
+                error(
+                    if (originalData.dashVideos.isEmpty()) {
+                        "当前资源没有可用视频流"
+                    } else {
+                        "帧率过滤后无可用视频流，请调整过滤设置后重试"
+                    },
+                )
+            }
 
             val resolutionMap =
                 playData.dashVideos.associate { video ->
@@ -1028,17 +1378,23 @@ class PlayerViewModel
                     playData.flac?.let { add(Audio.fromCode(it.codecId)) }
                 }.distinct()
 
-            val requestedQualityId = calculateTargetQuality(resolutionMap.keys, Prefs.defaultQuality.code)
+            val requestedQualityId =
+                calculateTargetQuality(
+                    resolutionMap.keys,
+                    preferredProfile?.qualityId ?: Prefs.defaultQuality.code,
+                )
+            val preferredCodec = preferredProfile?.videoCodec ?: Prefs.defaultVideoCodec
             // 能力感知选流：目标画质优先、逐档降级；同档按编码偏好，取第一个本机可解码的组合
-            val candidate = pickProfile(requestedQualityId)
+            val candidate = pickProfile(requestedQualityId, preferredCodec)
             val targetQualityId = candidate?.quality ?: requestedQualityId
             val availableCodecs = codecsFor(targetQualityId)
             val targetCodec =
                 candidate?.codec
-                    ?: Prefs.defaultVideoCodec.takeIf { it in availableCodecs }
+                    ?: preferredCodec.takeIf { it in availableCodecs }
                     ?: availableCodecs.minByOrNull { it.ordinal }
-            val targetAudio = calculateTargetAudio(availableAudioList, Prefs.defaultAudio)
+            val targetAudio = calculateTargetAudio(availableAudioList, preferredProfile?.audio ?: Prefs.defaultAudio)
 
+            hasResolvedQuality = resolutionMap.containsKey(targetQualityId)
             _uiState.update {
                 it.copy(
                     availableQuality = resolutionMap,
@@ -1064,7 +1420,9 @@ class PlayerViewModel
             epid: Int,
             apiType: ApiType,
         ): PlayData =
-            if (_uiState.value.fromSeason) {
+            if (_uiState.value.isCourse) {
+                courseRepository.getPlayData(aid, cid, _uiState.value.courseEpisodeId)
+            } else if (_uiState.value.fromSeason) {
                 videoPlayRepository.getPgcPlayData(
                     aid = aid,
                     cid = cid,
@@ -1084,14 +1442,13 @@ class PlayerViewModel
                 videoPlayRepository.getPlayData(aid = aid, cid = cid, preferApiType = apiType)
             }
 
+        /** 取流前只提供具体画质占位，最高策略须等真实轨道返回后解析。 */
+        private fun initialQualityId(): Int = Prefs.defaultQuality.code.takeIf { it > 0 } ?: Resolution.R1080P.code
+
         private fun calculateTargetQuality(
             available: Set<Int>,
             default: Int,
-        ): Int {
-            if (available.contains(default)) return default
-            val sorted = available.sorted()
-            return sorted.findLast { it <= default } ?: sorted.firstOrNull() ?: 0
-        }
+        ): Int = orderQualities(available.toList(), default).firstOrNull() ?: Resolution.R1080P.code
 
         private fun calculateTargetAudio(
             available: List<Audio>,
@@ -1119,12 +1476,15 @@ class PlayerViewModel
         ): DashVideo? = playData?.let { findTrack(it, quality, codec) }
 
         /** 能力感知选流（对当前 [playData] 取）。 */
-        private fun pickProfile(requestedQualityId: Int): PlaybackCandidate? =
+        private fun pickProfile(
+            requestedQualityId: Int,
+            preferredCodec: VideoCodec = Prefs.defaultVideoCodec,
+        ): PlaybackCandidate? =
             playData?.let {
                 pickDecodableProfile(
                     data = it,
                     requestedQualityId = requestedQualityId,
-                    preferredCodec = Prefs.defaultVideoCodec,
+                    preferredCodec = preferredCodec,
                     capabilityProvider = videoCapabilityProvider,
                 )
             }
@@ -1192,6 +1552,7 @@ class PlayerViewModel
             player.playUrl(mediaUrls.videoUrl, mediaUrls.audioUrl)
             player.prepare()
             player.start()
+            isResourceSwitchPending = false
         }
 
         private suspend fun updateVideoShot() {
@@ -1216,6 +1577,8 @@ class PlayerViewModel
             updateLocal: Boolean = true,
             isDetaching: Boolean = false,
         ) {
+            // 新资源尚未成功交给播放器时，其进度仍属于旧分集，不得写入新分集的学习记录。
+            if (isResourceSwitchPending) return
             val player = videoPlayer ?: return
             val state = _uiState.value
             val currentTime = (player.currentPosition.coerceAtLeast(0) / 1000).toInt()
@@ -1228,7 +1591,11 @@ class PlayerViewModel
                 }
 
             if (updateLocal) {
-                videoInfoRepository.updateHistory(reportTime, state.cid)
+                if (state.isCourse) {
+                    courseRepository.rememberProgress(state.courseSeasonId, state.courseEpisodeId, reportTime)
+                } else {
+                    videoInfoRepository.updateHistory(reportTime, state.cid)
+                }
             }
 
             if (!Prefs.incognitoMode) {
@@ -1256,7 +1623,15 @@ class PlayerViewModel
         ) {
             try {
                 val apiType = getApiType()
-                if (!state.fromSeason) {
+                if (state.isCourse) {
+                    courseRepository.sendHeartbeat(
+                        state.aid,
+                        state.cid,
+                        state.courseEpisodeId,
+                        state.courseSeasonId,
+                        time,
+                    )
+                } else if (!state.fromSeason) {
                     videoPlayRepository.sendHeartbeat(
                         aid = state.aid,
                         cid = state.cid,
@@ -1284,7 +1659,8 @@ class PlayerViewModel
 
         private fun seekToLastPlayed() {
             // 历史接口和 UiState 以秒保存进度，播放器 seek API 使用毫秒。
-            val time = _uiState.value.lastPlayed.toLong() * 1000L
+            val time = retryPositionMs ?: (_uiState.value.lastPlayed.toLong() * 1000L)
+            retryPositionMs = null
             videoPlayer?.seekTo(time)
             _uiState.update { it.copy(showBackToStart = true) }
             backToStartCountdownJob?.cancel()
@@ -1312,12 +1688,12 @@ class PlayerViewModel
         }
 
         /**
-         * 启动调试信息轮询（仅 [Prefs.showPlayerDebugInfo] 开启时）。
+         * 启动调试信息轮询（仅当前会话的调试信息开关开启时）。
          *
          * 独立于 seekerUpdater，以 500ms 间隔运行，避免无谓开销。
          */
         private fun startDebugInfoUpdater() {
-            if (!Prefs.showPlayerDebugInfo) return
+            if (!_uiState.value.debugInfoEnabled || videoPlayer == null) return
             if (debugInfoUpdateJob?.isActive == true) return
             debugInfoUpdateJob =
                 viewModelScope.launch(Dispatchers.Main) {
@@ -1401,55 +1777,142 @@ class PlayerViewModel
             return true
         }
 
-        private fun findNextPlayTarget(): NextPlayTarget? {
+        private fun findNextPlayTarget(automatic: Boolean = false): ContinuousPlaybackTarget? =
+            findNeighborPlayback(
+                _uiState.value,
+                videoInfoRepository.videoList.value,
+                1,
+                allowParentFallback = !automatic,
+            )
+
+        private fun findPreviousPlayTarget(): ContinuousPlaybackTarget? =
+            findNeighborPlayback(_uiState.value, videoInfoRepository.videoList.value, -1)
+
+        private fun continuousPlaybackOptions(): ContinuousPlaybackOptions =
+            ContinuousPlaybackOptions(
+                Prefs.continuousEpisodes,
+                Prefs.continuousCollections,
+                Prefs.continuousRecommendations,
+            )
+
+        private fun currentRelatedCandidate(): RelatedVideo? {
             val state = _uiState.value
-            val videoList = videoInfoRepository.videoList.value
-            val index = videoList.indexOfFirst { it.aid == state.aid }
-            if (index == -1) return null
-
-            val current = videoList.getOrNull(index)
-            if (current?.ugcPages?.isNotEmpty() == true) {
-                val innerIndex = current.ugcPages.indexOfFirst { it.cid == state.cid }
-                if (innerIndex != -1 && innerIndex + 1 < current.ugcPages.size) {
-                    return NextPlayTarget.UgcPage(current, current.ugcPages[innerIndex + 1])
-                }
-            }
-            if (index + 1 < videoList.size) return NextPlayTarget.VideoItem(videoList[index + 1])
-            return null
-        }
-
-        private fun findPreviousPlayTarget(): NextPlayTarget? {
-            val state = _uiState.value
-            val videoList = videoInfoRepository.videoList.value
-            val index = videoList.indexOfFirst { it.aid == state.aid }
-            if (index == -1) return null
-
-            val current = videoList.getOrNull(index)
-            if (current?.ugcPages?.isNotEmpty() == true) {
-                val innerIndex = current.ugcPages.indexOfFirst { it.cid == state.cid }
-                if (innerIndex > 0) return NextPlayTarget.UgcPage(current, current.ugcPages[innerIndex - 1])
-            }
-            if (index > 0) {
-                val prev = videoList[index - 1]
-                val prevLastPage = prev.ugcPages?.lastOrNull()
-                return if (prevLastPage != null) {
-                    NextPlayTarget.UgcPage(prev, prevLastPage)
+            if (state.isCourse || state.isPgc || state.aid <= 0L) return null
+            if (videoInfoRepository.videoDetail.value?.aid != state.aid) return null
+            return videoInfoRepository.relatedVideos.value.firstOrNull { related ->
+                if (related.jumpToSeason || (related.epid ?: 0) > 0) {
+                    (related.epid ?: 0) > 0
                 } else {
-                    NextPlayTarget.VideoItem(prev)
+                    related.aid > 0L && related.aid != state.aid
                 }
             }
-            return null
         }
 
-        private fun startNextEpisodeCountdown(target: NextPlayTarget) {
+        private fun invalidateAutomaticPlayback() {
+            automaticPlaybackGeneration++
             playNextCountdownJob?.cancel()
+            playNextCountdownJob = null
+            automaticFinishJob?.cancel()
+            automaticFinishJob = null
+            _uiState.update { it.copy(showSkipToNextEp = false) }
+        }
+
+        private fun finishAutomaticPlayback() {
+            val generation = automaticPlaybackGeneration
+            val identity = _uiState.value.resourceIdentity()
+            val action = Prefs.actionAfterPlay
+            automaticFinishJob =
+                viewModelScope.launch {
+                    if (automaticPlaybackIsCurrent(generation, identity, action)) {
+                        _uiEffect.emit(PlayerUiEffect.FinishActivity)
+                    }
+                }
+        }
+
+        private fun automaticPlaybackIsCurrent(
+            generation: Long,
+            identity: PlaybackResourceIdentity,
+            action: dev.frost819.newbv.data.datastore.ActionAfterPlay,
+        ): Boolean {
+            val state = _uiState.value
+            return generation == automaticPlaybackGeneration &&
+                state.resourceIdentity() == identity &&
+                !state.isLooping &&
+                Prefs.actionAfterPlay == action
+        }
+
+        private fun candidateStillMatches(candidate: AutomaticCandidate): Boolean =
+            when (candidate) {
+                is AutomaticCandidate.Sequence -> findNextPlayTarget(automatic = true) == candidate.target
+                is AutomaticCandidate.Related ->
+                    currentRelatedCandidate()?.let {
+                        it.aid == candidate.video.aid &&
+                            it.cid == candidate.video.cid &&
+                            it.epid == candidate.video.epid
+                    } == true
+            }
+
+        private fun startNextEpisodeCountdown(candidate: AutomaticCandidate) {
+            val generation = automaticPlaybackGeneration
+            val identity = _uiState.value.resourceIdentity()
+            val action = Prefs.actionAfterPlay
             playNextCountdownJob =
                 viewModelScope.launch {
                     _uiState.update { it.copy(showSkipToNextEp = true) }
-                    delay(PlayerConstants.COUNTDOWN_DURATION_MS)
-                    playNextTarget(target)
-                    _uiState.update { it.copy(showSkipToNextEp = false) }
+                    try {
+                        delay(PlayerConstants.COUNTDOWN_DURATION_MS)
+                        if (!automaticPlaybackIsCurrent(generation, identity, action)) return@launch
+                        if (!continuousPlaybackOptions().allows(candidate.kind) ||
+                            !candidateStillMatches(candidate)
+                        ) {
+                            return@launch
+                        }
+                        val resolution =
+                            if (candidate is AutomaticCandidate.Related) {
+                                withTimeout(
+                                    15_000L,
+                                ) { videoInfoRepository.resolveRelatedPlayback(candidate.video, getApiType()) }
+                            } else {
+                                null
+                            }
+                        if (!automaticPlaybackIsCurrent(generation, identity, action)) return@launch
+                        if (!continuousPlaybackOptions().allows(candidate.kind) ||
+                            !candidateStillMatches(candidate)
+                        ) {
+                            return@launch
+                        }
+                        playNextCountdownJob = null
+                        _uiState.update { it.copy(showSkipToNextEp = false) }
+                        if (resolution != null) {
+                            videoInfoRepository.updateVideoList(resolution.queue)
+                            resolution.pgcSubType?.let { subType -> _uiState.update { it.copy(subType = subType) } }
+                            playNewVideo(resolution.target)
+                        } else if (candidate is AutomaticCandidate.Sequence) {
+                            playNextTarget(candidate.target)
+                        }
+                    } catch (error: TimeoutCancellationException) {
+                        reportAutomaticFailure(error, generation, identity, action)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        reportAutomaticFailure(error, generation, identity, action)
+                    } finally {
+                        if (generation == automaticPlaybackGeneration) {
+                            _uiState.update { it.copy(showSkipToNextEp = false) }
+                        }
+                    }
                 }
+        }
+
+        private suspend fun reportAutomaticFailure(
+            error: Exception,
+            generation: Long,
+            identity: PlaybackResourceIdentity,
+            action: dev.frost819.newbv.data.datastore.ActionAfterPlay,
+        ) {
+            if (!automaticPlaybackIsCurrent(generation, identity, action)) return
+            logger.error(error) { "Automatic playback target could not be resolved" }
+            _uiEffect.emit(PlayerUiEffect.ShowToast("连播视频加载失败，请手动选择"))
         }
 
         private fun startShowPreviewTipCountdown() {
@@ -1462,42 +1925,24 @@ class PlayerViewModel
                 }
         }
 
-        private fun playNextTarget(target: NextPlayTarget) {
-            when (target) {
-                is NextPlayTarget.UgcPage ->
-                    playNewVideo(
-                        VideoListItem(aid = target.parentVideo.aid, cid = target.page.cid, title = target.title),
-                    )
-                is NextPlayTarget.VideoItem ->
-                    playNewVideo(
-                        VideoListItem(
-                            aid = target.video.aid,
-                            cid = target.video.cid,
-                            title = target.title,
-                            epid = target.video.epid,
-                            seasonId = target.video.seasonId,
-                        ),
-                    )
-            }
-        }
+        private fun playNextTarget(target: ContinuousPlaybackTarget) = playNewVideo(target.video)
 
         /** 将 DataApiType 映射为 bili-api 的 ApiType。 */
         private fun getApiType(): ApiType = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web
 
-        private sealed interface NextPlayTarget {
-            val title: String
+        private sealed interface AutomaticCandidate {
+            val kind: ContinuousPlaybackKind
 
-            data class UgcPage(
-                val parentVideo: VideoListItem,
-                val page: VideoPage,
-            ) : NextPlayTarget {
-                override val title: String = page.title
+            data class Sequence(
+                val target: ContinuousPlaybackTarget,
+            ) : AutomaticCandidate {
+                override val kind = target.kind
             }
 
-            data class VideoItem(
-                val video: VideoListItem,
-            ) : NextPlayTarget {
-                override val title: String = video.title
+            data class Related(
+                val video: RelatedVideo,
+            ) : AutomaticCandidate {
+                override val kind = ContinuousPlaybackKind.Recommendation
             }
         }
 

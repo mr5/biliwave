@@ -1,7 +1,7 @@
 package dev.frost819.newbv.app.ui.screen.player
 
-import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +43,7 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
         val videoListViewModel: VideoListViewModel = hiltViewModel()
 
         // 初始化播放器状态 + 加载视频资源（顺序执行，避免竞态）
-        LaunchedEffect(route.aid) {
+        LaunchedEffect(route.aid, route.cid, route.courseSeasonId, route.courseEpisodeId) {
             // 1. 设置播放状态（aid/cid/title 等）
             playerViewModel.init(
                 aid = route.aid,
@@ -55,6 +55,9 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
                 subType = 0,
                 seasonId = 0,
                 authorName = "",
+                courseSeasonId = route.courseSeasonId,
+                courseEpisodeId = route.courseEpisodeId,
+                cover = route.cover,
             )
             // 2. 设置当前视频 aid（过滤 repository 数据，防止叠加打开错位）
             videoListViewModel.setCurrentAid(route.aid)
@@ -64,7 +67,11 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
             danmakuViewModel.init()
             // 5. 加载视频详情（获取正确 cid、相关视频、历史进度）
             //    仅当历史 cid 与当前 cid 一致时才应用断点续播
-            playerViewModel.loadVideoDetail(route.aid, route.bvid)
+            if (route.courseSeasonId > 0L || route.courseEpisodeId > 0L) {
+                if (!playerViewModel.loadCourseDetail()) return@LaunchedEffect
+            } else {
+                playerViewModel.loadVideoDetail(route.aid, route.bvid)
+            }
             // 6. 使用正确的 cid 加载弹幕、字幕（route.cid 可能为 0，需从详情获取）
             //    弹幕分段加载按历史进度（秒 → 毫秒）定位初始分段
             val actualCid = playerViewModel.uiState.value.cid
@@ -165,7 +172,7 @@ fun NavGraphBuilder.livePlayerScreen(navController: NavController) {
  */
 @Composable
 private fun PlayerWindowEffect(keepScreenOn: Boolean) {
-    val window = (LocalContext.current as? Activity)?.window
+    val window = LocalActivity.current?.window
 
     // 全屏 + 隐藏系统栏
     DisposableEffect(window) {

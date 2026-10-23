@@ -68,13 +68,13 @@ fun RecommendScreen(
         modifier = modifier,
         state = gridState,
         columns = GridCells.Fixed(4),
-        contentPadding = PaddingValues(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(33.dp),
+        verticalArrangement = Arrangement.spacedBy(25.dp),
     ) {
         itemsIndexed(
             items = state.recommendItems,
-            key = { index, _ -> index },
+            key = { index, item -> "${item.aid}_$index" },
         ) { index, item ->
             val cardData =
                 remember(item) {
@@ -88,11 +88,12 @@ fun RecommendScreen(
                         timeString = (item.duration * 1000L).formatHourMinSec(),
                         upName = item.author,
                         upMid = item.authorMid,
+                        upAvatar = item.authorAvatar,
                         pubTime = item.pubTime,
                     )
                 }
             SmallVideoCard(
-                modifier = Modifier.focusSaverItem(focusSaver, "rcmd_$index"),
+                modifier = Modifier.focusSaverItem(focusSaver, "rcmd_${item.aid}_$index"),
                 data = cardData,
                 onClick = {
                     navController.navigateFromVideoCard(cardData)

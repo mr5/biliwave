@@ -80,6 +80,7 @@ class HistoryEntityTest {
         assertThat(item.title).isEqualTo("测试视频")
         assertThat(item.cover).isEqualTo("http://cover.test")
         assertThat(item.author).isEqualTo("UP主")
+        assertThat(item.authorAvatar).isEqualTo("http://face.test")
         assertThat(item.mid).isEqualTo(12345L)
         assertThat(item.duration).isEqualTo(300)
         assertThat(item.progress).isEqualTo(120)
@@ -93,6 +94,13 @@ class HistoryEntityTest {
         val item = HistoryItem.fromHistoryItem(httpItem)
 
         assertThat(item.type).isEqualTo(HistoryItemType.Pgc)
+    }
+
+    @Test
+    fun `fromHistoryItem without an author avatar keeps null fallback`() {
+        val item = HistoryItem.fromHistoryItem(fakeHistoryItem(business = "archive").copy(authorFace = ""))
+
+        assertThat(item.authorAvatar).isNull()
     }
 
     @Test

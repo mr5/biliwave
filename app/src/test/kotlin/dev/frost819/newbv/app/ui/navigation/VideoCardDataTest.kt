@@ -3,6 +3,7 @@ package dev.frost819.newbv.app.ui.navigation
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
 import dev.frost819.newbv.app.ui.component.videocard.isPgc
+import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import org.junit.jupiter.api.Test
 
@@ -26,6 +27,28 @@ class VideoCardDataTest {
         val ugc = VideoCardData.fromRelatedVideo(related(epid = 123, jumpToSeason = false))
         assertThat(ugc.epid).isNull()
         assertThat(ugc.cid).isEqualTo(999L)
+    }
+
+    @Test
+    fun `existing video card calls keep avatar optional`() {
+        assertThat(videoCard(epid = null).upAvatar).isNull()
+    }
+
+    @Test
+    fun `related video preserves a real creator avatar`() {
+        val source =
+            related(epid = null, jumpToSeason = false).copy(
+                author = Author(mid = 1L, name = "UP", face = "https://example.com/avatar.png"),
+            )
+
+        assertThat(VideoCardData.fromRelatedVideo(source).upAvatar).isEqualTo("https://example.com/avatar.png")
+    }
+
+    @Test
+    fun `related video without creator avatar falls back gracefully`() {
+        val source = related(epid = null, jumpToSeason = false).copy(author = Author(1L, "UP", ""))
+
+        assertThat(VideoCardData.fromRelatedVideo(source).upAvatar).isNull()
     }
 
     private fun videoCard(epid: Int?): VideoCardData =

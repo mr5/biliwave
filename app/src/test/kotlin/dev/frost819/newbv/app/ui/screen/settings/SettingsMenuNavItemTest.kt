@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test
  */
 class SettingsMenuNavItemTest {
     @Test
-    fun enum_hasSixEntries() {
-        assertThat(SettingsMenuNavItem.entries).hasSize(6)
+    fun enum_keepsOriginalEightAndAppendsDanmakuSettings() {
+        assertThat(SettingsMenuNavItem.entries).hasSize(9)
     }
 
     @Test
@@ -20,6 +20,9 @@ class SettingsMenuNavItemTest {
         assertThat(SettingsMenuNavItem.entries[3]).isEqualTo(SettingsMenuNavItem.Storage)
         assertThat(SettingsMenuNavItem.entries[4]).isEqualTo(SettingsMenuNavItem.Info)
         assertThat(SettingsMenuNavItem.entries[5]).isEqualTo(SettingsMenuNavItem.About)
+        assertThat(SettingsMenuNavItem.entries[6]).isEqualTo(SettingsMenuNavItem.Subtitle)
+        assertThat(SettingsMenuNavItem.entries[7]).isEqualTo(SettingsMenuNavItem.Continuous)
+        assertThat(SettingsMenuNavItem.entries[8]).isEqualTo(SettingsMenuNavItem.Danmaku)
     }
 
     @Test
@@ -37,5 +40,8 @@ class SettingsMenuNavItemTest {
         assertThat(SettingsMenuNavItem.Storage.displayName).isEqualTo("存储管理")
         assertThat(SettingsMenuNavItem.Info.displayName).isEqualTo("设备信息")
         assertThat(SettingsMenuNavItem.About.displayName).isEqualTo("关于")
+        assertThat(SettingsMenuNavItem.Subtitle.displayName).isEqualTo("字幕设置")
+        assertThat(SettingsMenuNavItem.Continuous.displayName).isEqualTo("连播设置")
+        assertThat(SettingsMenuNavItem.Danmaku.displayName).isEqualTo("弹幕设置")
     }
 }

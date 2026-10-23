@@ -2,6 +2,7 @@ package dev.frost819.newbv.app.util
 
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
+import dev.frost819.newbv.data.datastore.Resolution
 import dev.frost819.newbv.data.datastore.VideoCodec
 
 /** 可选的「画质 + 编码」组合。 */
@@ -38,6 +39,7 @@ fun collectCodecs(
 /**
  * 画质遍历顺序。
  *
+ * - 最高可用策略：全部真实正数 qn 从高到低，策略标识本身不进入候选。
  * - 存在不高于目标的画质时：只按**从高到低**遍历这些低档位。更高画质需求更大，
  *   低档位都解不了时更高档位更不可能成功，故不纳入。
  * - 可用画质**全部高于目标**时：按**从低到高**遍历，最低者最接近目标且解码风险最小。
@@ -47,6 +49,7 @@ fun orderQualities(
     requested: Int,
 ): List<Int> {
     val sorted = available.filter { it > 0 }.distinct().sorted()
+    if (requested == Resolution.HighestAvailable.code) return sorted.asReversed()
     val atOrBelow = sorted.filter { it <= requested }.sortedDescending()
     return atOrBelow.ifEmpty { sorted }
 }
@@ -104,7 +107,7 @@ fun pickDecodableProfile(
                     codec = codec,
                     width = track.width,
                     height = track.height,
-                    frameRate = track.frameRate.toFloatOrNull(),
+                    frameRate = parseFrameRate(track.frameRate)?.toFloat()?.takeIf { it.isFinite() },
                     codecs = track.codecs,
                 )
             if (capabilityProvider.isDecodable(profile)) {

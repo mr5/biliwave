@@ -3,6 +3,7 @@ package dev.frost819.newbv.app.util
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
+import dev.frost819.newbv.data.datastore.Resolution
 import dev.frost819.newbv.data.datastore.VideoCodec
 import org.junit.jupiter.api.Test
 
@@ -37,7 +38,10 @@ class PlaybackSelectionTest {
     ) = PlayData(dashVideos = videos, dashAudios = emptyList(), codec = codec)
 
     private fun capability(vararg decodable: VideoCodec): VideoCapabilityProvider =
-        capabilityByProfile { it.codec in decodable }
+        capabilityByProfile {
+            it.codec in
+                decodable
+        }
 
     private fun capabilityByProfile(predicate: (VideoDecodeProfile) -> Boolean): VideoCapabilityProvider =
         object : VideoCapabilityProvider {
@@ -79,6 +83,14 @@ class PlaybackSelectionTest {
     fun `orderQualities all above desired picks lowest first`() {
         // 无 <=80 的档位，全部高于目标 → 从低到高
         assertThat(orderQualities(listOf(120, 127), 80)).containsExactly(120, 127).inOrder()
+    }
+
+    @Test
+    fun `highest policy orders actual positive qualities descending without adding a fixed 8k candidate`() {
+        assertThat(orderQualities(listOf(64, 0, 120, 80, -1, 120), Resolution.HighestAvailable.code))
+            .containsExactly(120, 80, 64)
+            .inOrder()
+        assertThat(orderQualities(listOf(0, -1), Resolution.HighestAvailable.code)).isEmpty()
     }
 
     @Test
@@ -202,5 +214,55 @@ class PlaybackSelectionTest {
         assertThat(trackMatchesCodec(dashVideo(80, 7, "avc1.640028"), VideoCodec.HEVC)).isFalse()
         // codecs 为空时用 codecId 兜底
         assertThat(trackMatchesCodec(dashVideo(80, 12, ""), VideoCodec.HEVC)).isTrue()
+    }
+
+    @Test
+    fun `HEVC preference selects HEVC and falls back when it is unavailable`() {
+        val avc = dashVideo(80, 7, "avc1.640028")
+        val hevc = dashVideo(80, 12, "hev1.1.6.L120.90")
+        assertThat(
+            pickDecodableProfile(
+                playData(listOf(avc, hevc)),
+                80,
+                VideoCodec.HEVC,
+                capability(VideoCodec.AVC, VideoCodec.HEVC),
+            ),
+        ).isEqualTo(PlaybackCandidate(80, VideoCodec.HEVC))
+        assertThat(pickDecodableProfile(playData(listOf(avc)), 80, VideoCodec.HEVC, capability(VideoCodec.AVC)))
+            .isEqualTo(PlaybackCandidate(80, VideoCodec.AVC))
+    }
+
+    @Test
+    fun `fractional frame rate reaches capability provider instead of being reported unknown`() {
+        var inspected: Float? = null
+        val provider =
+            capabilityByProfile {
+                inspected = it.frameRate
+                true
+            }
+        pickDecodableProfile(
+            playData(listOf(dashVideo(80, 7, "avc1.640028", frameRate = "60000/1001"))),
+            80,
+            VideoCodec.AVC,
+            provider,
+        )
+        assertThat(inspected).isNotNull()
+        assertThat(requireNotNull(inspected)).isWithin(0.0001f).of(59.94006f)
+    }
+
+    @Test
+    fun `filtered quality and codec cannot be recovered by default profile selection`() {
+        val source =
+            playData(
+                listOf(
+                    dashVideo(120, 7, "avc1.640034", frameRate = "120"),
+                    dashVideo(80, 7, "avc1.640028", frameRate = "60"),
+                    dashVideo(80, 12, "hev1.1.6.L120.90", frameRate = "30"),
+                ),
+                codec = mapOf(80 to listOf("avc1", "hev1")),
+            )
+        val filtered = FrameRateFilter(above30 = true).applyTo(source)
+        assertThat(pickDecodableProfile(filtered, 120, VideoCodec.AVC, capability(VideoCodec.AVC, VideoCodec.HEVC)))
+            .isEqualTo(PlaybackCandidate(80, VideoCodec.HEVC))
     }
 }

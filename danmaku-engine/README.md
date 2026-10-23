@@ -16,6 +16,7 @@
 | 修改 | 位置 | 说明 |
 |---|---|---|
 | 新增 `clearData()` | `ui/DanmakuPlayer.kt`、`ecs/system/DataSystem.kt` | 清空数据列表、待处理队列、id 去重集合、当前切片窗口并移除全部实体；切视频时必须调用它清数据 |
+| 原生字体注入 | `ui/DanmakuPlayer.kt`、`render/SimpleRenderer.kt` | `updateTypefaces()` 同时供测量和描边 / 填充绘制使用；同一实例不失效，切换时升级测量 / 布局 / bitmap 版本。高度缓存按字体实例与字号隔离且限制在单个渲染器内，避免跨字体 / 字重沿用高度 |
 | `BuildConfig` 包名 | `ext/Trace.kt` | 构建配置类由模块 namespace `dev.frost819.newbv.danmaku.engine` 生成 |
 | 代码风格统一 | 全模块 | 已按项目 ktlint 规则格式化（4 空格缩进等），与上游 2 空格风格存在纯格式差异；逻辑一致 |
 | detekt 适配 | `RenderSystem.kt`、`OrderedRangeList.kt`、`CacheManager.kt`、`DrawingCache.kt` 等 | 复杂条件拆分、printStackTrace 改 Log、外部 API vararg 透传的 `@Suppress`（带注释） |

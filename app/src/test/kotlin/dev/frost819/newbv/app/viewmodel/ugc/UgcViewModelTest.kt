@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.viewmodel.ugc
 
+import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
 import dev.frost819.newbv.biliapi.entity.ugc.UgcTypeV2
@@ -9,12 +10,18 @@ import dev.frost819.newbv.biliapi.repositories.UgcRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -40,6 +47,7 @@ class UgcViewModelTest {
 
     @AfterEach
     fun tearDown() {
+        if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -296,5 +304,65 @@ class UgcViewModelTest {
                 viewModel.uiState.value.items[2]
                     .aid,
             ).isEqualTo(3)
+        }
+
+    @Test
+    fun `user refresh returns failure then retries the same region first page with empty success`() =
+        runTest(testDispatcher) {
+            coEvery { ugcRepository.getRegionFeedRcmd(any(), any()) } returns
+                fakeFeedData(listOf(fakeUgcItem(1)), true, 2)
+            viewModel = UgcViewModel(ugcRepository)
+            advanceUntilIdle()
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) } throws IOException("offline")
+            assertThat(viewModel.refreshForUser(UgcTypeV2.Music)).isFalse()
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) } returns
+                fakeFeedData(emptyList(), false, 2)
+            assertThat(viewModel.refreshForUser(UgcTypeV2.Music)).isTrue()
+            assertThat(viewModel.uiState.value.items).isEmpty()
+            assertThat(viewModel.uiState.value.error).isFalse()
+            coVerify(exactly = 2) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, UgcFeedPage()) }
+        }
+
+    @Test
+    fun `user region refresh isolates an uncancellable old first page`() =
+        runTest(testDispatcher) {
+            val old = CompletableDeferred<UgcFeedData>()
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, any()) } coAnswers {
+                withContext(NonCancellable) { old.await() }
+            }
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) } returns
+                fakeFeedData(listOf(fakeUgcItem(100)), false, 2)
+            viewModel = UgcViewModel(ugcRepository)
+            try {
+                runCurrent()
+                assertThat(viewModel.refreshForUser(UgcTypeV2.Music)).isTrue()
+                old.complete(fakeFeedData(listOf(fakeUgcItem(999)), true, 99))
+                advanceUntilIdle()
+                assertThat(
+                    viewModel.uiState.value.items
+                        .map { it.aid },
+                ).containsExactly(100L)
+                assertThat(viewModel.uiState.value.loading).isFalse()
+            } finally {
+                old.complete(fakeFeedData(emptyList(), false, 2))
+            }
+        }
+
+    @Test
+    fun `user region refresh is awaitable and cancellation is not a successful refresh`() =
+        runTest(testDispatcher) {
+            coEvery { ugcRepository.getRegionFeedRcmd(any(), any()) } returns fakeFeedData(emptyList(), false, 2)
+            viewModel = UgcViewModel(ugcRepository)
+            advanceUntilIdle()
+            val response = CompletableDeferred<UgcFeedData>()
+            coEvery { ugcRepository.getRegionFeedRcmd(any(), any()) } coAnswers { response.await() }
+            val refresh = async { viewModel.refreshForUser() }
+            runCurrent()
+            assertThat(refresh.isCompleted).isFalse()
+            refresh.cancel()
+            runCurrent()
+            assertThat(refresh.isCancelled).isTrue()
+            assertThat(viewModel.uiState.value.loading).isFalse()
+            assertThat(viewModel.uiState.value.error).isFalse()
         }
 }

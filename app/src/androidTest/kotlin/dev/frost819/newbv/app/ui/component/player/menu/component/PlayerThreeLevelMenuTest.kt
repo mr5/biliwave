@@ -4,10 +4,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.tv.material3.Text
@@ -27,6 +37,7 @@ import androidx.tv.material3.MaterialTheme as TvMaterialTheme
  * 以及非空时默认选中第一项并渲染。
  */
 @RunWith(AndroidJUnit4::class)
+@OptIn(ExperimentalTestApi::class)
 class PlayerThreeLevelMenuTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -85,5 +96,36 @@ class PlayerThreeLevelMenuTest {
         composeRule.onNodeWithText("A").assertIsDisplayed()
         composeRule.onNodeWithText("B").assertIsDisplayed()
         composeRule.onNodeWithText("value-A").assertIsDisplayed()
+    }
+
+    @Test
+    fun confirmingCategory_entersValues_andRightRestoresTheCategory() {
+        composeRule.setContent {
+            var focusState by remember { mutableStateOf(MenuFocusState.Menu) }
+            TvMaterialTheme {
+                CompositionLocalProvider(LocalMenuFocusStateData provides MenuFocusStateData(focusState)) {
+                    PlayerThreeLevelMenu(
+                        categories = listOf("分辨率", "编码"),
+                        categoryLabel = { it },
+                        onFocusStateChange = { focusState = it },
+                    ) { _, modifier, backToMenu ->
+                        RadioMenuList(
+                            modifier = modifier,
+                            items = listOf("1080P", "720P"),
+                            onSelectedChanged = {},
+                            onFocusBackToParent = backToMenu,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("分辨率").requestFocus()
+        composeRule.onNodeWithText("分辨率").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1080P").assertIsFocused()
+        composeRule.onNodeWithText("1080P").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("分辨率").assertIsFocused()
     }
 }

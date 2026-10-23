@@ -20,7 +20,9 @@ import dev.frost819.newbv.biliapi.entity.danmaku.DanmakuMeta
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
 import dev.frost819.newbv.biliapi.repositories.VideoPlayRepository
 import dev.frost819.newbv.core.log.Loggers
+import dev.frost819.newbv.danmaku.config.DanmakuMaskStatus
 import dev.frost819.newbv.danmaku.config.DanmakuState
+import dev.frost819.newbv.data.datastore.DanmakuPreferences
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +35,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import kotlin.math.abs
@@ -87,25 +91,18 @@ class DanmakuViewModel
         private var danmakuConfig = DanmakuConfig()
         private val danmakuTypeFilter = TypeFilter()
 
-        private val _danmakuState =
-            MutableStateFlow(
-                DanmakuState(
-                    scale = Prefs.defaultDanmakuScale,
-                    opacity = Prefs.defaultDanmakuOpacity,
-                    area = Prefs.defaultDanmakuArea,
-                    speedFactor = Prefs.defaultDanmakuSpeedFactor,
-                    maskEnabled = Prefs.defaultDanmakuMask,
-                    enabledTypes = Prefs.defaultDanmakuTypes.map { it.toDanmakuEntity() },
-                ),
-            )
+        private val _danmakuState = MutableStateFlow(readPreferences())
         val danmakuState = _danmakuState.asStateFlow()
 
         /** 弹幕防遮挡蒙版数据，由 [loadDanmakuMask] 加载后存储。 */
         private val _danmakuMask = MutableStateFlow<DanmakuMask?>(null)
         val danmakuMask = _danmakuMask.asStateFlow()
 
-        /** 蒙版请求独立于弹幕数据请求，切集时 cancel 旧请求即可。 */
+        /** 蒙版请求独立于弹幕数据；取消、代际与资源身份共同隔离旧结果。 */
         private var maskFetchJob: Job? = null
+        private var maskGeneration = 0L
+        private var maskAid = 0L
+        private var maskCid = 0L
 
         // === 分段加载状态 ===
 
@@ -144,14 +141,16 @@ class DanmakuViewModel
 
         /** 初始化弹幕播放器。 */
         fun init() {
+            invalidateMaskRequest()
+            danmakuPlayer?.release()
             danmakuPlayer = DanmakuPlayer(SimpleRenderer())
-            initDanmakuConfig()
+            restorePreferences()
         }
 
         /** 释放弹幕播放器资源。 */
         fun release() {
-            maskFetchJob?.cancel()
-            maskFetchJob = null
+            invalidateMaskRequest()
+            loadGeneration++
             segmentWatchJob?.cancel()
             segmentWatchJob = null
             danmakuPlayer?.release()
@@ -166,8 +165,7 @@ class DanmakuViewModel
          * 调用后应接着 [loadDanmaku] 加载新视频的弹幕。
          */
         fun clearDanmaku() {
-            maskFetchJob?.cancel()
-            maskFetchJob = null
+            invalidateMaskRequest()
             segmentWatchJob?.cancel()
             segmentWatchJob = null
             loadGeneration++
@@ -411,7 +409,15 @@ class DanmakuViewModel
             aid: Long,
             cid: Long,
         ) {
-            maskFetchJob?.cancel()
+            invalidateMaskRequest()
+            maskAid = aid
+            maskCid = cid
+            if (aid <= 0L || cid <= 0L) {
+                _danmakuState.update { it.copy(maskStatus = DanmakuMaskStatus.Unavailable) }
+                return
+            }
+            val generation = maskGeneration
+            _danmakuState.update { it.copy(maskStatus = DanmakuMaskStatus.Loading) }
             maskFetchJob =
                 viewModelScope.launch(Dispatchers.IO) {
                     try {
@@ -423,14 +429,55 @@ class DanmakuViewModel
                                     preferApiType = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web,
                                 )
                             }
-                        _danmakuMask.update { mask }
+                        applyMaskResult(
+                            generation,
+                            aid,
+                            cid,
+                            mask,
+                            if (mask == null) DanmakuMaskStatus.Unavailable else DanmakuMaskStatus.Ready,
+                        )
                         logger.info { "Load danmaku mask segments: ${mask?.segmentCount ?: 0}" }
+                    } catch (e: TimeoutCancellationException) {
+                        applyMaskResult(generation, aid, cid, null, DanmakuMaskStatus.Error)
+                        logger.warn { "Load danmaku mask timed out: $e" }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
+                        applyMaskResult(generation, aid, cid, null, DanmakuMaskStatus.Error)
                         logger.warn { "Load danmaku mask failed: $e" }
                     }
                 }
+        }
+
+        private suspend fun applyMaskResult(
+            generation: Long,
+            aid: Long,
+            cid: Long,
+            mask: DanmakuMask?,
+            status: DanmakuMaskStatus,
+        ) {
+            // Commit on the same dispatcher as clear/switch/release, after cancellation has been checked.
+            withContext(Dispatchers.Main.immediate) {
+                if (!isActive || !isCurrentMask(generation, aid, cid)) return@withContext
+                _danmakuMask.value = mask
+                _danmakuState.update { it.copy(maskStatus = status) }
+            }
+        }
+
+        private fun isCurrentMask(
+            generation: Long,
+            aid: Long,
+            cid: Long,
+        ): Boolean = generation == maskGeneration && (aid == maskAid && cid == maskCid)
+
+        private fun invalidateMaskRequest() {
+            maskGeneration++
+            maskFetchJob?.cancel()
+            maskFetchJob = null
+            maskAid = 0L
+            maskCid = 0L
+            _danmakuMask.value = null
+            _danmakuState.update { it.copy(maskStatus = DanmakuMaskStatus.Idle) }
         }
 
         /** 播放弹幕（与视频播放同步）。 */
@@ -457,12 +504,7 @@ class DanmakuViewModel
 
         /** 切换弹幕开关。 */
         fun toggleDanmaku() {
-            val current = _danmakuState.value.enabledTypes
-            if (current.isEmpty()) {
-                updateDanmakuState(DanmakuSettingAction.SetEnabledTypes(DanmakuEntityDanmakuType.entries))
-            } else {
-                updateDanmakuState(DanmakuSettingAction.SetEnabledTypes(emptyList()))
-            }
+            updateDanmakuState(DanmakuSettingAction.SetEnabled(!_danmakuState.value.enabled))
         }
 
         /**
@@ -471,22 +513,42 @@ class DanmakuViewModel
          * 同时更新内存状态、akdanmaku 配置和 Prefs 持久化。
          */
         fun updateDanmakuState(action: DanmakuSettingAction) {
+            if (action == DanmakuSettingAction.RetryMask) {
+                if (maskAid > 0L && maskCid > 0L) loadDanmakuMask(maskAid, maskCid)
+                return
+            }
             val old = _danmakuState.value
             val new =
                 when (action) {
-                    is DanmakuSettingAction.SetScale -> old.copy(scale = action.scale)
-                    is DanmakuSettingAction.SetOpacity -> old.copy(opacity = action.opacity)
-                    is DanmakuSettingAction.SetArea -> old.copy(area = action.area)
-                    is DanmakuSettingAction.SetSpeedFactor -> old.copy(speedFactor = action.factor)
+                    is DanmakuSettingAction.SetEnabled -> old.copy(enabled = action.enabled)
+                    DanmakuSettingAction.RetryMask -> old
+                    is DanmakuSettingAction.SetScale -> old.copy(scale = DanmakuPreferences.scale(action.scale))
+                    is DanmakuSettingAction.SetOpacity -> old.copy(opacity = DanmakuPreferences.opacity(action.opacity))
+                    is DanmakuSettingAction.SetArea -> old.copy(area = DanmakuPreferences.area(action.area))
+                    is DanmakuSettingAction.SetSpeedFactor ->
+                        old.copy(
+                            speedFactor = DanmakuPreferences.speed(action.factor),
+                        )
                     is DanmakuSettingAction.SetMaskEnabled -> old.copy(maskEnabled = action.enabled)
-                    is DanmakuSettingAction.SetEnabledTypes -> old.copy(enabledTypes = action.types)
+                    is DanmakuSettingAction.SetBold -> old.copy(bold = action.enabled)
+                    is DanmakuSettingAction.SetAllowOverlap -> old.copy(allowOverlap = action.enabled)
+                    is DanmakuSettingAction.SetEnabledTypes ->
+                        old.copy(
+                            enabledTypes =
+                                DanmakuPreferences
+                                    .types(action.types.map { it.toDataDanmakuType() })
+                                    .map { it.toDanmakuEntity() },
+                        )
                 }
             if (old == new) return
 
             _danmakuState.update { new }
 
+            if (new.effectiveTypes != old.effectiveTypes) {
+                updateDanmakuConfigTypeFilter(new.effectiveTypes)
+            }
+            if (new.enabled != old.enabled) Prefs.defaultDanmakuEnabled = new.enabled
             if (new.enabledTypes != old.enabledTypes) {
-                updateDanmakuConfigTypeFilter(new.enabledTypes)
                 Prefs.defaultDanmakuTypes = new.enabledTypes.map { it.toDataDanmakuType() }
             }
             if (new.scale != old.scale) {
@@ -507,13 +569,40 @@ class DanmakuViewModel
             if (new.maskEnabled != old.maskEnabled) {
                 Prefs.defaultDanmakuMask = new.maskEnabled
             }
+            if (new.bold != old.bold || new.allowOverlap != old.allowOverlap) {
+                // 引擎按 config 差异刷新字形缓存或碰撞轨道，不重建播放器或改变时钟。
+                danmakuConfig = danmakuConfig.copy(bold = new.bold, allowOverlap = new.allowOverlap)
+                danmakuPlayer?.updateConfig(danmakuConfig)
+                if (new.bold != old.bold) Prefs.defaultDanmakuBold = new.bold
+                if (new.allowOverlap != old.allowOverlap) Prefs.defaultDanmakuAllowOverlap = new.allowOverlap
+            }
         }
 
+        /** Apply a complete global snapshot when entering a player, without changing its clock. */
+        internal fun restorePreferences() {
+            _danmakuState.value = readPreferences()
+            initDanmakuConfig()
+        }
+
+        private fun readPreferences(): DanmakuState =
+            DanmakuState(
+                enabled = Prefs.defaultDanmakuEnabled,
+                scale = DanmakuPreferences.scale(Prefs.defaultDanmakuScale),
+                opacity = DanmakuPreferences.opacity(Prefs.defaultDanmakuOpacity),
+                area = DanmakuPreferences.area(Prefs.defaultDanmakuArea),
+                speedFactor = DanmakuPreferences.speed(Prefs.defaultDanmakuSpeedFactor),
+                maskEnabled = Prefs.defaultDanmakuMask,
+                bold = Prefs.defaultDanmakuBold,
+                allowOverlap = Prefs.defaultDanmakuAllowOverlap,
+                enabledTypes = DanmakuPreferences.types(Prefs.defaultDanmakuTypes).map { it.toDanmakuEntity() },
+            )
+
         private fun initDanmakuConfig() {
-            val types = Prefs.defaultDanmakuTypes.map { it.toDanmakuEntity() }
-            val area = Prefs.defaultDanmakuArea
-            val scale = Prefs.defaultDanmakuScale
-            val factor = Prefs.defaultDanmakuSpeedFactor
+            val state = _danmakuState.value
+            val types = state.effectiveTypes
+            val area = state.area
+            val scale = state.scale
+            val factor = state.speedFactor
 
             danmakuTypeFilter.clear()
             if (!types.contains(DanmakuEntityDanmakuType.All)) {
@@ -538,6 +627,8 @@ class DanmakuViewModel
                     screenPart = area,
                     dataFilter = listOf(danmakuTypeFilter),
                     rollingSpeedFactor = factor,
+                    bold = _danmakuState.value.bold,
+                    allowOverlap = _danmakuState.value.allowOverlap,
                 )
             danmakuConfig.updateFilter()
             danmakuPlayer?.updateConfig(danmakuConfig)

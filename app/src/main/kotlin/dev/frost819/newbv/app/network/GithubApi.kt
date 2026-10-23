@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.network
 
+import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.network.entity.GithubRelease
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -26,12 +27,11 @@ import java.io.File
 /**
  * GitHub Releases API 封装。
  *
- * 用于检查更新和下载 APK。仓库地址：`Frost819/newBV`。
- * 下载通过 `ghfast.top` 代理加速国内访问。
+ * 用于公开仓库检查更新和直接下载 APK；私有仓库通过已登录的浏览器访问 Releases。
  */
 object GithubApi {
-    private const val OWNER = "Frost819"
-    private const val REPO = "newBV"
+    /** 当前构建使用的 GitHub Releases 页面。 */
+    val releasesUrl: String get() = "https://github.com/${BuildConfig.UPDATE_REPOSITORY}/releases"
 
     private val json =
         Json {
@@ -60,7 +60,7 @@ object GithubApi {
 
     /** 获取最新 Release（非预发布）。 */
     suspend fun getLatestBuild(): GithubRelease {
-        val response = client.get("repos/$OWNER/$REPO/releases/latest").bodyAsText()
+        val response = client.get("repos/${BuildConfig.UPDATE_REPOSITORY}/releases/latest").bodyAsText()
         checkErrorMessage(response)
         return json.decodeFromString(response)
     }
@@ -72,7 +72,7 @@ object GithubApi {
     ): List<GithubRelease> {
         val response =
             client
-                .get("repos/$OWNER/$REPO/releases") {
+                .get("repos/${BuildConfig.UPDATE_REPOSITORY}/releases") {
                     parameter("per_page", pageSize)
                     parameter("page", page)
                 }.bodyAsText()
@@ -83,30 +83,24 @@ object GithubApi {
     /**
      * 下载 Release 中的 APK 附件。
      *
-     * @param release Release 信息。
+     * @param asset 已按构建类型和字体版本选定的 APK。
      * @param file 目标文件路径。
      * @param onProgress 下载进度回调（已下载字节, 总字节）。
      */
     suspend fun downloadUpdate(
-        release: GithubRelease,
+        asset: GithubRelease.Asset,
         file: File,
         onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     ) {
-        val downloadUrl =
-            release.assets
-                .firstOrNull {
-                    it.name.contains("release") || it.name.contains("alpha")
-                }?.browserDownloadUrl
-                ?: throw IllegalStateException("Didn't find download url")
-
         client
             .prepareRequest {
-                url(toGhProxyUrl(downloadUrl))
+                url(asset.browserDownloadUrl)
                 onDownload { downloaded, total ->
                     onProgress(downloaded, total ?: 0)
                 }
             }.execute { response ->
-                response.bodyAsChannel().copyTo(file.outputStream())
+                check(response.status.value in 200..299) { "APK download failed: ${response.status}" }
+                file.outputStream().use { output -> response.bodyAsChannel().copyTo(output) }
             }
     }
 
@@ -118,6 +112,4 @@ object GithubApi {
             error(responseObject["message"]!!.jsonPrimitive.content)
         }
     }
-
-    private fun toGhProxyUrl(originalUrl: String): String = "https://ghfast.top/$originalUrl"
 }

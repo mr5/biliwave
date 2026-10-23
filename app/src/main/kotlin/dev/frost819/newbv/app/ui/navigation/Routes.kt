@@ -36,6 +36,14 @@ data class VideoPlayerRoute(
     val epid: Long? = null,
     val title: String = "",
     val cover: String = "",
+    val courseSeasonId: Long = 0L,
+    val courseEpisodeId: Long = 0L,
+)
+
+/** 已购或可试看课程详情，使用课程独立的 season ID 空间。 */
+@Serializable
+data class CourseDetailRoute(
+    val seasonId: Long,
 )
 
 /** 番剧播放器页面。 */
@@ -102,11 +110,33 @@ data class PgcFeatureRoute(
     val epid: Long? = null,
 )
 
+/** 六分区影视索引；类型使用既有 PgcType 名称，未知值由页面安全回退番剧。 */
+@Serializable
+data class PgcIndexRoute(
+    val type: String = "Anime",
+)
+
+/** 番剧 / 国创放送时间表；筛选还需按当前 API 与会话支持范围检查。 */
+@Serializable
+data class PgcTimelineRoute(
+    val filter: String = "Anime",
+)
+
+/** 当前分区 Feed 实际返回的排行榜。 */
+@Serializable
+data class PgcRankRoute(
+    val type: String = "Anime",
+)
+
 // ── 设置 ──────────────────────────────────────────────────────────────
 
 /** 设置主页。 */
 @Serializable
 object SettingsRoute
+
+/** 十五个全局 Tab 的显示和分组排序配置。 */
+@Serializable
+object TabConfigurationRoute
 
 /** 账号管理页。 */
 @Serializable

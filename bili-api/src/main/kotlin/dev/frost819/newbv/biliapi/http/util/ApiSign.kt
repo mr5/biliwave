@@ -160,6 +160,14 @@ suspend fun HttpRequestBuilder.encWbi() {
     parameter("w_rid", wRid)
 }
 
+/** WBI 路径包含少数不带 wbi 字样的实际端点，排行榜须使用同一签名机制。 */
+internal fun isWbiSignedPath(path: String): Boolean =
+    path.contains("wbi") ||
+        path.contains("/pgc/player/web/playurl") ||
+        path.contains("/pgc/player/web/v2/playurl") ||
+        path == "/x/web-interface/ranking/v2" ||
+        path.contains("/xlive/web-room/v1/index/getDanmuInfo")
+
 fun HttpClient.encApiSign() =
     plugin(HttpSend)
         .intercept { request ->
@@ -179,11 +187,7 @@ fun HttpClient.encApiSign() =
 
             when (request.method) {
                 HttpMethod.Get -> {
-                    val isWbiRequest =
-                        request.url.encodedPath.contains("wbi") ||
-                            request.url.encodedPath.contains("/pgc/player/web/playurl") ||
-                            request.url.encodedPath.contains("/pgc/player/web/v2/playurl") ||
-                            request.url.encodedPath.contains("/xlive/web-room/v1/index/getDanmuInfo")
+                    val isWbiRequest = isWbiSignedPath(request.url.encodedPath)
                     if (isWbiRequest) {
                         println("Enc wbi for get request: ${getUrlWithoutAccessToken(request.url)}")
                         request.encWbi()

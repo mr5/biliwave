@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import dev.frost819.newbv.app.ui.navigation.LogViewerRoute
 import dev.frost819.newbv.app.ui.navigation.MediaCodecRoute
 import dev.frost819.newbv.app.ui.navigation.SettingsRoute
+import dev.frost819.newbv.app.ui.navigation.TabConfigurationRoute
 
 /** 设置页路由注册。 */
 fun NavGraphBuilder.settingsScreen(navController: NavController) {
@@ -13,8 +14,12 @@ fun NavGraphBuilder.settingsScreen(navController: NavController) {
         SettingsScreen(
             onNavigateToMediaCodec = { navController.navigate(MediaCodecRoute) },
             onNavigateToLogViewer = { navController.navigate(LogViewerRoute) },
+            onNavigateToTabConfiguration = { navController.navigate(TabConfigurationRoute) },
             onBack = { navController.popBackStack() },
         )
+    }
+    composable<TabConfigurationRoute> {
+        TabConfigurationScreen(onBack = { navController.popBackStack() })
     }
     composable<MediaCodecRoute> {
         MediaCodecScreen(

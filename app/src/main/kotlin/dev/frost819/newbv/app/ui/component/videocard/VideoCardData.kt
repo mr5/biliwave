@@ -23,6 +23,7 @@ import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
  * @property timeString 时长显示字符串（已格式化）。
  * @property pubTime 发布时间显示字符串。
  * @property progress 播放进度比例（0.0–1.0），null 表示不显示进度条。
+ * @property upAvatar 创作者头像地址；为空或加载失败时显示默认身份标识。
  */
 data class VideoCardData(
     val avid: Long,
@@ -38,6 +39,7 @@ data class VideoCardData(
     val timeString: String = "",
     val pubTime: String? = null,
     val progress: Float? = null,
+    val upAvatar: String? = null,
 ) {
     companion object {
         /**
@@ -54,6 +56,7 @@ data class VideoCardData(
                 cover = related.cover,
                 upName = related.author?.name ?: "",
                 upMid = related.author?.mid,
+                upAvatar = related.author?.face?.takeIf { it.isNotBlank() },
                 playString = related.view.toWanString(),
                 danmakuString = related.danmaku.toWanString(),
                 timeString = (related.duration * 1000L).formatHourMinSec(),

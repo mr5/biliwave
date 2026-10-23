@@ -1,28 +1,19 @@
 package dev.frost819.newbv.app.ui.screen.settings.content
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.network.GithubApi
+import dev.frost819.newbv.app.ui.component.settings.SettingListItem
+import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
+import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.UpdateDialog
-import dev.frost819.newbv.app.ui.screen.settings.SettingsMenuNavItem
-import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.log.Loggers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +31,7 @@ fun AboutSetting(modifier: Modifier = Modifier) {
     var latestVersionName by remember { mutableStateOf("Loading...") }
 
     LaunchedEffect(Unit) {
+        if (BuildConfig.PRIVATE_RELEASE_REPOSITORY) return@LaunchedEffect
         launch(Dispatchers.IO) {
             runCatching {
                 latestVersionName = GithubApi.getLatestBuild().versionLabel
@@ -51,33 +43,21 @@ fun AboutSetting(modifier: Modifier = Modifier) {
         }
     }
 
-    Box(modifier = modifier) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = SettingsMenuNavItem.About.displayName,
-                style = MaterialTheme.typography.displaySmall,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(text = "当前版本：${BuildConfig.VERSION_NAME}")
-                Text(text = "最新版本：$latestVersionName")
-            }
-            Button(
-                onClick = { showUpdateDialog = true },
-                modifier = Modifier.touchClickable(onClick = { showUpdateDialog = true }),
-            ) {
-                Text(text = "检查更新")
-            }
+    SettingsColumn(modifier) {
+        SettingSectionTitle("版本信息")
+        Text(text = "当前版本：${BuildConfig.VERSION_NAME}")
+        if (!BuildConfig.PRIVATE_RELEASE_REPOSITORY) {
+            Text(text = "最新版本：$latestVersionName")
         }
-        Text(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            text = "https://github.com/Frost819/newBV",
+        SettingListItem(
+            title = "检查更新",
+            supportText =
+                if (BuildConfig.PRIVATE_RELEASE_REPOSITORY) {
+                    "在 GitHub Releases 查看更新（需登录仓库账号）"
+                } else {
+                    "查看发布说明和可用更新"
+                },
+            onClick = { showUpdateDialog = true },
         )
     }
 

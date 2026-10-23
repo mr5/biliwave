@@ -10,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
@@ -28,6 +29,7 @@ import java.io.File
 class PrefDelegateTest {
     private lateinit var dataStore: DataStore<Preferences>
     private lateinit var tempDir: File
+    private val storeJob = SupervisorJob()
 
     private val dummy: String = ""
 
@@ -39,18 +41,23 @@ class PrefDelegateTest {
                 .toFile()
         dataStore =
             PreferenceDataStoreFactory.create(
-                scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                scope = CoroutineScope(Dispatchers.IO + storeJob),
                 produceFile = { File(tempDir, "Test.preferences_pb") },
             )
-        Prefs.resetForTesting()
+        resetPrefsAfterWrites()
         Prefs.init(dataStore)
     }
 
     @AfterEach
-    fun tearDown() {
-        Prefs.resetForTesting()
-        tempDir.deleteRecursively()
-    }
+    fun tearDown() =
+        runBlocking<Unit> {
+            try {
+                resetPrefsAfterWrites()
+            } finally {
+                storeJob.cancelAndJoin()
+                tempDir.deleteRecursively()
+            }
+        }
 
     // ===== PrefDelegate getValue / setValue =====
 
@@ -168,7 +175,7 @@ class PrefDelegateTest {
 
     @Test
     fun `dataStore throws when Prefs not initialized`() {
-        Prefs.resetForTesting()
+        resetPrefsAfterWrites()
         assertThrows<IllegalStateException> {
             Prefs.dataStore
         }
@@ -177,7 +184,7 @@ class PrefDelegateTest {
 
     @Test
     fun `clear throws when Prefs not initialized`() {
-        Prefs.resetForTesting()
+        resetPrefsAfterWrites()
         assertThrows<IllegalStateException> {
             runBlocking { Prefs.clear() }
         }
@@ -242,7 +249,7 @@ class PrefDelegateTest {
             Prefs.buvid3 = "custom_buvid3_value"
             delay(200)
 
-            Prefs.resetForTesting()
+            resetPrefsAfterWrites()
             Prefs.init(dataStore)
 
             assertThat(Prefs.buvid3).isEqualTo("custom_buvid3_value")

@@ -1,8 +1,10 @@
 package dev.frost819.newbv.app.ui.screen.live
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,20 +13,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,42 +42,40 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
-import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
+import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
-import dev.frost819.newbv.app.ui.navigation.LiveAreaRoute
+import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCardData
 import dev.frost819.newbv.app.ui.navigation.LiveFollowRoute
 import dev.frost819.newbv.app.ui.navigation.LivePlayerRoute
+import dev.frost819.newbv.app.viewmodel.live.LiveHomeUiState
 import dev.frost819.newbv.app.viewmodel.live.LiveHomeViewModel
-import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaParent
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.data.datastore.LeftNaviItem
+import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
- * 直播浏览页（上→下：我的关注 → 推荐分区 → 推荐信息流）。
+ * 直播浏览页，保留我的关注 / 更多、两级服务端分类与四列真实直播流。
  *
- * 整体为单 [TvLazyVerticalGrid]（4 列），关注和分区为全宽 item（内含横向 [LazyRow]），
- * 推荐信息流为常规网格 item，支持无限滚动。
- *
- * @param navFocusRequester 内容区入口焦点请求器（由 MainScreen 传入）。
- * @param navController 导航控制器。
- * @param focusSaver 焦点恢复器（由 MainScreen 共享传入）。
+ * 分类切换不改外层滚动位置；菜单与顶部双击仍等待关注、分区及直播流的聚合刷新。
+ * @param navFocusRequester 内容入口（我的关注“更多”），由MainScreen传入。
+ * @param navController 真实关注与直播间路由。
+ * @param focusSaver 内容焦点保存器。
  */
 @Composable
 fun LiveContent(
@@ -80,153 +85,192 @@ fun LiveContent(
     viewModel: LiveHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
-    val gridState = rememberLazyGridState()
+    val ownerUid by Prefs.uidFlow.collectAsState()
+    val refreshRegistry = LocalTabRefreshRegistry.current
+    val refreshScope = rememberCoroutineScope()
+    RegisterTabRefresh(owner = LeftNaviItem.Live, contentKey = ownerUid) { viewModel.refreshForUser() }
+    val refresh: () -> Unit = {
+        if (refreshRegistry != null) {
+            refreshRegistry.request(LeftNaviItem.Live, contentKey = ownerUid)
+        } else {
+            refreshScope.launch { viewModel.refreshForUser() }
+        }
+    }
+    LiveHomeContent(
+        state = state,
+        navFocusRequester = navFocusRequester,
+        focusSaver = focusSaver,
+        onSelectArea = { parent, area ->
+            val current = viewModel.uiState.value
+            if (current.selectedParentAreaId != parent || current.selectedAreaId != area) {
+                refreshRegistry?.cancel()
+                viewModel.selectArea(parent, area)
+            }
+        },
+        onMoreClick = { navController.navigate(LiveFollowRoute) },
+        onRoomClick = { room ->
+            navController.navigate(LivePlayerRoute(roomId = room.roomId, title = room.title, cover = room.cover))
+        },
+        onLoadMore = viewModel::loadMoreRecommend,
+        onReloadFeed = viewModel::loadRecommend,
+        onReloadRecommendedAreas = {
+            refreshRegistry?.cancel()
+            viewModel.loadRecommendedAreas()
+        },
+        onRefresh = refresh,
+    )
+}
 
+/**
+ * 可独立验证的直播主页。分类组获焦期间保留底部滚动余量，短 / 空 / 失败新流不会钳位外层位置。
+ *
+ * 不展示旧分类房间；离开分类进入卡片或重试入口时释放余量，恢复原TV定轴滚动。
+ * 横向分类拥有自己的可见区滚动规则，不受外层垂直保护影响。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun LiveHomeContent(
+    state: LiveHomeUiState,
+    navFocusRequester: FocusRequester,
+    focusSaver: FocusSaver,
+    onSelectArea: (Int, Int) -> Unit,
+    onMoreClick: () -> Unit,
+    onRoomClick: (LiveRoomCardData) -> Unit,
+    onLoadMore: () -> Unit,
+    onReloadFeed: () -> Unit,
+    onRefresh: () -> Unit,
+    onReloadRecommendedAreas: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
+) {
+    var categoriesHaveFocus by remember { mutableStateOf(false) }
+    val currentState by rememberUpdatedState(state)
+    val currentLoadMore by rememberUpdatedState(onLoadMore)
+    val verticalVisibility =
+        remember {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(
+                    offset: Float,
+                    size: Float,
+                    containerSize: Float,
+                ): Float = if (categoriesHaveFocus) 0f else offset - containerSize * 0.3f
+            }
+        }
     LaunchedEffect(gridState) {
         snapshotFlow {
-            gridState.layoutInfo.visibleItemsInfo
-                .lastOrNull()
-                ?.index
-        }.distinctUntilChanged()
-            .collect { index ->
-                if (index != null &&
-                    index >= state.recommendItems.size + 2 - 4 &&
-                    state.recommendHasMore &&
-                    !state.recommendLoading
-                ) {
-                    viewModel.loadMoreRecommend()
+            val layout = gridState.layoutInfo
+            val index = layout.visibleItemsInfo.lastOrNull()?.index
+            val current = currentState
+            val canLoad = current.recommendHasMore && !current.recommendLoading && !current.recommendError
+            if (index != null && index >= layout.totalItemsCount - 5 && canLoad) {
+                index to current.recommendItems.size
+            } else {
+                null
+            }
+        }.distinctUntilChanged().collect { if (it != null) currentLoadMore() }
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // 一视口余量仅在分类组获焦期间存在，避免新空列表缩短总高度后自动滚回顶部。
+        val bottomSpace = if (categoriesHaveFocus) maxHeight + 20.dp else 20.dp
+        CompositionLocalProvider(LocalBringIntoViewSpec provides verticalVisibility) {
+            LazyVerticalGrid(
+                modifier =
+                    Modifier.fillMaxSize().testTag("live_home_grid").onPreviewKeyEvent { event ->
+                        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                            onRefresh()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                state = gridState,
+                columns = GridCells.Fixed(4),
+                contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 20.dp, bottom = bottomSpace),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                item(key = "live_follow_header", span = { GridItemSpan(maxLineSpan) }) {
+                    FollowHeader(navFocusRequester, focusSaver, onMoreClick)
+                }
+                when {
+                    state.followLoading ->
+                        item(key = "live_follow_status", span = { GridItemSpan(maxLineSpan) }) {
+                            Text("加载中…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    state.followError ->
+                        item(key = "live_follow_status", span = { GridItemSpan(maxLineSpan) }) {
+                            Text("加载失败", color = MaterialTheme.colorScheme.error)
+                        }
+                    state.followItems.isEmpty() ->
+                        item(key = "live_follow_status", span = { GridItemSpan(maxLineSpan) }) {
+                            Text("暂无关注的直播", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    else ->
+                        itemsIndexed(state.followItems.take(4), key = {
+                            _,
+                            room,
+                            ->
+                            "follow_${room.roomId}"
+                        }) { _, room ->
+                            LiveRoomCard(
+                                modifier = Modifier.focusSaverItem(focusSaver, "live_follow_${room.roomId}"),
+                                data = room,
+                                onClick = { onRoomClick(room) },
+                            )
+                        }
+                }
+                item(key = "live_area_selector", span = { GridItemSpan(maxLineSpan) }) {
+                    LiveAreaSelector(
+                        areas = state.areaList,
+                        selectedParentId = state.selectedParentAreaId,
+                        selectedAreaId = state.selectedAreaId,
+                        focusSaver = focusSaver,
+                        onSelectArea = onSelectArea,
+                        onFocusChange = { categoriesHaveFocus = it },
+                        recommendedAreas = state.recommendedAreas,
+                        recommendedAreasLoading = state.recommendedAreasLoading,
+                        recommendedAreasError = state.recommendedAreasError,
+                        onRetryRecommended = onReloadRecommendedAreas,
+                    )
+                }
+                item(key = "live_feed_heading", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = state.areaList.firstOrNull { it.id == state.selectedParentAreaId }?.name ?: "推荐直播",
+                        modifier = Modifier.height(30.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+                itemsIndexed(state.recommendItems, key = { _, room -> "rec_${room.roomId}" }) { _, room ->
+                    LiveRoomCard(
+                        modifier = Modifier.focusSaverItem(focusSaver, "live_rec_${room.roomId}"),
+                        data = room,
+                        onClick = { onRoomClick(room) },
+                    )
+                }
+                item(key = "live_feed_footer", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ListFooterTip(
+                            isLoading = state.recommendLoading,
+                            isError = state.recommendError,
+                            hasMore = state.recommendHasMore,
+                            itemsIsEmpty = state.recommendItems.isEmpty(),
+                        )
+                        if (!state.recommendLoading && (state.recommendError || state.recommendItems.isEmpty())) {
+                            if (!state.recommendError) Text("暂无直播")
+                            Button(
+                                modifier = Modifier.touchClickable(onReloadFeed),
+                                onClick = onReloadFeed,
+                            ) { Text(if (state.recommendError) "重试" else "刷新") }
+                        }
+                    }
                 }
             }
-    }
-
-    TvLazyVerticalGrid(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .onPreviewKeyEvent { event ->
-                    if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
-                        viewModel.loadFollowLive()
-                        viewModel.loadAreaList()
-                        viewModel.loadRecommend()
-                        return@onPreviewKeyEvent true
-                    }
-                    false
-                },
-        state = gridState,
-        columns = GridCells.Fixed(4),
-        contentPadding = PaddingValues(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // ── Section 1: 我的关注（标题行） ──
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            FollowHeader(
-                focusRequester = navFocusRequester,
-                focusSaver = focusSaver,
-                onMoreClick = { navController.navigate(LiveFollowRoute) },
-            )
-        }
-
-        // ── Section 1: 我的关注（内容） ──
-        if (state.followLoading) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = "加载中…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else if (state.followError) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = "加载失败",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        } else if (state.followItems.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = "暂无关注的直播",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            itemsIndexed(
-                items = state.followItems.take(4),
-                key = { _, item -> "follow_${item.roomId}" },
-            ) { _, item ->
-                LiveRoomCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "live_follow_${item.roomId}"),
-                    data = item,
-                    onClick = {
-                        navController.navigate(
-                            LivePlayerRoute(
-                                roomId = item.roomId,
-                                title = item.title,
-                                cover = item.cover,
-                            ),
-                        )
-                    },
-                )
-            }
-        }
-
-        // ── Section 2: 推荐分区 ──
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            AreaSection(
-                areas = state.areaList,
-                focusSaver = focusSaver,
-                onAreaClick = { area ->
-                    navController.navigate(
-                        LiveAreaRoute(
-                            parentAreaId = area.id,
-                            areaId = 0,
-                            title = area.name,
-                        ),
-                    )
-                },
-            )
-        }
-
-        // ── Section 3: 推荐直播标题 ──
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                text = "推荐直播",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-
-        // ── Section 3: 推荐信息流 ──
-        itemsIndexed(
-            items = state.recommendItems,
-            key = { _, item -> "rec_${item.roomId}" },
-        ) { _, item ->
-            LiveRoomCard(
-                modifier = Modifier.focusSaverItem(focusSaver, "live_rec_${item.roomId}"),
-                data = item,
-                onClick = {
-                    navController.navigate(
-                        LivePlayerRoute(
-                            roomId = item.roomId,
-                            title = item.title,
-                            cover = item.cover,
-                        ),
-                    )
-                },
-            )
-        }
-
-        // ── Footer ──
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            ListFooterTip(
-                isLoading = state.recommendLoading,
-                isError = state.recommendError,
-                hasMore = state.recommendHasMore,
-                itemsIsEmpty = state.recommendItems.isEmpty(),
-            )
         }
     }
 }
@@ -282,109 +326,6 @@ private fun FollowHeader(
                     modifier = Modifier.height(12.dp),
                 )
             }
-        }
-    }
-}
-
-// ── 推荐分区 Section ──────────────────────────────────────────────────
-
-/**
- * "推荐分区"区域：标题 + 横向分区卡片列表（小卡片）。
- */
-@Composable
-private fun AreaSection(
-    areas: List<LiveAreaParent>,
-    focusSaver: FocusSaver,
-    onAreaClick: (LiveAreaParent) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "推荐分区",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 2.dp), // 标题稍微往右缩进对齐
-        )
-        Spacer(Modifier.height(10.dp))
-
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            // contentPadding 是关键：它在滚动区域内部添加 padding，
-            // 既能给首尾卡片的放大留出空间，又不会在滚动时遮挡内容
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            items(areas) { area ->
-                AreaMiniCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "live_area_${area.id}"),
-                    area = area,
-                    onClick = { onAreaClick(area) },
-                )
-            }
-        }
-    }
-}
-
-/**
- * 分区迷你卡片（横向滚动用）。
- *
- * 固定宽度 100dp，高度 100dp，上方居中显示分区图标，下方显示名称。
- */
-@Composable
-private fun AreaMiniCard(
-    modifier: Modifier = Modifier,
-    area: LiveAreaParent,
-    onClick: () -> Unit,
-) {
-    Card(
-        onClick = onClick,
-        modifier =
-            modifier
-                .size(100.dp)
-                .touchClickable(onClick = onClick),
-        shape = CardDefaults.shape(MaterialTheme.shapes.medium),
-        border =
-            CardDefaults.border(
-                focusedBorder =
-                    Border(
-                        border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.border),
-                        shape = MaterialTheme.shapes.medium,
-                    ),
-            ),
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (area.list.isNotEmpty()) {
-                AsyncImage(
-                    modifier = Modifier.size(48.dp),
-                    model = area.list.first().pic,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(48.dp)
-                            .background(
-                                MaterialTheme.colorScheme.secondaryContainer,
-                                MaterialTheme.shapes.small,
-                            ),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = area.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

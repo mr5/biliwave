@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.data.datastore.Prefs
+import dev.frost819.newbv.data.datastore.resetPrefsAfterWrites
 import dev.frost819.newbv.data.db.dao.SearchHistoryDao
 import dev.frost819.newbv.data.db.entity.SearchHistoryEntity
 import io.mockk.coEvery
@@ -13,7 +14,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
@@ -33,6 +34,7 @@ class SearchHistoryRepositoryImplTest {
     private lateinit var searchHistoryDao: SearchHistoryDao
     private lateinit var dataStore: DataStore<Preferences>
     private lateinit var tempDir: File
+    private val storeJob = SupervisorJob()
 
     @BeforeEach
     fun setUp() {
@@ -42,10 +44,10 @@ class SearchHistoryRepositoryImplTest {
                 .toFile()
         dataStore =
             PreferenceDataStoreFactory.create(
-                scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                scope = CoroutineScope(Dispatchers.IO + storeJob),
                 produceFile = { File(tempDir, "Test.preferences_pb") },
             )
-        Prefs.resetForTesting()
+        resetPrefsAfterWrites()
         Prefs.init(dataStore)
 
         searchHistoryDao = mockk(relaxed = true)
@@ -53,11 +55,15 @@ class SearchHistoryRepositoryImplTest {
     }
 
     @AfterEach
-    fun tearDown() {
-        runBlocking { delay(200) }
-        Prefs.resetForTesting()
-        tempDir.deleteRecursively()
-    }
+    fun tearDown() =
+        runBlocking<Unit> {
+            try {
+                resetPrefsAfterWrites()
+            } finally {
+                storeJob.cancelAndJoin()
+                tempDir.deleteRecursively()
+            }
+        }
 
     // ===== getHistories =====
 

@@ -3,11 +3,13 @@ package dev.frost819.newbv.app.viewmodel.home
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.app.data.AccountUiState
 import dev.frost819.newbv.biliapi.entity.home.RecommendData
 import dev.frost819.newbv.biliapi.entity.home.RecommendPage
+import dev.frost819.newbv.biliapi.entity.rank.PopularSource
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoData
 import dev.frost819.newbv.biliapi.entity.rank.PopularVideoPage
 import dev.frost819.newbv.biliapi.entity.ugc.UgcItem
@@ -15,21 +17,28 @@ import dev.frost819.newbv.biliapi.entity.user.DynamicVideo
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideoData
 import dev.frost819.newbv.biliapi.repositories.RecommendVideoRepository
 import dev.frost819.newbv.biliapi.repositories.UserRepository
+import dev.frost819.newbv.data.datastore.HomeTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
@@ -120,7 +129,7 @@ class HomeViewModelTest {
                 items = listOf(fakeUgcItem(1), fakeUgcItem(2)),
                 nextPage = RecommendPage(),
             )
-        coEvery { recommendRepo.getPopularVideos(any(), any()) } returns
+        coEvery { recommendRepo.getPopularVideos(any(), any(), any()) } returns
             PopularVideoData(
                 list = listOf(fakeUgcItem(3), fakeUgcItem(4)),
                 nextPage = PopularVideoPage(),
@@ -139,6 +148,7 @@ class HomeViewModelTest {
 
     @AfterEach
     fun tearDown() {
+        if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
     }
 
@@ -680,5 +690,231 @@ class HomeViewModelTest {
 
             assertThat(viewModel.uiState.value.popularError).isFalse()
             assertThat(viewModel.uiState.value.popularItems).isNotEmpty()
+        }
+
+    @Test
+    fun `user recommend refresh reports partial failure while keeping partial content`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            var requests = 0
+            coEvery { recommendRepo.getRecommendVideos(any(), any()) } coAnswers {
+                requests++
+                if (requests == 1) {
+                    RecommendData(listOf(fakeUgcItem(99)), RecommendPage(2))
+                } else {
+                    throw IOException("second page offline")
+                }
+            }
+            assertThat(viewModel.refreshForUser(HomeTopNavItem.Recommend)).isFalse()
+            assertThat(requests).isEqualTo(2)
+            assertThat(
+                viewModel.uiState.value.recommendItems
+                    .map { it.aid },
+            ).containsExactly(99L)
+            assertThat(viewModel.uiState.value.recommendError).isFalse()
+            assertThat(viewModel.uiState.value.recommendLoading).isFalse()
+        }
+
+    @Test
+    fun `user popular refresh awaits its request and accepts real empty content`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            val response = CompletableDeferred<PopularVideoData>()
+            coEvery { recommendRepo.getPopularVideos(any(), any()) } coAnswers { response.await() }
+            val refresh = async { viewModel.refreshForUser(HomeTopNavItem.Popular) }
+            runCurrent()
+            assertThat(refresh.isCompleted).isFalse()
+            assertThat(viewModel.uiState.value.popularLoading).isTrue()
+            response.complete(PopularVideoData(emptyList(), PopularVideoPage(), noMore = true))
+            assertThat(refresh.await()).isTrue()
+            assertThat(viewModel.uiState.value.popularItems).isEmpty()
+            assertThat(viewModel.uiState.value.popularHasMore).isFalse()
+        }
+
+    @Test
+    fun `user refresh cancels old recommendation pagination without mixing pages`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            val old = CompletableDeferred<RecommendData>()
+            var requests = 0
+            val fresh = List(24) { fakeUgcItem(100L + it) }
+            coEvery { recommendRepo.getRecommendVideos(any(), any()) } coAnswers {
+                if (++requests == 1) {
+                    withContext(NonCancellable) { old.await() }
+                } else {
+                    RecommendData(fresh, RecommendPage(2))
+                }
+            }
+            try {
+                viewModel.loadRecommend()
+                runCurrent()
+                val refresh = async { viewModel.refreshForUser(HomeTopNavItem.Recommend) }
+                runCurrent()
+                assertThat(refresh.await()).isTrue()
+                old.complete(RecommendData(listOf(fakeUgcItem(999)), RecommendPage(99)))
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value.recommendItems).containsExactlyElementsIn(fresh).inOrder()
+                assertThat(requests).isEqualTo(2)
+            } finally {
+                old.complete(RecommendData(emptyList(), RecommendPage()))
+            }
+        }
+
+    @Test
+    fun `cancelled user popular refresh propagates cancellation and clears loading`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            val response = CompletableDeferred<PopularVideoData>()
+            coEvery { recommendRepo.getPopularVideos(any(), any()) } coAnswers { response.await() }
+            val refresh = async { viewModel.refreshForUser(HomeTopNavItem.Popular) }
+            runCurrent()
+            refresh.cancel()
+            runCurrent()
+            assertThat(refresh.isCancelled).isTrue()
+            assertThat(viewModel.uiState.value.popularLoading).isFalse()
+            assertThat(viewModel.uiState.value.popularError).isFalse()
+        }
+
+    @Test
+    fun `popular source focus change loads once and same source focus restoration is a no-op`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            coEvery { recommendRepo.getPopularVideos(any(), any(), PopularSource.Weekly) } returns
+                PopularVideoData(listOf(fakeUgcItem(70)), PopularVideoPage(), true)
+            viewModel.selectPopularSource(PopularSource.Weekly)
+            advanceUntilIdle()
+            viewModel.selectPopularSource(PopularSource.Weekly)
+            viewModel.loadPopular()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.popularSource).isEqualTo(PopularSource.Weekly)
+            assertThat(
+                viewModel.uiState.value.popularItems
+                    .map { it.aid },
+            ).containsExactly(70L)
+            assertThat(viewModel.uiState.value.popularHasMore).isFalse()
+            coVerify(exactly = 1) { recommendRepo.getPopularVideos(any(), any(), PopularSource.Weekly) }
+        }
+
+    @Test
+    fun `switching popular source discards a late uncancellable response from the previous source`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            val old = CompletableDeferred<PopularVideoData>()
+            coEvery { recommendRepo.getPopularVideos(any(), any(), PopularSource.Weekly) } coAnswers {
+                withContext(NonCancellable) { old.await() }
+            }
+            coEvery { recommendRepo.getPopularVideos(any(), any(), PopularSource.Precious) } returns
+                PopularVideoData(listOf(fakeUgcItem(80)), PopularVideoPage(), true)
+            try {
+                viewModel.selectPopularSource(PopularSource.Weekly)
+                runCurrent()
+                viewModel.selectPopularSource(PopularSource.Precious)
+                runCurrent()
+                assertThat(
+                    viewModel.uiState.value.popularItems
+                        .map { it.aid },
+                ).containsExactly(80L)
+                old.complete(PopularVideoData(listOf(fakeUgcItem(999)), PopularVideoPage(), false))
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value.popularSource).isEqualTo(PopularSource.Precious)
+                assertThat(
+                    viewModel.uiState.value.popularItems
+                        .map { it.aid },
+                ).containsExactly(80L)
+                assertThat(viewModel.uiState.value.popularLoading).isFalse()
+                assertThat(viewModel.uiState.value.popularError).isFalse()
+                assertThat(viewModel.uiState.value.popularHasMore).isFalse()
+            } finally {
+                old.complete(PopularVideoData(emptyList(), PopularVideoPage(), true))
+            }
+        }
+
+    @Test
+    fun `ranking pagination failure retries the same source and same page without skipping`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            val ranking = PopularSource.Ranking(3, "音乐")
+            val pages = mutableListOf<Int>()
+            var fail = true
+            coEvery { recommendRepo.getPopularVideos(any(), any(), ranking) } coAnswers {
+                val page = firstArg<PopularVideoPage>().nextWebPageNumber
+                pages += page
+                if (page == 2 && fail) throw IOException("retry ranking page")
+                PopularVideoData(
+                    listOf(fakeUgcItem(page.toLong() + 100)),
+                    PopularVideoPage(nextWebPageNumber = page + 1),
+                    false,
+                )
+            }
+            viewModel.selectPopularSource(ranking)
+            advanceUntilIdle()
+            viewModel.loadPopular()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.popularError).isTrue()
+            fail = false
+            viewModel.loadPopular()
+            advanceUntilIdle()
+            assertThat(pages).containsExactly(1, 2, 2).inOrder()
+            assertThat(
+                viewModel.uiState.value.popularItems
+                    .map { it.aid },
+            ).containsExactly(101L, 102L).inOrder()
+            assertThat(viewModel.uiState.value.popularSource).isEqualTo(ranking)
+            assertThat(viewModel.uiState.value.popularError).isFalse()
+        }
+
+    @Test
+    fun `user refresh stays on selected finite source and distinguishes empty success from failure`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            coEvery { recommendRepo.getPopularVideos(any(), any(), PopularSource.Precious) } returns
+                PopularVideoData(listOf(fakeUgcItem(90)), PopularVideoPage(), true)
+            viewModel.selectPopularSource(PopularSource.Precious)
+            advanceUntilIdle()
+            coEvery { recommendRepo.getPopularVideos(any(), any(), PopularSource.Precious) } returns
+                PopularVideoData(emptyList(), PopularVideoPage(), true)
+            assertThat(viewModel.refreshForUser(HomeTopNavItem.Popular)).isTrue()
+            assertThat(viewModel.uiState.value.popularSource).isEqualTo(PopularSource.Precious)
+            assertThat(viewModel.uiState.value.popularItems).isEmpty()
+            assertThat(viewModel.uiState.value.popularHasMore).isFalse()
+            coEvery { recommendRepo.getPopularVideos(any(), any(), PopularSource.Precious) } throws
+                IOException("failed")
+            assertThat(viewModel.refreshForUser(HomeTopNavItem.Popular)).isFalse()
+            assertThat(viewModel.uiState.value.popularSource).isEqualTo(PopularSource.Precious)
+            assertThat(viewModel.uiState.value.popularError).isTrue()
+        }
+
+    @Test
+    fun `repeated ranking page reports failure and retry keeps its cursor`() =
+        runTest(testDispatcher) {
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            val ranking = PopularSource.Ranking(1, "动画")
+            val pages = mutableListOf<Int>()
+            coEvery { recommendRepo.getPopularVideos(any(), any(), ranking) } coAnswers {
+                val page = firstArg<PopularVideoPage>().nextWebPageNumber
+                pages += page
+                PopularVideoData(listOf(fakeUgcItem(100)), PopularVideoPage(nextWebPageNumber = page + 1), false)
+            }
+            viewModel.selectPopularSource(ranking)
+            advanceUntilIdle()
+            viewModel.loadPopular()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.popularError).isTrue()
+            viewModel.loadPopular()
+            advanceUntilIdle()
+            assertThat(pages).containsExactly(1, 2, 2).inOrder()
+            assertThat(
+                viewModel.uiState.value.popularItems
+                    .map { it.aid },
+            ).containsExactly(100L)
         }
 }

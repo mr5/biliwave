@@ -26,6 +26,7 @@ package com.kuaishou.akdanmaku.ui
 import android.graphics.Canvas
 import android.graphics.Point
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -42,6 +43,7 @@ import com.kuaishou.akdanmaku.ecs.system.RenderSystem
 import com.kuaishou.akdanmaku.ext.endTrace
 import com.kuaishou.akdanmaku.ext.startTrace
 import com.kuaishou.akdanmaku.render.DanmakuRenderer
+import com.kuaishou.akdanmaku.render.SimpleRenderer
 import com.kuaishou.akdanmaku.utils.Fraction
 import com.kuaishou.akdanmaku.utils.ObjectPool
 import java.lang.ref.WeakReference
@@ -62,7 +64,7 @@ import kotlin.math.max
  */
 @Suppress("unused")
 class DanmakuPlayer(
-    renderer: DanmakuRenderer,
+    private val renderer: DanmakuRenderer,
     dataSource: DataSource? = null,
 ) {
     companion object {
@@ -89,6 +91,7 @@ class DanmakuPlayer(
     private var currentDisplayerHeight = 0
     private var currentDisplayerSizeFactor = 1f
     private var config: DanmakuConfig? = null
+    private var typefaceConfig: DanmakuConfig? = null
 
     private val drawSemaphore = Semaphore(0)
 
@@ -305,20 +308,70 @@ class DanmakuPlayer(
         dataSystem?.updateItem(item)
     }
 
+    /** 更新弹幕配置，并保留字体变化已产生的缓存版本，避免外部旧配置使其倒退。 */
+    @Synchronized
     fun updateConfig(danmakuConfig: DanmakuConfig?) {
         val oldConfig = config
-        config = danmakuConfig
-        if (danmakuConfig == null) return
+        // 业务端可能重提旧对象；先复制，避免给旧缓存队列持有的配置追写新字体版本。
+        val updatedConfig = if (typefaceConfig != null) danmakuConfig?.copy() else danmakuConfig
+        config = updatedConfig
+        if (updatedConfig == null) return
 
-        if (oldConfig != null && danmakuConfig.rollingSpeedFactor != oldConfig.rollingSpeedFactor) {
-            danmakuConfig.rollingSpeedFactor = oldConfig.rollingSpeedFactor
+        typefaceConfig?.let { typefaceConfig ->
+            preserveTypefaceGenerations(updatedConfig, engine.context.config)
+            preserveTypefaceGenerations(updatedConfig, typefaceConfig)
+            oldConfig?.let { preserveTypefaceGenerations(updatedConfig, it) }
         }
 
-        engine.updateConfig(danmakuConfig)
+        if (oldConfig != null && updatedConfig.rollingSpeedFactor != oldConfig.rollingSpeedFactor) {
+            updatedConfig.rollingSpeedFactor = oldConfig.rollingSpeedFactor
+        }
+
+        engine.updateConfig(updatedConfig)
 
         if (currentDisplayerWidth > 0) {
             updateViewportState(currentDisplayerWidth, currentDisplayerHeight, currentDisplayerSizeFactor, true)
         }
+    }
+
+    /**
+     * 为默认文字渲染器注入主题字形，并使尺寸、布局和 bitmap 缓存重新生成。
+     *
+     * 相同字形实例重复传入或使用其他自定义渲染器时返回 false，不触发缓存失效。
+     * 不修改字号、描边、遮罩、重叠或滚动速度设置。
+     */
+    @Synchronized
+    fun updateTypefaces(
+        regular: Typeface,
+        bold: Typeface,
+    ): Boolean {
+        if (isReleased || (renderer as? SimpleRenderer)?.updateTypefaces(regular, bold) != true) return false
+        // 旧队列持有旧 config，必须用新快照升级版本，不能把旧 bitmap 标记成新字形。
+        val updated = (config ?: engine.context.config).copy()
+        preserveTypefaceGenerations(updated, engine.context.config)
+        typefaceConfig?.let { preserveTypefaceGenerations(updated, it) }
+        updated.updateMeasure()
+        updated.updateCache()
+        updated.updateLayout()
+        updated.updateRetainer()
+        updated.updateRender()
+        typefaceConfig = updated
+        engine.context.cacheManager.clearMeasureCache()
+        updateConfig(updated)
+        danmakuView?.get()?.postInvalidate()
+        return true
+    }
+
+    private fun preserveTypefaceGenerations(
+        target: DanmakuConfig,
+        minimum: DanmakuConfig,
+    ) {
+        // VM 仍可提交字体切换前保存的 copy；通过更新方法同时维护 allGeneration。
+        repeat((minimum.measureGeneration - target.measureGeneration).coerceAtLeast(0)) { target.updateMeasure() }
+        repeat((minimum.cacheGeneration - target.cacheGeneration).coerceAtLeast(0)) { target.updateCache() }
+        repeat((minimum.layoutGeneration - target.layoutGeneration).coerceAtLeast(0)) { target.updateLayout() }
+        repeat((minimum.retainerGeneration - target.retainerGeneration).coerceAtLeast(0)) { target.updateRetainer() }
+        repeat((minimum.renderGeneration - target.renderGeneration).coerceAtLeast(0)) { target.updateRender() }
     }
 
     fun getConfig(): DanmakuConfig? = engine.getConfig()

@@ -1,57 +1,84 @@
 package dev.frost819.newbv.app.ui.screen.detail
 
+import android.graphics.Bitmap
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Paid
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.rounded.Paid
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -65,14 +92,20 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.SuggestionChip
 import androidx.tv.material3.SuggestionChipDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LoadingTip
+import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.comment.CommentDialogMode
 import dev.frost819.newbv.app.ui.component.comment.CommentsDialog
 import dev.frost819.newbv.app.ui.component.dialog.EpisodeListButton
@@ -87,7 +120,9 @@ import dev.frost819.newbv.app.ui.navigation.VideoDetailRoute
 import dev.frost819.newbv.app.ui.navigation.VideoPlayerRoute
 import dev.frost819.newbv.app.ui.navigation.navigateFromVideoCard
 import dev.frost819.newbv.app.util.ToastUtils
+import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
+import dev.frost819.newbv.app.viewmodel.comment.CommentUiState
 import dev.frost819.newbv.app.viewmodel.comment.CommentViewModel
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
@@ -102,6 +137,7 @@ import dev.frost819.newbv.biliapi.entity.video.VideoPage
 import dev.frost819.newbv.biliapi.entity.video.season.Episode
 import dev.frost819.newbv.core.focus.focusInvertedColors
 import dev.frost819.newbv.core.focus.touchClickable
+import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -127,9 +163,9 @@ fun NavGraphBuilder.videoDetailScreen(navController: NavController) {
  * 视频详情页。
  *
  * 布局自上而下：
- * 1. 封面 + 标题/统计/UP/操作按钮
- * 2. 视频简介
- * 3. 分 P 列表（始终显示，含历史进度条）
+ * 1. 左侧标题、UP、统计、简介及操作，右侧封面
+ * 2. 标签
+ * 3. 多分 P 的选集入口（弹窗含历史进度条）
  * 4. 合集列表（文字按钮 + 进度条）
  * 5. 相关视频（封面 + 标题 + UP + 播放量/弹幕/时长）
  */
@@ -163,18 +199,19 @@ private fun VideoDetailScreen(
                 onRetry = { viewModel.loadVideoDetail() },
             )
         }
-        state.detail != null -> {
-            val commentViewModel: CommentViewModel = hiltViewModel()
-            VideoDetailContent(
-                detail = state.detail!!,
-                state = state,
-                viewModel = viewModel,
-                navController = navController,
-                lastPlayedCid = state.historyLastPlayedCid,
-                lastPlayedTime = state.historyLastPlayedTime,
-                commentViewModel = commentViewModel,
-            )
-        }
+        state.detail != null ->
+            state.detail?.let { detail ->
+                val commentViewModel: CommentViewModel = hiltViewModel()
+                VideoDetailContent(
+                    detail = detail,
+                    state = state,
+                    viewModel = viewModel,
+                    navController = navController,
+                    lastPlayedCid = state.historyLastPlayedCid,
+                    lastPlayedTime = state.historyLastPlayedTime,
+                    commentViewModel = commentViewModel,
+                )
+            }
     }
 }
 
@@ -243,6 +280,197 @@ private fun ErrorScreen(
     }
 }
 
+/**
+ * 从封面提取的详情环境色。
+ * @property top 顶部较深色场。
+ * @property middle 中部饱和色场。
+ * @property bottom 底部暖色场。
+ * @property accent 浅色主操作颜色。
+ * @property selection 饱和选集高亮颜色。
+ */
+internal data class DetailAmbientPalette(
+    val top: Color,
+    val middle: Color,
+    val bottom: Color,
+    val accent: Color,
+    val selection: Color,
+)
+
+/**
+ * 从小尺寸封面的 ARGB 像素提取饱和主色，忽略白色标题和暗色留白。
+ * 中性封面回退到近黑色场；操作色随主色轻微偏暖并提高明度。
+ */
+internal fun detailAmbientPalette(pixels: IntArray): DetailAmbientPalette {
+    val weights = FloatArray(36)
+    pixels.forEach { pixel ->
+        val red = ((pixel ushr 16) and 255) / 255f
+        val green = ((pixel ushr 8) and 255) / 255f
+        val blue = (pixel and 255) / 255f
+        val max = maxOf(red, green, blue)
+        val min = minOf(red, green, blue)
+        val delta = max - min
+        val saturation = if (max == 0f) 0f else delta / max
+        if ((pixel ushr 24) > 25 && max > 0.08f && saturation > 0.2f) {
+            val hue =
+                when (max) {
+                    red -> 60f * ((green - blue) / delta)
+                    green -> 60f * ((blue - red) / delta + 2f)
+                    else -> 60f * ((red - green) / delta + 4f)
+                }.let { (it + 360f) % 360f }
+            weights[(hue / 10f).toInt().coerceIn(0, 35)] += saturation * max
+        }
+    }
+    val dominantBucket = weights.indices.maxByOrNull { weights[it] } ?: 0
+    if (weights[dominantBucket] == 0f) {
+        return DetailAmbientPalette(
+            Color(0xFF080A0B),
+            Color(0xFF161B1C),
+            Color(0xFF080A0B),
+            Color(0xFFD0D2D4),
+            Color(0xFFCCD0D4),
+        )
+    }
+    val hue = dominantBucket * 10f + 5f
+    val strength = (weights.sum() / pixels.size.coerceAtLeast(1) / 0.35f).coerceIn(0.1f, 1f)
+    return DetailAmbientPalette(
+        top = Color.hsv(hue, 0.72f, 0.28f * strength),
+        middle = Color.hsv((hue + 5f) % 360f, 0.65f, 0.42f * strength),
+        bottom = Color.hsv((hue + 35f) % 360f, 0.66f, 0.34f * strength),
+        accent = Color.hsv((hue + 35f) % 360f, 0.22f * strength, 0.94f),
+        selection = Color.hsv((hue + 35f) % 360f, 0.55f, 0.93f),
+    )
+}
+
+/** 详情页及页底社区内容共用从封面提取的环境色。 */
+internal val detailAmbientPaletteLocal = staticCompositionLocalOf { detailAmbientPalette(intArrayOf()) }
+
+/**
+ * 详情页共用滚动容器。
+ *
+ * TV 的默认焦点滚动会将播放按钮移动到屏幕中部，导致标题离开首屏。
+ * 此处仅在目标超出视口时滚动，保留首屏信息的相对位置。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun VideoDetailScrollLayout(
+    cover: String,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val bringIntoViewSpec =
+        remember {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(
+                    offset: Float,
+                    size: Float,
+                    containerSize: Float,
+                ): Float =
+                    when {
+                        offset < 0f -> offset
+                        offset + size > containerSize -> offset + size - containerSize
+                        else -> 0f
+                    }
+            }
+        }
+    var ambientPalette by remember(cover) { mutableStateOf(detailAmbientPalette(intArrayOf())) }
+    var ambientBackdrop by remember(cover) { mutableStateOf<ImageBitmap?>(null) }
+    val requestKey = remember(cover) { Any() }
+    val activeRequestKey by rememberUpdatedState(requestKey)
+    val context = LocalContext.current
+    val ambientRequest =
+        remember(cover, context) {
+            ImageRequest
+                .Builder(context)
+                .data(cover)
+                .size(32, 18)
+                .allowHardware(false)
+                .build()
+        }
+    Box(
+        modifier =
+            modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(ambientPalette.top, ambientPalette.middle, ambientPalette.bottom)),
+            ),
+    ) {
+        ambientBackdrop?.let { backdrop ->
+            Image(
+                bitmap = backdrop,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.FillBounds,
+                filterQuality = FilterQuality.Medium,
+            )
+        }
+        // 独立 key 会取消旧 Coil 请求；代际检查额外挡住取消前已排队的成功/失败回调。
+        key(requestKey) {
+            AsyncImage(
+                model = ambientRequest,
+                contentDescription = null,
+                modifier = Modifier.size(1.dp).alpha(0f),
+                onSuccess = { success ->
+                    if (activeRequestKey === requestKey) {
+                        val assets =
+                            runCatching {
+                                val decoded =
+                                    success.result.image.toBitmap(
+                                        DETAIL_BACKDROP_WIDTH,
+                                        DETAIL_BACKDROP_HEIGHT,
+                                    )
+                                val bitmap =
+                                    Bitmap.createScaledBitmap(
+                                        decoded,
+                                        DETAIL_BACKDROP_WIDTH,
+                                        DETAIL_BACKDROP_HEIGHT,
+                                        true,
+                                    )
+                                val pixels = IntArray(DETAIL_BACKDROP_WIDTH * DETAIL_BACKDROP_HEIGHT)
+                                bitmap.getPixels(
+                                    pixels,
+                                    0,
+                                    DETAIL_BACKDROP_WIDTH,
+                                    0,
+                                    0,
+                                    DETAIL_BACKDROP_WIDTH,
+                                    DETAIL_BACKDROP_HEIGHT,
+                                )
+                                val backdrop =
+                                    detailAmbientBackdrop(pixels)?.let { colors ->
+                                        Bitmap
+                                            .createBitmap(
+                                                colors,
+                                                DETAIL_BACKDROP_WIDTH,
+                                                DETAIL_BACKDROP_HEIGHT,
+                                                Bitmap.Config.ARGB_8888,
+                                            ).asImageBitmap()
+                                    }
+                                detailAmbientPalette(pixels) to backdrop
+                            }.getOrNull()
+                        ambientPalette = assets?.first ?: detailAmbientPalette(intArrayOf())
+                        ambientBackdrop = assets?.second
+                    }
+                },
+                onError = {
+                    if (activeRequestKey === requestKey) {
+                        ambientPalette = detailAmbientPalette(intArrayOf())
+                        ambientBackdrop = null
+                    }
+                },
+            )
+        }
+        CompositionLocalProvider(
+            LocalBringIntoViewSpec provides bringIntoViewSpec,
+            detailAmbientPaletteLocal provides ambientPalette,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+        }
+    }
+}
+
 @Composable
 private fun VideoDetailContent(
     detail: VideoDetail,
@@ -253,9 +481,15 @@ private fun VideoDetailContent(
     lastPlayedTime: Int,
     commentViewModel: CommentViewModel,
 ) {
-    val scrollState = rememberScrollState()
     val focusSaver = rememberFocusSaver()
     focusSaver.RestoreFocus()
+    val commentState by commentViewModel.uiState.collectAsState()
+    val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+    CollectWatchLaterEffects(watchLaterViewModel)
+
+    LaunchedEffect(detail.aid) {
+        commentViewModel.load(detail.aid)
+    }
 
     var showPartListDialog by remember { mutableStateOf(false) }
     var showSeasonListDialog by remember { mutableStateOf(false) }
@@ -265,14 +499,7 @@ private fun VideoDetailContent(
     var seasonDialogTitle by remember { mutableStateOf("") }
     var showCommentsDialog by remember { mutableStateOf(false) }
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(bottom = 64.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    VideoDetailScrollLayout(cover = detail.cover) {
         VideoInfoHeader(
             detail = detail,
             isLiked = state.isLiked,
@@ -291,6 +518,7 @@ private fun VideoDetailContent(
             },
             onToggleFollow = { viewModel.toggleFollow() },
             onShowComments = { showCommentsDialog = true },
+            onAddWatchLater = { watchLaterViewModel.addToView(aid = detail.aid) },
             onClickTag = { tag ->
                 navController.navigate(SearchResultRoute(keyword = tag.name))
             },
@@ -316,37 +544,45 @@ private fun VideoDetailContent(
                 )
             },
             focusSaver = focusSaver,
+            lastPlayedCid = lastPlayedCid,
+            lastPlayedTime = lastPlayedTime,
         )
 
-        if (detail.description.isNotBlank()) {
-            VideoDescription(
-                description = detail.description,
+        if (detail.pages.size > 1) {
+            VideoDetailPartRow(
+                pages = detail.pages,
+                currentCid = lastPlayedCid.takeIf { it != 0L } ?: detail.cid,
+                lastPlayedCid = lastPlayedCid,
+                lastPlayedTime = lastPlayedTime,
+                onClick = { page ->
+                    viewModel.updateVideoList(detail.aid, page.cid, detail.title)
+                    navController.navigate(
+                        VideoPlayerRoute(
+                            aid = detail.aid,
+                            cid = page.cid,
+                            bvid = detail.bvid,
+                            title = detail.title,
+                            cover = detail.cover,
+                        ),
+                    ) {
+                        popUpTo<VideoPlayerRoute> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onShowList = { showPartListDialog = true },
                 focusSaver = focusSaver,
             )
         }
 
-        VideoPartRow(
-            pages = detail.pages,
-            currentCid = detail.cid,
-            lastPlayedCid = lastPlayedCid,
-            lastPlayedTime = lastPlayedTime,
-            onClick = { page ->
-                viewModel.updateVideoList(detail.aid, page.cid, detail.title)
-                navController.navigate(
-                    VideoPlayerRoute(
-                        aid = detail.aid,
-                        cid = page.cid,
-                        title = detail.title,
-                        cover = detail.cover,
-                    ),
-                ) {
-                    popUpTo<VideoPlayerRoute> { inclusive = true }
-                    launchSingleTop = true
-                }
-            },
-            onShowPartListDialog = { showPartListDialog = true },
-            focusSaver = focusSaver,
-        )
+        if (detail.relatedVideos.isNotEmpty()) {
+            RelatedVideoRow(
+                videos = detail.relatedVideos,
+                onClick = { cardData -> navController.navigateFromVideoCard(cardData) },
+                navController = navController,
+                focusSaver = focusSaver,
+                onAddWatchLater = { watchLaterViewModel.addToView(aid = it) },
+            )
+        }
 
         detail.ugcSeason?.let { season ->
             season.sections.forEachIndexed { sectionIndex, section ->
@@ -380,20 +616,24 @@ private fun VideoDetailContent(
             }
         }
 
-        if (detail.relatedVideos.isNotEmpty()) {
-            RelatedVideoRow(
-                videos = detail.relatedVideos,
-                onClick = { cardData -> navController.navigateFromVideoCard(cardData) },
-                navController = navController,
-                focusSaver = focusSaver,
-            )
-        }
+        VideoDetailTagsRow(
+            tags = detail.tags,
+            onClickTag = { tag -> navController.navigate(SearchResultRoute(keyword = tag.name)) },
+            focusSaver = focusSaver,
+            nextSectionFocusRequester = focusSaver.focusRequesterFor("comments_bottom_entry"),
+        )
+        VideoDetailCommentsRow(
+            state = commentState.takeIf { it.aid == detail.aid } ?: CommentUiState(aid = detail.aid),
+            onShowComments = { showCommentsDialog = true },
+            onRetry = commentViewModel::refresh,
+            focusSaver = focusSaver,
+        )
     }
 
     if (showPartListDialog) {
         VideoPartListDialog(
             pages = detail.pages,
-            currentCid = detail.cid,
+            currentCid = lastPlayedCid.takeIf { it != 0L } ?: detail.cid,
             lastPlayedCid = lastPlayedCid,
             lastPlayedTime = lastPlayedTime,
             onDismiss = { showPartListDialog = false },
@@ -457,6 +697,7 @@ private fun VideoDetailContent(
             mode = CommentDialogMode.Detail,
             viewModel = commentViewModel,
             onDismiss = { showCommentsDialog = false },
+            backgroundCover = detail.cover,
         )
     }
 }
@@ -544,9 +785,16 @@ private fun FavoriteFolderDialog(
     }
 }
 
+/**
+ * 视频详情的首屏信息与操作区。
+ *
+ * 文案和主操作置于左侧，封面置于右侧；默认焦点落到播放按钮，
+ * 所有导航入口共用详情页的 [focusSaver]，以便从播放器和 UP 空间返回。
+ * [lastPlayedCid] 与 [lastPlayedTime] 用于在单 P 封面下保留真实观看历史。
+ */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun VideoInfoHeader(
+internal fun VideoInfoHeader(
     detail: VideoDetail,
     isLiked: Boolean,
     isCoined: Boolean,
@@ -558,254 +806,496 @@ private fun VideoInfoHeader(
     onToggleFavorite: () -> Unit,
     onToggleFollow: () -> Unit,
     onShowComments: () -> Unit,
+    onAddWatchLater: () -> Unit,
     onClickTag: (Tag) -> Unit,
     onPlayVideo: () -> Unit,
     onClickUp: () -> Unit,
     focusSaver: FocusSaver,
+    lastPlayedCid: Long = 0L,
+    lastPlayedTime: Int = 0,
 ) {
-    val coverFocusRequester = focusSaver.focusRequesterFor("cover")
-    val upFocusRequester = focusSaver.focusRequesterFor("up")
-    val followFocusRequester = focusSaver.focusRequesterFor("follow")
-    val likeFocusRequester = focusSaver.focusRequesterFor("like")
-    val coinFocusRequester = focusSaver.focusRequesterFor("coin")
-    val favoriteFocusRequester = focusSaver.focusRequesterFor("favorite")
-    val commentsFocusRequester = focusSaver.focusRequesterFor("comments")
-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("yyyy/M/d HH:mm", Locale.getDefault()) }
+    val initialFocusKey = remember { focusSaver.savedKeyValue() }
+    var showTags by rememberSaveable { mutableStateOf(initialFocusKey.startsWith("tag_")) }
+    var isUpFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        if (focusSaver.let { it.savedKeyValue() }.isEmpty()) {
-            runCatching { coverFocusRequester.requestFocus() }
+        if (initialFocusKey.isEmpty()) {
+            runCatching { focusSaver.focusRequesterFor("play").requestFocus() }
         }
     }
 
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 50.dp, vertical = 16.dp),
-        // 封面与右侧信息列垂直居中对齐
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Card(
-            modifier =
-                Modifier
-                    .focusRequester(coverFocusRequester)
-                    .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("cover") }
-                    .weight(3f)
-                    .fillMaxHeight()
-                    .aspectRatio(1.6f)
-                    .touchClickable(onClick = onPlayVideo),
-            onClick = onPlayVideo,
-            shape = CardDefaults.shape(MaterialTheme.shapes.large),
-            border =
-                CardDefaults.border(
-                    focusedBorder =
-                        Border(
-                            border =
-                                androidx.compose.foundation.BorderStroke(
-                                    3.dp,
-                                    MaterialTheme.colorScheme.border,
-                                ),
-                            shape = MaterialTheme.shapes.large,
-                        ),
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 26.dp, bottom = 28.dp)) {
+        Text(
+            modifier = Modifier.widthIn(max = 600.dp),
+            text = detail.title,
+            style =
+                MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.SemiBold,
                 ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            color = Color.White,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(50.dp),
         ) {
-            AsyncImage(
-                modifier = Modifier.fillMaxSize(),
-                model = detail.cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-            )
-        }
-
-        Spacer(modifier = Modifier.width(24.dp))
-
-        Column(
-            modifier = Modifier.weight(7f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = detail.title,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                val stat = detail.stat
-                StatText("播放 ${stat.view.toWanString()}")
-                StatSeparator()
-                StatText("弹幕 ${stat.danmaku.toWanString()}")
-                StatSeparator()
-                StatText("点赞 ${stat.like.toWanString()}")
-                StatSeparator()
-                StatText("投币 ${stat.coin.toWanString()}")
-                StatSeparator()
-                StatText("收藏 ${stat.favorite.toWanString()}")
-                StatSeparator()
-                StatText("发布于 ${dateFormat.format(detail.publishDate)}")
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Surface(
-                    onClick = onClickUp,
-                    modifier =
-                        Modifier
-                            .focusRequester(upFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("up") }
-                            .touchClickable(onClick = onClickUp),
-                    shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-                    border =
-                        ClickableSurfaceDefaults.border(
-                            focusedBorder =
-                                Border(
-                                    border =
-                                        androidx.compose.foundation.BorderStroke(
-                                            2.dp,
-                                            MaterialTheme.colorScheme.border,
-                                        ),
-                                    shape = MaterialTheme.shapes.small,
-                                ),
-                        ),
-                    colors =
-                        focusInvertedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
+                    Surface(
+                        onClick = onClickUp,
                         modifier =
                             Modifier
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .weight(1f, fill = false)
+                                .offset(x = (-10).dp)
+                                .testTag("detail_author")
+                                .onFocusChanged { isUpFocused = it.isFocused }
+                                .focusSaverItem(focusSaver, "up")
+                                .touchClickable(onClick = onClickUp),
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+                        colors = focusInvertedColors(Color.Transparent, Color.White),
                     ) {
-                        AsyncImage(
-                            model = detail.author.face,
-                            contentDescription = null,
-                            modifier =
-                                Modifier
-                                    .size(24.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Text(
-                            text = detail.author.name,
-                            style = MaterialTheme.typography.labelMedium,
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AsyncImage(
+                                model = detail.author.face,
+                                contentDescription = null,
+                                modifier =
+                                    Modifier
+                                        .size(
+                                            44.dp,
+                                        ).clip(RoundedCornerShape(50))
+                                        .testTag("detail_author_avatar"),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = detail.author.name,
+                                    style =
+                                        MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = detailAuthorSubtitle(detail.authorFollowerCount),
+                                    fontSize = 14.sp,
+                                    color =
+                                        if (isUpFocused) {
+                                            Color.Black.copy(alpha = 0.7f)
+                                        } else {
+                                            Color.White.copy(alpha = 0.55f)
+                                        },
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = onToggleFollow,
+                        modifier =
+                            Modifier
+                                .size(32.dp)
+                                .focusSaverItem(focusSaver, "follow")
+                                .touchClickable(onClick = onToggleFollow),
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+                        colors = focusInvertedColors(Color.Transparent, Color(0xFF969A9C)),
+                    ) {
+                        Icon(
+                            imageVector = if (isFollowing) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (isFollowing) "已关注" else "关注",
+                            modifier = Modifier.padding(5.dp),
                         )
                     }
                 }
-                ActionButton(
-                    text = if (isFollowing) "已关注" else "关注",
-                    icon = if (isFollowing) Icons.Rounded.PersonAdd else Icons.Outlined.PersonAdd,
-                    highlighted = isFollowing,
-                    onClick = onToggleFollow,
-                    modifier =
-                        Modifier
-                            .focusRequester(followFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("follow") },
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ActionButton(
-                    text = "点赞",
-                    icon = if (isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                    highlighted = isLiked,
-                    onClick = onToggleLike,
-                    onLongClick = onOneClickTriple,
-                    modifier =
-                        Modifier
-                            .focusRequester(likeFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("like") },
-                )
-                ActionButton(
-                    text = "投币",
-                    icon = if (isCoined) Icons.Rounded.Paid else Icons.Outlined.Paid,
-                    highlighted = isCoined,
-                    onClick = onSendCoin,
-                    modifier =
-                        Modifier
-                            .focusRequester(coinFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("coin") },
-                )
-                ActionButton(
-                    text = "收藏",
-                    icon = if (isFavorite) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                    highlighted = isFavorite,
-                    onClick = onToggleFavorite,
-                    modifier =
-                        Modifier
-                            .focusRequester(favoriteFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("favorite") },
-                )
-                ActionButton(
-                    text = "评论",
-                    icon = Icons.AutoMirrored.Outlined.Comment,
-                    highlighted = false,
-                    onClick = onShowComments,
-                    modifier =
-                        Modifier
-                            .focusRequester(commentsFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("comments") },
-                )
-            }
-
-            if (detail.tags.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(detail.tags) { tag ->
-                        val tagKey = "tag_${tag.id}"
-                        SuggestionChip(
-                            onClick = { onClickTag(tag) },
+                    DetailMetadata(TvIcons.Calendar, dateFormat.format(detail.publishDate))
+                    DetailMetadata(TvIcons.Live, detail.stat.view.toWanString())
+                    Surface(
+                        onClick = onShowComments,
+                        modifier =
+                            Modifier
+                                .offset(x = (-8).dp)
+                                .testTag("detail_comments")
+                                .focusSaverItem(focusSaver, "comments")
+                                .touchClickable(onClick = onShowComments),
+                        colors = focusInvertedColors(Color.Transparent, Color.White.copy(alpha = 0.55f)),
+                    ) {
+                        DetailMetadata(
+                            TvIcons.Comments,
+                            detail.stat.reply.toWanString(),
+                            "评论",
+                            color = LocalContentColor.current,
                             modifier =
                                 Modifier
-                                    .focusRequester(focusSaver.focusRequesterFor(tagKey))
-                                    .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey(tagKey) }
-                                    .touchClickable(onClick = { onClickTag(tag) }),
-                            // tag 不做聚焦放大：否则首尾 tag 会被 LazyRow 视口裁切
-                            scale = SuggestionChipDefaults.scale(focusedScale = 1f),
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .testTag("detail_comments_content"),
+                        )
+                    }
+                    DetailMetadata(TvIcons.Coin, detail.stat.coin.toWanString())
+                    if (detail.tags.isNotEmpty()) {
+                        Surface(
+                            onClick = { showTags = !showTags },
+                            modifier =
+                                Modifier
+                                    .size(22.dp)
+                                    .focusSaverItem(focusSaver, "tags_toggle")
+                                    .touchClickable(onClick = { showTags = !showTags }),
+                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+                            colors = focusInvertedColors(Color.Transparent, Color(0xFF969A9C)),
                         ) {
-                            Text(
-                                text = tag.name,
-                                style = MaterialTheme.typography.labelMedium,
+                            Icon(
+                                imageVector = TvIcons.More,
+                                contentDescription = "标签",
+                                modifier = Modifier.padding(2.dp),
                             )
                         }
                     }
                 }
+                Spacer(Modifier.height(if (detail.description.isNotBlank()) 6.dp else 14.dp))
+                if (detail.description.isNotBlank()) {
+                    VideoDescription(description = detail.description, focusSaver = focusSaver)
+                } else {
+                    Spacer(Modifier.height(20.dp))
+                }
+                Spacer(
+                    Modifier.height(
+                        when {
+                            detail.description.isBlank() -> 24.dp
+                            detail.description.length > 100 -> 40.dp
+                            else -> 16.dp
+                        },
+                    ),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayButton(onClick = onPlayVideo, modifier = Modifier.focusSaverItem(focusSaver, "play"))
+                    ActionButton(
+                        text = "稍后再看",
+                        icon = TvIcons.WatchLater,
+                        highlighted = false,
+                        onClick = onAddWatchLater,
+                        modifier = Modifier.focusSaverItem(focusSaver, "watch_later"),
+                        iconOnly = true,
+                    )
+                    ActionButton(
+                        text = detail.stat.like.toWanString(),
+                        icon = TvIcons.Like,
+                        highlighted = isLiked,
+                        onClick = onToggleLike,
+                        onLongClick = onOneClickTriple,
+                        modifier = Modifier.focusSaverItem(focusSaver, "like"),
+                        accessibilityLabel = "点赞",
+                    )
+                    ActionButton(
+                        text = detail.stat.coin.toWanString(),
+                        icon = TvIcons.Coin,
+                        highlighted = isCoined,
+                        onClick = onSendCoin,
+                        modifier = Modifier.focusSaverItem(focusSaver, "coin"),
+                        accessibilityLabel = "投币",
+                    )
+                    ActionButton(
+                        text = detail.stat.favorite.toWanString(),
+                        icon = TvIcons.Favorite,
+                        highlighted = isFavorite,
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.focusSaverItem(focusSaver, "favorite"),
+                        accessibilityLabel = "收藏",
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.width(250.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Card(
+                    modifier =
+                        Modifier
+                            .padding(top = 22.dp)
+                            .width(250.dp)
+                            .aspectRatio(16f / 9f)
+                            .focusSaverItem(focusSaver, "cover")
+                            .touchClickable(onClick = onPlayVideo),
+                    onClick = onPlayVideo,
+                    shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
+                    scale = CardDefaults.scale(focusedScale = 1.025f),
+                    border =
+                        CardDefaults.border(
+                            focusedBorder =
+                                Border(
+                                    border =
+                                        androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            Color.White.copy(alpha = 0.7f),
+                                        ),
+                                    shape = RoundedCornerShape(10.dp),
+                                ),
+                        ),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        AsyncImage(
+                            modifier = Modifier.fillMaxSize(),
+                            model = detail.cover,
+                            contentDescription = "视频封面，播放",
+                            contentScale = ContentScale.Crop,
+                        )
+                        val totalDuration = detail.pages.sumOf { it.duration.toLong() } * 1_000L
+                        if (totalDuration > 0) {
+                            Text(
+                                text = totalDuration.formatHourMinSec(),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(12.dp)
+                                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+                singlePartHistoryLabel(detail.pages, lastPlayedCid, lastPlayedTime)?.let { history ->
+                    Text(
+                        text = history,
+                        fontSize = 12.sp,
+                        color = detailAmbientPaletteLocal.current.accent.copy(alpha = 0.65f),
+                    )
+                }
+            }
+        }
+        if (showTags) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(detail.tags, key = { it.id }) { tag ->
+                    SuggestionChip(
+                        onClick = { onClickTag(tag) },
+                        modifier =
+                            Modifier
+                                .focusSaverItem(focusSaver, "tag_${tag.id}")
+                                .touchClickable(onClick = { onClickTag(tag) }),
+                        scale = SuggestionChipDefaults.scale(focusedScale = 1f),
+                        shape = SuggestionChipDefaults.shape(shape = RoundedCornerShape(50)),
+                    ) {
+                        Text(text = tag.name, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 详情页分 P 横向列表，标题右侧入口打开分页弹窗。
+ * 每个 chip 保留独立 CID 焦点 key、当前高亮和历史进度。
+ */
+@Composable
+internal fun VideoDetailPartRow(
+    pages: List<VideoPage>,
+    currentCid: Long,
+    lastPlayedCid: Long,
+    lastPlayedTime: Int,
+    onClick: (VideoPage) -> Unit,
+    onShowList: () -> Unit,
+    focusSaver: FocusSaver,
+) {
+    val palette = detailAmbientPaletteLocal.current
+    val listState =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = pages.indexOfFirst { it.cid == currentCid }.coerceAtLeast(0),
+        )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "分集 (${pages.size})",
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Surface(
+                onClick = onShowList,
+                modifier =
+                    Modifier
+                        .size(32.dp)
+                        .focusSaverItem(focusSaver, "parts_entry")
+                        .touchClickable(onClick = onShowList),
+                shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+                colors =
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = palette.selection.copy(alpha = 0.2f),
+                        contentColor = Color.White.copy(alpha = 0.7f),
+                        focusedContainerColor = palette.accent,
+                        focusedContentColor = Color.Black,
+                    ),
+                border =
+                    ClickableSurfaceDefaults.border(
+                        border =
+                            Border(
+                                border = BorderStroke(0.7.dp, palette.selection.copy(alpha = 0.6f)),
+                                shape = CircleShape,
+                            ),
+                    ),
+            ) {
+                Icon(
+                    imageVector = TvIcons.ChevronRight,
+                    contentDescription = "全部分集 ${pages.size}",
+                    modifier = Modifier.padding(6.dp),
+                )
+            }
+        }
+        LazyRow(
+            state = listState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(30.dp),
+        ) {
+            items(pages, key = { it.cid }) { page ->
+                val isCurrent = page.cid == currentCid
+                val played = if (page.cid == lastPlayedCid) lastPlayedTime else 0
+                Surface(
+                    onClick = { onClick(page) },
+                    modifier =
+                        Modifier
+                            .height(34.dp)
+                            .widthIn(max = 400.dp)
+                            .focusSaverItem(focusSaver, "part_${page.cid}")
+                            .semantics { selected = isCurrent }
+                            .touchClickable(onClick = { onClick(page) }),
+                    shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.025f),
+                    colors =
+                        ClickableSurfaceDefaults.colors(
+                            containerColor = Color.Transparent,
+                            contentColor = if (isCurrent) palette.selection else Color.White.copy(alpha = 0.55f),
+                            focusedContainerColor = palette.accent,
+                            focusedContentColor = Color.Black,
+                        ),
+                    border =
+                        ClickableSurfaceDefaults.border(
+                            border =
+                                Border(
+                                    border =
+                                        BorderStroke(
+                                            1.dp,
+                                            if (isCurrent) palette.selection else palette.accent.copy(alpha = 0.45f),
+                                        ),
+                                    shape = RoundedCornerShape(50),
+                                ),
+                        ),
+                ) {
+                    Box {
+                        if (played != 0 && page.duration > 0) {
+                            val ratio = if (played < 0) 1f else (played.toFloat() / page.duration).coerceIn(0f, 1f)
+                            Box(Modifier.matchParentSize()) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomStart)
+                                        .fillMaxWidth(ratio)
+                                        .height(2.dp)
+                                        .background(palette.selection.copy(alpha = 0.5f)),
+                                )
+                            }
+                        }
+                        Text(
+                            text = "P${page.index} ${page.title}",
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+private fun DetailMetadata(
+    icon: ImageVector,
+    text: String,
+    description: String? = null,
+    color: Color = Color.White.copy(alpha = 0.55f),
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            modifier = Modifier.size(16.dp),
+            tint = color,
+        )
+        Text(text = text, fontSize = 14.sp, lineHeight = 20.sp, color = color)
+    }
 }
 
 @Composable
-private fun StatSeparator() {
-    Text(
-        text = "·",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-    )
+private fun PlayButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = detailAmbientPaletteLocal.current.accent
+    Surface(
+        onClick = onClick,
+        modifier = modifier.width(114.dp).height(48.dp).touchClickable(onClick = onClick),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.025f),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = accent.copy(alpha = 0.84f),
+                contentColor = Color.Black,
+                focusedContainerColor = accent,
+                focusedContentColor = Color.Black,
+            ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(text = "播放", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        }
+    }
 }
 
 @Composable
@@ -816,59 +1306,62 @@ private fun ActionButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    iconOnly: Boolean = false,
+    accessibilityLabel: String = text,
 ) {
+    val accent = detailAmbientPaletteLocal.current.accent
+    var isFocused by remember { mutableStateOf(false) }
     Surface(
-        // 不要在外层用 .clip()：它会裁剪掉 Surface 内部的聚焦放大，导致漂浮被裁切
-        modifier = modifier.touchClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier =
+            modifier
+                .onFocusChanged { isFocused = it.isFocused }
+                .testTag("detail_action_$accessibilityLabel")
+                .height(32.dp)
+                .widthIn(min = if (iconOnly) 46.dp else 64.dp)
+                .touchClickable(onClick = onClick, onLongClick = onLongClick),
         onClick = onClick,
         onLongClick = onLongClick,
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            focusInvertedColors(
-                containerColor =
-                    if (highlighted) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                contentColor =
-                    if (highlighted) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            ),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
         border =
             ClickableSurfaceDefaults.border(
                 border =
-                    if (highlighted) {
-                        Border(
-                            border =
-                                androidx.compose.foundation.BorderStroke(
-                                    2.dp,
-                                    MaterialTheme.colorScheme.border,
-                                ),
-                            shape = MaterialTheme.shapes.small,
-                        )
-                    } else {
-                        Border.None
-                    },
+                    Border(
+                        border = BorderStroke(0.8.dp, accent.copy(alpha = if (highlighted) 0.7f else 0.22f)),
+                        shape = RoundedCornerShape(50),
+                    ),
+            ),
+        colors =
+            ClickableSurfaceDefaults.colors(
+                containerColor = Color.Black.copy(alpha = if (highlighted) 0.1f else 0.035f),
+                contentColor = if (highlighted) accent.copy(alpha = 0.95f) else Color.White,
+                focusedContainerColor = accent,
+                focusedContentColor = Color.Black,
             ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp).height(32.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = text,
-                modifier = Modifier.size(20.dp),
+                contentDescription = accessibilityLabel,
+                modifier = Modifier.size(18.dp).testTag("detail_action_icon_$accessibilityLabel"),
             )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            if (!iconOnly) {
+                Text(
+                    text = text,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    color =
+                        if (isFocused || highlighted) {
+                            LocalContentColor.current
+                        } else {
+                            Color.White.copy(alpha = 0.65f)
+                        },
+                )
+            }
         }
     }
 }
@@ -885,17 +1378,18 @@ private fun VideoDescription(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 50.dp)
+                .offset(x = (-10).dp)
+                .testTag("detail_description")
                 .focusRequester(focusRequester)
                 .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("description") }
                 .touchClickable(onClick = { expanded = !expanded }),
         colors =
             focusInvertedColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                containerColor = Color.Transparent,
+                contentColor = Color.White.copy(alpha = 0.55f),
             ),
         shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.medium),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
         border =
             ClickableSurfaceDefaults.border(
                 focusedBorder =
@@ -913,140 +1407,14 @@ private fun VideoDescription(
         Text(
             modifier =
                 Modifier
-                    .padding(16.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .testTag("detail_description_text")
                     .animateContentSize(),
             text = description,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = if (expanded) Int.MAX_VALUE else 2,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+            maxLines = if (expanded) Int.MAX_VALUE else 4,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-/**
- * 分 P 列表行。
- *
- * 始终显示（即使只有 1 个分 P），让用户看到历史进度。
- * 超过 [PART_LIST_DIALOG_THRESHOLD] 个分 P 时显示网格按钮，点击弹出分页弹窗。
- * 有历史记录且分 P 数 > 1 时显示历史跳转按钮。
- *
- * @param pages 分 P 列表。
- * @param currentCid 当前播放的 CID。
- * @param lastPlayedCid 上次播放的 CID。
- * @param lastPlayedTime 上次播放进度（秒）。
- * @param onClick 点击分 P 回调。
- * @param onShowPartListDialog 点击网格按钮回调。
- */
-@Composable
-private fun VideoPartRow(
-    pages: List<VideoPage>,
-    currentCid: Long,
-    lastPlayedCid: Long,
-    lastPlayedTime: Int,
-    onClick: (VideoPage) -> Unit,
-    onShowPartListDialog: () -> Unit,
-    focusSaver: FocusSaver,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 50.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "分P",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (pages.size > PART_LIST_DIALOG_THRESHOLD) {
-                Surface(
-                    onClick = onShowPartListDialog,
-                    modifier = Modifier.touchClickable(onClick = onShowPartListDialog),
-                    shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-                    colors =
-                        focusInvertedColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Apps,
-                        contentDescription = "网格列表",
-                        modifier =
-                            Modifier
-                                .padding(4.dp)
-                                .size(20.dp),
-                    )
-                }
-            }
-            if (pages.size > 1 && lastPlayedCid != 0L) {
-                val lastPage = pages.find { it.cid == lastPlayedCid }
-                if (lastPage != null) {
-                    Surface(
-                        onClick = { onClick(lastPage) },
-                        modifier = Modifier.touchClickable(onClick = { onClick(lastPage) }),
-                        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-                        // 不做聚焦放大：否则会盖住左侧的网格列表按钮
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                        colors =
-                            focusInvertedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.History,
-                                contentDescription = "历史",
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = "上次看到 P${lastPage.index}",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        val focusRequester = focusSaver.focusRequesterFor("parts")
-        LazyRow(
-            modifier =
-                Modifier
-                    .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("parts") }
-                    .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding =
-                androidx.compose.foundation.layout
-                    .PaddingValues(horizontal = 50.dp),
-        ) {
-            items(pages) { page ->
-                val played = if (page.cid == lastPlayedCid) lastPlayedTime else 0
-                EpisodeListButton(
-                    title = page.title,
-                    duration = page.duration,
-                    played = played,
-                    isCurrent = page.cid == currentCid,
-                    onClick = { onClick(page) },
-                    modifier =
-                        if (page == pages.first()) {
-                            Modifier.focusRequester(focusRequester).focusSaverItem(focusSaver, "part_${page.cid}")
-                        } else {
-                            Modifier.focusSaverItem(focusSaver, "part_${page.cid}")
-                        },
-                )
-            }
-        }
     }
 }
 
@@ -1082,7 +1450,7 @@ private fun VideoUgcSeasonRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 50.dp),
+                    .padding(horizontal = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1122,7 +1490,7 @@ private fun VideoUgcSeasonRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding =
                 androidx.compose.foundation.layout
-                    .PaddingValues(horizontal = 50.dp),
+                    .PaddingValues(horizontal = 40.dp),
         ) {
             items(episodes) { episode ->
                 val played = if (episode.cid == lastPlayedCid) lastPlayedTime else 0
@@ -1150,18 +1518,22 @@ private fun RelatedVideoRow(
     onClick: (VideoCardData) -> Unit,
     navController: NavController,
     focusSaver: FocusSaver,
+    onAddWatchLater: (Long) -> Unit,
 ) {
-    val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
-    CollectWatchLaterEffects(watchLaterViewModel)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "相关视频",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 50.dp),
+            text = "推荐",
+            style =
+                MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            color = Color(0xFFF5F5F7),
+            modifier = Modifier.padding(horizontal = 40.dp),
         )
         val focusRequester = focusSaver.focusRequesterFor("related")
         LazyRow(
@@ -1169,10 +1541,10 @@ private fun RelatedVideoRow(
                 Modifier
                     .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("related") }
                     .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(30.dp),
             contentPadding =
                 androidx.compose.foundation.layout
-                    .PaddingValues(horizontal = 50.dp),
+                    .PaddingValues(horizontal = 40.dp),
         ) {
             items(videos) { video ->
                 val cardData = VideoCardData.fromRelatedVideo(video)
@@ -1180,12 +1552,12 @@ private fun RelatedVideoRow(
                     modifier =
                         if (video == videos.first()) {
                             Modifier
-                                .width(200.dp)
+                                .width(180.dp)
                                 .focusRequester(focusRequester)
                                 .focusSaverItem(focusSaver, "related_${video.aid}")
                         } else {
                             Modifier
-                                .width(200.dp)
+                                .width(180.dp)
                                 .focusSaverItem(focusSaver, "related_${video.aid}")
                         },
                     data = cardData,
@@ -1203,7 +1575,7 @@ private fun RelatedVideoRow(
                                 )
                             }
                         },
-                    onAddWatchLater = { watchLaterViewModel.addToView(aid = video.aid) },
+                    onAddWatchLater = { onAddWatchLater(video.aid) },
                 )
             }
         }
@@ -1211,20 +1583,13 @@ private fun RelatedVideoRow(
 }
 
 /**
- * 分 P 列表弹窗。
+ * 详情页分 P 全屏网格弹窗。
  *
- * 当分 P 数量超过 [PART_LIST_DIALOG_THRESHOLD] 时显示。
- * 委托给通用 [EpisodeListDialog]，每页 [PART_LIST_DIALOG_PAGE_SIZE] 个。
- *
- * @param pages 全部分 P 列表。
- * @param currentCid 当前 CID。
- * @param lastPlayedCid 上次播放 CID。
- * @param lastPlayedTime 上次播放进度（秒）。
- * @param onDismiss 关闭弹窗回调。
- * @param onSelect 选择分 P 回调。
+ * 五列文本格保留所有分 P，打开时定位当前分 P；使用独立 Dialog 隔离遥控器焦点。
+ * 历史进度在格子底部显示，选择时仍由外层执行原有播放器导航。
  */
 @Composable
-private fun VideoPartListDialog(
+internal fun VideoPartListDialog(
     pages: List<VideoPage>,
     currentCid: Long,
     lastPlayedCid: Long,
@@ -1232,19 +1597,93 @@ private fun VideoPartListDialog(
     onDismiss: () -> Unit,
     onSelect: (VideoPage) -> Unit,
 ) {
-    EpisodeListDialog(
-        title = null,
-        entries = pages,
-        pageSize = PART_LIST_DIALOG_PAGE_SIZE,
-        keyOf = { it.cid },
-        titleOf = { it.title },
-        durationOf = { it.duration },
-        playedOf = { if (it.cid == lastPlayedCid) lastPlayedTime else 0 },
-        isCurrentOf = { it.cid == currentCid },
-        tabLabelOf = { start, end -> "P$start-$end" },
-        onDismiss = onDismiss,
-        onSelect = onSelect,
-    )
+    val palette = detailAmbientPaletteLocal.current
+    val focusSaver = rememberFocusSaver()
+    val targetIndex = pages.indexOfFirst { it.cid == currentCid }.coerceAtLeast(0)
+    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = targetIndex)
+    focusSaver.RestoreFocus()
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        LaunchedEffect(pages, currentCid) {
+            if (pages.isEmpty()) return@LaunchedEffect
+            gridState.scrollToItem(targetIndex)
+            snapshotFlow { gridState.layoutInfo.visibleItemsInfo.any { it.index == targetIndex } }.first { it }
+            repeat(3) {
+                withFrameNanos { }
+                val requester = focusSaver.focusRequesterFor("dialog_part_${pages[targetIndex].cid}")
+                if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            }
+        }
+        Box(
+            modifier =
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(palette.top.copy(alpha = 0.92f), Color.Black.copy(alpha = 0.96f))),
+                ),
+        ) {
+            TvLazyVerticalGrid(
+                columns = GridCells.Fixed(5),
+                modifier = Modifier.fillMaxSize(),
+                state = gridState,
+                contentPadding = PaddingValues(horizontal = 40.dp, vertical = 36.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                pivotFraction = 0.12f,
+            ) {
+                items(pages, key = { it.cid }) { page ->
+                    val played = if (page.cid == lastPlayedCid) lastPlayedTime else 0
+                    Box(modifier = Modifier.height(88.dp), contentAlignment = Alignment.Center) {
+                        Surface(
+                            onClick = { onSelect(page) },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .focusSaverItem(focusSaver, "dialog_part_${page.cid}")
+                                    .semantics { selected = page.cid == currentCid }
+                                    .touchClickable(onClick = { onSelect(page) }),
+                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
+                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                            colors =
+                                ClickableSurfaceDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = Color.White,
+                                    focusedContainerColor = Color(0xFFC9C5D1).copy(alpha = 0.7f),
+                                    focusedContentColor = Color.White,
+                                ),
+                        ) {
+                            Box {
+                                Text(
+                                    text = "P${page.index} ${page.title}",
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                )
+                                if (played != 0 && page.duration > 0) {
+                                    val ratio =
+                                        if (played < 0) {
+                                            1f
+                                        } else {
+                                            (played.toFloat() / page.duration).coerceIn(0f, 1f)
+                                        }
+                                    Box(Modifier.matchParentSize()) {
+                                        Box(
+                                            Modifier
+                                                .align(Alignment.BottomStart)
+                                                .fillMaxWidth(ratio)
+                                                .height(2.dp)
+                                                .background(palette.selection.copy(alpha = 0.6f)),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

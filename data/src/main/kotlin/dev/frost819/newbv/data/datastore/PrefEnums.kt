@@ -36,9 +36,10 @@ enum class ApiType {
 /**
  * 视频画质。
  *
- * code 对应 B 站 `qn` 参数。通过 [code] 持久化，反序列化时未知 code 回退到 [R1080P]。
+ * 具体画质 code 对应 B 站 `qn` 参数；[HighestAvailable] 是仅本地默认选择策略，不能发送给 API。
+ * 通过 [code] 持久化，反序列化时未知 code 回退到 [R1080P]。
  *
- * @property code B 站画质标识（qn）。
+ * @property code 具体画质的 qn，或最高可用策略的本地标识 0。
  */
 enum class Resolution(
     val code: Int,
@@ -55,6 +56,9 @@ enum class Resolution(
     RHdr(125),
     RDolby(126),
     R8K(127),
+
+    /** 按真实返回轨道与设备能力选择最高档；不是固定 8K 或可直接播放的 qn。 */
+    HighestAvailable(0),
     ;
 
     companion object {
@@ -186,6 +190,7 @@ enum class PlaySpeed(
     X1_25(2, 1.25f),
     X1_5(3, 1.5f),
     X2(4, 2f),
+    X0_75(5, 0.75f),
     ;
 
     companion object {
@@ -251,6 +256,8 @@ enum class PersonalTopNavItem {
     History,
     Favorite,
     FollowingSeason,
+    Courses,
+    FollowingCinema,
     ;
 
     companion object {

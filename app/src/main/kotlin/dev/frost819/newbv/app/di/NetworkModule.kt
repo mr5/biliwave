@@ -14,6 +14,7 @@ import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
 import dev.frost819.newbv.biliapi.repositories.CommentRepository
+import dev.frost819.newbv.biliapi.repositories.CourseRepository
 import dev.frost819.newbv.biliapi.repositories.FavoriteRepository
 import dev.frost819.newbv.biliapi.repositories.HistoryRepository
 import dev.frost819.newbv.biliapi.repositories.LikeRepository
@@ -52,6 +53,11 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    /** 提供当前登录会话下的课程仓库。 */
+    @Provides
+    @Singleton
+    fun provideCourseRepository(authRepository: AuthRepository): CourseRepository = CourseRepository(authRepository)
+
     /**
      * 提供 [CrashUploader] 单例。
      *
@@ -297,7 +303,8 @@ object NetworkModule {
         userDao: UserDao,
         authRepository: AuthRepository,
         channelRepository: ChannelRepository,
-    ): AccountRepository = AccountRepositoryImpl(userDao, authRepository, channelRepository)
+        userRepository: UserRepository,
+    ): AccountRepository = AccountRepositoryImpl(userDao, authRepository, channelRepository, userRepository)
 
     /**
      * 提供 [SearchRepository] 单例。

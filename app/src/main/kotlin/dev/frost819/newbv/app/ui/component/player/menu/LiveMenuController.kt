@@ -238,6 +238,8 @@ private fun LiveMenuList(
                         runCatching { DanmakuType.entries[entity.ordinal] }.getOrNull()
                     }
                 DanmakuMenuList(
+                    currentEnabled = danmakuState.enabled,
+                    onEnabledChange = { onDanmakuSettingChange(DanmakuSettingAction.SetEnabled(it)) },
                     currentEnabledTypes = dataTypes,
                     currentScale = danmakuState.scale,
                     currentOpacity = danmakuState.opacity,

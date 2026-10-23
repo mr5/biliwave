@@ -55,6 +55,7 @@ android {
 
 dependencies {
     implementation(project(":bili-api"))
+    implementation(project(":core"))
 
     implementation(project(":danmaku-engine"))
 

@@ -26,6 +26,7 @@ val Resolution.displayName: String
             Resolution.RHdr -> "HDR"
             Resolution.RDolby -> "Dolby"
             Resolution.R8K -> "8K"
+            Resolution.HighestAvailable -> "最高可用画质"
         }
 
 /** 视频编码显示名称。 */
@@ -58,6 +59,7 @@ val PlaySpeed.displayName: String
             PlaySpeed.X1_25 -> "1.25x"
             PlaySpeed.X1_5 -> "1.5x"
             PlaySpeed.X2 -> "2x"
+            PlaySpeed.X0_75 -> "0.75x"
         }
 
 /** 播放结束动作显示名称。 */
@@ -104,4 +106,6 @@ val PersonalTopNavItem.displayName: String
             PersonalTopNavItem.History -> "历史"
             PersonalTopNavItem.Favorite -> "收藏"
             PersonalTopNavItem.FollowingSeason -> "追番"
+            PersonalTopNavItem.Courses -> "我的课程"
+            PersonalTopNavItem.FollowingCinema -> "追剧"
         }

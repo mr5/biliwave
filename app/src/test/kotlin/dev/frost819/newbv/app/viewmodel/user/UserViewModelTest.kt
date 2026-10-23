@@ -37,7 +37,15 @@ class UserViewModelTest {
         accountRepository = mockk(relaxed = true)
         every { accountRepository.uiState } returns
             MutableStateFlow(
-                AccountUiState(isLogin = true, uid = 100L, username = "tester"),
+                AccountUiState(
+                    isLogin = true,
+                    uid = 100L,
+                    username = "tester",
+                    coins = 1828f,
+                    following = 130,
+                    follower = 1,
+                    topPhoto = "https://example.com/banner.png",
+                ),
             )
         coEvery { accountRepository.isLogin() } returns true
         coEvery { accountRepository.reloadAvatar() } returns Unit
@@ -81,6 +89,10 @@ class UserViewModelTest {
                 assertThat(state.isLogin).isTrue()
                 assertThat(state.uid).isEqualTo(100L)
                 assertThat(state.username).isEqualTo("tester")
+                assertThat(state.coins).isEqualTo(1828f)
+                assertThat(state.following).isEqualTo(130)
+                assertThat(state.follower).isEqualTo(1)
+                assertThat(state.topPhoto).isEqualTo("https://example.com/banner.png")
                 cancelAndIgnoreRemainingEvents()
             }
         }

@@ -3,46 +3,57 @@ package dev.frost819.newbv.app.ui.screen.personal
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
-import dev.frost819.newbv.app.ui.component.PersonalTabItem
-import dev.frost819.newbv.app.ui.component.TopNav
+import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
+import dev.frost819.newbv.app.ui.component.rememberShortcutTabSelection
+import dev.frost819.newbv.app.ui.navigation.FollowRoute
+import dev.frost819.newbv.app.ui.navigation.LoginRoute
+import dev.frost819.newbv.app.ui.navigation.SettingsRoute
+import dev.frost819.newbv.app.ui.navigation.UserSpaceRoute
+import dev.frost819.newbv.app.ui.screen.course.MyCoursesScreen
+import dev.frost819.newbv.app.viewmodel.course.MyCoursesViewModel
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
+import dev.frost819.newbv.app.viewmodel.user.UserViewModel
+import dev.frost819.newbv.biliapi.entity.season.FollowingSeasonType
+import dev.frost819.newbv.data.datastore.LeftNaviItem
 import dev.frost819.newbv.data.datastore.PersonalTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
-import androidx.compose.material3.Scaffold as Material3Scaffold
+import kotlinx.coroutines.launch
 
 /**
- * 个人页内容（TopNav + 4 个子 Tab）。
+ * 个人页：左侧账户与导航面板，右侧个人收藏内容。
  *
- * 顶部 Tab 按首选项排序，Tab 切换使用 [AnimatedContent] 横向滑动。
- * 菜单键刷新当前 Tab 数据。
+ * 保留首选项中的默认栏目及排序，所有栏目复用既有加载、分页和操作逻辑。
+ * 菜单键与侧栏原确认动作共享当前栏目刷新事务；课程独立分流，保留收藏夹与追番筛选。
+ * 右方向键从侧栏进入内容，共享 MainScreen 的焦点恢复器。
  *
- * @param navFocusRequester 顶部 Tab 的焦点请求器（由 MainScreen 传入）。
- * @param navController 导航控制器（跳转详情页等）。
- * @param focusSaver 焦点恢复器（由 MainScreen 共享传入）。
- * @param viewModel 个人页 ViewModel。
+ * @param navFocusRequester 侧栏当前栏目入口，由 MainScreen 传入。
+ * @param navController 导航控制器。
+ * @param focusSaver MainScreen 共享的焦点恢复器。
+ * @param viewModel 个人内容 ViewModel。
+ * @param userViewModel 当前账户 ViewModel。
  */
 @Composable
 fun PersonalContent(
@@ -50,70 +61,103 @@ fun PersonalContent(
     navController: NavController,
     focusSaver: FocusSaver,
     viewModel: PersonalViewModel = hiltViewModel(),
+    userViewModel: UserViewModel = hiltViewModel(),
+    coursesViewModel: MyCoursesViewModel = hiltViewModel(),
+    requestedTab: PersonalTopNavItem? = null,
+    requestSerial: Long = 0L,
 ) {
     val firstTab = remember { Prefs.firstPersonalTopNavItem }
-    var selectedTab by rememberSaveable { mutableStateOf(firstTab) }
-    var focusOnContent by remember { mutableStateOf(false) }
+    var selectedTab by rememberShortcutTabSelection(firstTab, requestedTab, requestSerial) { tab, changed ->
+        if (changed) tab.followingEntryType?.let { viewModel.selectFollowingSection(it, force = true) }
+    }
+    val account by userViewModel.uiState.collectAsState()
+    val contentFocusRequester = remember { FocusRequester() }
+    val reorderedItems = remember(firstTab) { personalSectionsForPreference(firstTab) }
+    val refreshRegistry = LocalTabRefreshRegistry.current
+    val refreshScope = rememberCoroutineScope()
+    val ownerUid = if (account.isLogin) account.uid else 0L
+    val refreshTarget = selectedTab
+    val contentKey = refreshTarget to ownerUid
+    RegisterTabRefresh(owner = LeftNaviItem.Personal, contentKey = contentKey) {
+        if (refreshTarget == PersonalTopNavItem.Courses) {
+            coursesViewModel.refreshForUser(ownerUid)
+        } else {
+            viewModel.refreshForUser(refreshTarget)
+        }
+    }
 
-    val reorderedItems =
-        remember {
-            val allItems = PersonalTopNavItem.entries
-            val startIndex = allItems.indexOf(firstTab)
-            if (startIndex == -1) {
-                allItems.map { PersonalTabItem(it) }
-            } else {
-                (allItems.drop(startIndex) + allItems.take(startIndex)).map { PersonalTabItem(it) }
+    val refreshTab: (PersonalTopNavItem) -> Unit = { tab ->
+        if (refreshRegistry != null) {
+            refreshRegistry.request(
+                LeftNaviItem.Personal,
+                contentKey = tab to ownerUid,
+            )
+        } else {
+            refreshScope.launch {
+                if (tab == PersonalTopNavItem.Courses) {
+                    coursesViewModel.refreshForUser(ownerUid)
+                } else {
+                    viewModel.refreshForUser(tab)
+                }
             }
         }
+    }
 
-    Material3Scaffold(
-        topBar = {
-            TopNav(
-                modifier = Modifier.focusRequester(navFocusRequester),
-                items = reorderedItems,
-                selectedIndex = reorderedItems.indexOf(PersonalTabItem(selectedTab)),
-                isLargePadding = !focusOnContent,
-                onSelectedChanged = { nav ->
-                    selectedTab = (nav as PersonalTabItem).item
+    Row(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .personalMenuRefresh {
+                    refreshTab(selectedTab)
+                    navFocusRequester.requestFocus()
                 },
-                onClick = { nav ->
-                    val tab = (nav as PersonalTabItem).item
-                    viewModel.refresh(tab)
-                },
-            )
-        },
-    ) { innerPadding ->
+    ) {
+        PersonalSidebar(
+            account = account,
+            selectedTab = selectedTab,
+            items = reorderedItems,
+            focusSaver = focusSaver,
+            navFocusRequester = navFocusRequester,
+            onSelect = { item ->
+                if (item != selectedTab) {
+                    refreshRegistry?.cancel()
+                    item.followingEntryType?.let { viewModel.selectFollowingSection(it, force = true) }
+                    selectedTab = item
+                }
+            },
+            onRefresh = refreshTab,
+            onAccountClick = {
+                if (account.isLogin) {
+                    navController.navigate(UserSpaceRoute(mid = account.uid, name = account.username))
+                } else {
+                    navController.navigate(LoginRoute)
+                }
+            },
+            onEnterContent = { contentFocusRequester.requestFocus() },
+            onSettingsClick = navController::openPersonalSettings,
+            onFollowingClick = { navController.openPersonalFollowing(account.uid) },
+        )
         Box(
             modifier =
                 Modifier
-                    .padding(innerPadding)
-                    .onFocusChanged { focusOnContent = it.hasFocus }
-                    .onPreviewKeyEvent { event ->
-                        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
-                            viewModel.refresh(selectedTab)
-                            navFocusRequester.requestFocus()
-                            return@onPreviewKeyEvent true
-                        }
-                        false
-                    },
+                    .weight(1f)
+                    .fillMaxSize()
+                    .focusRequester(contentFocusRequester)
+                    .focusGroup(),
         ) {
             AnimatedContent(
                 targetState = selectedTab,
                 label = "personal-animated-content",
-                transitionSpec = {
-                    val coefficient = 10
-                    if (reorderedItems.indexOf(PersonalTabItem(targetState)) <
-                        reorderedItems.indexOf(PersonalTabItem(initialState))
-                    ) {
-                        fadeIn() + slideInHorizontally { -it / coefficient } togetherWith
-                            fadeOut() + slideOutHorizontally { it / coefficient }
-                    } else {
-                        fadeIn() + slideInHorizontally { it / coefficient } togetherWith
-                            fadeOut() + slideOutHorizontally { -it / coefficient }
-                    }
-                },
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
             ) { screen ->
                 when (screen) {
+                    PersonalTopNavItem.Courses ->
+                        MyCoursesScreen(
+                            ownerUid = if (account.isLogin) account.uid else 0L,
+                            viewModel = coursesViewModel,
+                            navController = navController,
+                            focusSaver = focusSaver,
+                        )
                     PersonalTopNavItem.ToView ->
                         ToViewScreen(
                             viewModel = viewModel,
@@ -132,8 +176,9 @@ fun PersonalContent(
                             navController = navController,
                             focusSaver = focusSaver,
                         )
-                    PersonalTopNavItem.FollowingSeason ->
+                    PersonalTopNavItem.FollowingSeason, PersonalTopNavItem.FollowingCinema ->
                         FollowingSeasonScreen(
+                            entryType = screen.followingEntryType ?: FollowingSeasonType.Bangumi,
                             viewModel = viewModel,
                             navController = navController,
                             focusSaver = focusSaver,
@@ -142,4 +187,26 @@ fun PersonalContent(
             }
         }
     }
+}
+
+/** 子页面优先处理菜单键，未消费的菜单操作仍刷新当前个人栏目。 */
+internal fun Modifier.personalMenuRefresh(onRefresh: () -> Unit): Modifier =
+    onKeyEvent { event ->
+        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+            onRefresh()
+            true
+        } else {
+            false
+        }
+    }
+
+/** 个人侧栏的设置动作复用全局真实路由，并避免重复叠加设置页面。 */
+internal fun NavController.openPersonalSettings() {
+    navigate(SettingsRoute) { launchSingleTop = true }
+}
+
+/** 个人关注统计复用已注册的真实关注列表路由，重复确认不会叠加同页。 */
+internal fun NavController.openPersonalFollowing(ownerUid: Long) {
+    if (ownerUid <= 0L) return
+    navigate(FollowRoute(mid = ownerUid)) { launchSingleTop = true }
 }

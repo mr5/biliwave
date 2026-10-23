@@ -1,5 +1,7 @@
 package dev.frost819.newbv.app.ui.screen.search
 
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -9,33 +11,49 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
@@ -43,23 +61,30 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
+import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.search.SearchKeyword
 import dev.frost819.newbv.app.ui.component.search.SoftKeyboard
 import dev.frost819.newbv.app.viewmodel.search.SearchInputViewModel
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.data.datastore.LeftNaviItem
 import dev.frost819.newbv.data.datastore.Prefs
+import kotlinx.coroutines.launch
 
 /**
  * 搜索输入页内容。
  *
  * 三列水平布局：搜索框+软键盘 | 热词/建议 | 搜索历史。
+ * 注册热词刷新并支持菜单键，刷新不更改关键词、输入法编辑态或搜索历史。
  * 所有可聚焦元素接入 [FocusSaver]，从搜索结果页返回后恢复焦点。
  *
  * @param focusRequester 内容区入口焦点请求器（由 MainScreen 传入）。
  * @param focusSaver 焦点恢复器（由 MainScreen 共享传入）。
  * @param onSearch 点击搜索回调。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchInputContent(
     modifier: Modifier = Modifier,
@@ -69,22 +94,43 @@ fun SearchInputContent(
     onSearch: (String) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val imeVisible = WindowInsets.isImeVisible
+    val ownerUid by Prefs.uidFlow.collectAsState()
+    val refreshRegistry = LocalTabRefreshRegistry.current
+    val refreshScope = rememberCoroutineScope()
+    RegisterTabRefresh(owner = LeftNaviItem.Search, contentKey = ownerUid) {
+        viewModel.refreshForUser()
+    }
 
     Row(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(start = 24.dp, top = 24.dp, end = 24.dp)
+                .onKeyEvent { event ->
+                    if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                        if (refreshRegistry != null) {
+                            refreshRegistry.request(LeftNaviItem.Search, contentKey = ownerUid)
+                        } else {
+                            refreshScope.launch { viewModel.refreshForUser() }
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }.padding(start = 24.dp, top = 24.dp, end = 24.dp)
                 .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // 列 1：搜索框 + 软键盘
         SearchInputColumn(
             focusRequester = focusRequester,
+            inputModifier = Modifier.focusSaverItem(focusSaver, "search_input"),
             searchButtonModifier = Modifier.focusSaverItem(focusSaver, "search_button"),
+            imeVisible = imeVisible,
             keyword = uiState.keyword,
+            keywordRevision = uiState.keywordRevision,
             onKeywordChange = { viewModel.updateKeyword(it) },
-            onSearch = { onSearch(uiState.keyword) },
+            onSearch = onSearch,
         )
 
         // 列 2：热词或建议
@@ -113,14 +159,70 @@ fun SearchInputContent(
     }
 }
 
+/**
+ * Android 搜索编辑区，保留输入法的候选词、选区和 composing 状态。
+ *
+ * 系统输入法显示时收起遥控器键盘，关闭后将焦点交还首个遥控器按键。
+ * [imeVisible] 由窗口 inset 提供，也允许 UI 测试验证两种输入模式。
+ * [onKeywordChange] 同步返回编辑修订号，避免滞后回显覆盖更晚的输入。
+ * [initialEditingValue] 可恢复尚未提交的输入法编辑状态。
+ */
 @Composable
-private fun SearchInputColumn(
+internal fun SearchInputColumn(
     focusRequester: FocusRequester,
+    inputModifier: Modifier = Modifier,
     searchButtonModifier: Modifier,
+    imeVisible: Boolean,
     keyword: String,
-    onKeywordChange: (String) -> Unit,
-    onSearch: () -> Unit,
+    keywordRevision: Long = 0,
+    onKeywordChange: (String) -> Long,
+    onSearch: (String) -> Unit,
+    initialEditingValue: TextFieldValue? = null,
 ) {
+    var fieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(initialEditingValue ?: TextFieldValue(keyword, TextRange(keyword.length)))
+    }
+    var latestLocalRevision by remember { mutableLongStateOf(-1) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val submissionPolicy = remember { SearchSubmissionPolicy() }
+    var imeWasVisible by remember { mutableStateOf(false) }
+
+    // InputConnection can deliver more edits between a state emission and this effect.
+    // Only an acknowledgement of the latest edit, or a newer external edit, is authoritative.
+    LaunchedEffect(keyword, keywordRevision) {
+        fieldValue = reconcileSearchKeyword(fieldValue, latestLocalRevision, keyword, keywordRevision)
+    }
+
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible) {
+            withFrameNanos { }
+            focusRequester.requestFocus()
+        }
+        imeWasVisible = imeVisible
+    }
+
+    BackHandler(enabled = imeVisible) {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
+
+    fun submitSearch(finishComposition: Boolean = false) {
+        if (finishComposition) fieldValue = fieldValue.copy(composition = null)
+        val submittedKeyword =
+            submissionPolicy.submit(
+                keyword = fieldValue.text,
+                isComposing = fieldValue.composition != null,
+                timestampMillis = SystemClock.elapsedRealtime(),
+            )
+        if (submittedKeyword != null) {
+            latestLocalRevision = onKeywordChange(submittedKeyword)
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            onSearch(submittedKeyword)
+        }
+    }
+
     androidx.compose.foundation.layout.Box(
         modifier =
             Modifier
@@ -134,10 +236,38 @@ private fun SearchInputColumn(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             OutlinedTextField(
-                modifier = Modifier.width(258.dp),
-                value = keyword,
-                onValueChange = onKeywordChange,
-                maxLines = 1,
+                modifier =
+                    inputModifier
+                        .width(258.dp)
+                        .testTag("search_input")
+                        .onPreviewKeyEvent { event ->
+                            val submits =
+                                event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Search
+                            when {
+                                !submits -> false
+                                // IMEs handle candidates before keys reach the view. Consume any remaining
+                                // Enter here so TextField cannot translate candidate confirmation into Search.
+                                event.key != Key.Search && (imeVisible || fieldValue.composition != null) -> true
+                                event.type == KeyEventType.KeyDown -> {
+                                    // IME/window focus can change before KeyUp reaches this field.
+                                    if (event.nativeKeyEvent.repeatCount == 0) {
+                                        submitSearch(finishComposition = event.key == Key.Search)
+                                    }
+                                    true
+                                }
+                                event.type == KeyEventType.KeyUp -> true
+                                else -> false
+                            }
+                        },
+                value = fieldValue,
+                onValueChange = {
+                    val textChanged = it.text != fieldValue.text
+                    fieldValue = it
+                    if (textChanged) latestLocalRevision = onKeywordChange(it.text)
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch(finishComposition = true) }),
                 shape = MaterialTheme.shapes.large,
                 colors =
                     OutlinedTextFieldDefaults.colors(
@@ -147,20 +277,35 @@ private fun SearchInputColumn(
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         cursorColor = MaterialTheme.colorScheme.primary,
                     ),
-                placeholder = { Text("搜索") },
+                placeholder = { Text("搜索视频、UP 主") },
             )
-            SoftKeyboard(
-                firstButtonFocusRequester = focusRequester,
-                searchButtonModifier = searchButtonModifier,
-                onClick = { onKeywordChange(keyword + it) },
-                onClear = { onKeywordChange("") },
-                onDelete = {
-                    if (keyword.isNotEmpty()) {
-                        onKeywordChange(keyword.dropLast(1))
-                    }
-                },
-                onSearch = onSearch,
-            )
+            if (!imeVisible) {
+                Text(
+                    text = "遥控器输入 · 选中搜索框可使用系统输入法",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(258.dp),
+                )
+                SoftKeyboard(
+                    firstButtonFocusRequester = focusRequester,
+                    searchButtonModifier = searchButtonModifier,
+                    onClick = {
+                        val updated = fieldValue.text + it
+                        fieldValue = TextFieldValue(updated, TextRange(updated.length))
+                        latestLocalRevision = onKeywordChange(updated)
+                    },
+                    onClear = {
+                        fieldValue = TextFieldValue("")
+                        latestLocalRevision = onKeywordChange("")
+                    },
+                    onDelete = {
+                        val updated = deleteLastSearchCharacter(fieldValue.text)
+                        fieldValue = TextFieldValue(updated, TextRange(updated.length))
+                        latestLocalRevision = onKeywordChange(updated)
+                    },
+                    onSearch = { submitSearch(finishComposition = true) },
+                )
+            }
         }
     }
 }
@@ -210,12 +355,12 @@ private fun SearchHotwordsColumn(
             ) {
                 if (showHotword) {
                     Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
+                        imageVector = TvIcons.ChevronUp,
                         contentDescription = "收起热搜",
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
+                        imageVector = TvIcons.ChevronDown,
                         contentDescription = "展开热搜",
                     )
                 }
@@ -229,9 +374,9 @@ private fun SearchHotwordsColumn(
             LazyColumn(
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                itemsIndexed(hotwords) { index, hotword ->
+                itemsIndexed(hotwords) { _, hotword ->
                     SearchKeyword(
-                        modifier = Modifier.focusSaverItem(focusSaver, "search_hotword_$index"),
+                        modifier = Modifier.focusSaverItem(focusSaver, "search_hotword_${hotword.keyword}"),
                         keyword = hotword.showName,
                         onClick = { onSearch(hotword.showName) },
                     )
@@ -262,9 +407,9 @@ private fun SearchSuggestsColumn(
         LazyColumn(
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            itemsIndexed(suggests) { index, suggest ->
+            itemsIndexed(suggests) { _, suggest ->
                 SearchKeyword(
-                    modifier = Modifier.focusSaverItem(focusSaver, "search_suggest_$index"),
+                    modifier = Modifier.focusSaverItem(focusSaver, "search_suggest_$suggest"),
                     keyword = suggest,
                     onClick = { onSearch(suggest) },
                 )
@@ -307,7 +452,7 @@ private fun SearchHistoryColumn(
                         onClick = onDeleteAll,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DeleteSweep,
+                            imageVector = TvIcons.Clear,
                             contentDescription = "清空全部",
                         )
                     }
@@ -318,12 +463,12 @@ private fun SearchHistoryColumn(
                 ) {
                     if (deleteMode) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = TvIcons.Close,
                             contentDescription = "退出删除模式",
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Default.Delete,
+                            imageVector = TvIcons.Trash,
                             contentDescription = "进入删除模式",
                         )
                     }
@@ -334,9 +479,9 @@ private fun SearchHistoryColumn(
         LazyColumn(
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            itemsIndexed(histories) { index, history ->
+            itemsIndexed(histories) { _, history ->
                 SearchKeyword(
-                    modifier = Modifier.focusSaverItem(focusSaver, "search_history_$index"),
+                    modifier = Modifier.focusSaverItem(focusSaver, "search_history_${history.id ?: history.keyword}"),
                     keyword = history.keyword,
                     onClick = {
                         if (deleteMode) {
@@ -349,7 +494,7 @@ private fun SearchHistoryColumn(
                         if (deleteMode) {
                             {
                                 Icon(
-                                    imageVector = Icons.Default.Delete,
+                                    imageVector = TvIcons.Trash,
                                     contentDescription = null,
                                 )
                             }

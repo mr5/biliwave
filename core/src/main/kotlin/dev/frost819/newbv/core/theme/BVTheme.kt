@@ -8,6 +8,7 @@ import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -39,6 +40,7 @@ import androidx.tv.material3.lightColorScheme as tvLight
  * @param density 屏幕密度（TV 场景通常为 2.0）。
  * @param surfaceColor 主题 Surface 的底色，null 表示使用 `colorScheme.surface`。
  *                     嵌套调用时（如播放器强制深色）可传 [Color.Black] 覆盖默认深灰底色。
+ * @param reduceMotion 减少界面运动，嵌套主题默认继承根偏好。
  * @param content 主题包裹的内容。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,8 +49,12 @@ fun BVTheme(
     themeMode: ThemeMode = ThemeMode.FollowSystem,
     density: Float = 1f,
     surfaceColor: Color? = null,
+    reduceMotion: Boolean = LocalReduceMotion.current,
     content: @Composable () -> Unit,
 ) {
+    val fontFamily = rememberUiFontFamily()
+    val tvTypography = remember(fontFamily) { BVTypography.tvWithFontFamily(fontFamily) }
+    val commonTypography = remember(fontFamily) { BVTypography.commonWithFontFamily(fontFamily) }
     val fontScale = LocalDensity.current.fontScale
     val systemIsDark = isSystemInDarkTheme()
     val isDark = themeMode.isDark(systemIsDark)
@@ -57,11 +63,11 @@ fun BVTheme(
         if (isDark) {
             tvDark(
                 primary = BVColors.Primary,
-                onPrimary = Color.White,
+                onPrimary = BVColors.DarkBackground,
                 primaryContainer = BVColors.PrimaryStrong,
                 onPrimaryContainer = Color.White,
                 secondary = BVColors.Secondary,
-                onSecondary = BVColors.DarkOnBackground,
+                onSecondary = BVColors.DarkBackground,
                 secondaryContainer = BVColors.DarkSurfaceVariant,
                 onSecondaryContainer = BVColors.DarkOnSurface,
                 background = BVColors.DarkBackground,
@@ -98,11 +104,11 @@ fun BVTheme(
         if (isDark) {
             commonDark(
                 primary = BVColors.Primary,
-                onPrimary = Color.White,
+                onPrimary = BVColors.DarkBackground,
                 primaryContainer = BVColors.PrimaryStrong,
                 onPrimaryContainer = Color.White,
                 secondary = BVColors.Secondary,
-                onSecondary = BVColors.DarkOnBackground,
+                onSecondary = BVColors.DarkBackground,
                 secondaryContainer = BVColors.DarkSurfaceVariant,
                 onSecondaryContainer = BVColors.DarkOnSurface,
                 background = BVColors.DarkBackground,
@@ -133,14 +139,16 @@ fun BVTheme(
 
     TvMaterialTheme(
         colorScheme = tvColorScheme,
-        typography = BVTypography.tv,
+        typography = tvTypography,
     ) {
         CommonMaterialTheme(
             colorScheme = commonColorScheme,
-            typography = BVTypography.common,
+            typography = commonTypography,
         ) {
             CompositionLocalProvider(
                 LocalRippleConfiguration provides null,
+                LocalUiFontFamily provides fontFamily,
+                LocalReduceMotion provides reduceMotion,
                 LocalDensity provides Density(density = density, fontScale = fontScale),
             ) {
                 CommonSurface(color = Color.Transparent) {

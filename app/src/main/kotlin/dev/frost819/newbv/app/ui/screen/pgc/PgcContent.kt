@@ -2,7 +2,9 @@ package dev.frost819.newbv.app.ui.screen.pgc
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,7 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -34,18 +36,27 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.PgcCarousel
+import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TopNav
 import dev.frost819.newbv.app.ui.component.TopNavItem
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
+import dev.frost819.newbv.app.ui.component.rememberShortcutTabSelection
 import dev.frost819.newbv.app.ui.component.videocard.SeasonCard
 import dev.frost819.newbv.app.ui.component.videocard.SeasonCardData
 import dev.frost819.newbv.app.ui.navigation.PgcFeatureRoute
+import dev.frost819.newbv.app.ui.navigation.PgcIndexRoute
+import dev.frost819.newbv.app.ui.navigation.PgcRankRoute
+import dev.frost819.newbv.app.ui.navigation.PgcTimelineRoute
+import dev.frost819.newbv.app.ui.navigation.navigateFromCarousel
 import dev.frost819.newbv.app.viewmodel.pgc.PgcViewModel
 import dev.frost819.newbv.biliapi.entity.pgc.PgcType
+import dev.frost819.newbv.data.datastore.LeftNaviItem
+import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Scaffold as Material3Scaffold
 
 /**
@@ -71,7 +82,7 @@ enum class PgcTabItem(
  * PGC 影视内容（TopNav + 轮播图 + 4 列网格）。
  *
  * 顶部 Tab 切换分区，内容区上方为轮播图，下方为番剧/影视卡片网格 + 无限滚动。
- * 菜单键刷新当前分区数据。
+ * 双击当前 Tab 或菜单键请求当前真实分区刷新，单击仍只切换分区。
  *
  * @param navFocusRequester 顶部 Tab 的焦点请求器。
  * @param navController 导航控制器。
@@ -84,12 +95,33 @@ fun PgcContent(
     navController: NavController,
     focusSaver: FocusSaver,
     viewModel: PgcViewModel = hiltViewModel(),
+    requestedType: PgcType? = null,
+    requestSerial: Long = 0L,
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(PgcTabItem.Anime) }
+    var selectedTab by rememberShortcutTabSelection(
+        PgcTabItem.Anime,
+        requestedType?.let { type -> PgcTabItem.entries.first { it.pgcType == type } },
+        requestSerial,
+    ) { tab, _ -> viewModel.switchType(tab.pgcType) }
     var focusOnContent by remember { mutableStateOf(false) }
-    val uiState by viewModel.uiState.collectAsState()
+    val ownerUid by Prefs.uidFlow.collectAsState()
+    val refreshRegistry = LocalTabRefreshRegistry.current
+    val refreshScope = rememberCoroutineScope()
+    val refreshType = selectedTab.pgcType
+    val contentKey = refreshType to ownerUid
+    RegisterTabRefresh(owner = LeftNaviItem.PGC, contentKey = contentKey) {
+        viewModel.refreshForUser(refreshType)
+    }
+    val refreshTab: (PgcTabItem) -> Unit = { tab ->
+        if (refreshRegistry != null) {
+            refreshRegistry.request(LeftNaviItem.PGC, contentKey = tab.pgcType to ownerUid)
+        } else {
+            refreshScope.launch { viewModel.refreshForUser(tab.pgcType) }
+        }
+    }
 
     Material3Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopNav(
                 modifier = Modifier.focusRequester(navFocusRequester),
@@ -103,10 +135,11 @@ fun PgcContent(
                         viewModel.switchType(tab.pgcType)
                     }
                 },
-                onClick = { nav ->
-                    val tab = nav as PgcTabItem
-                    viewModel.refresh()
-                },
+                onDoubleClick = { nav -> refreshTab(nav as PgcTabItem) },
+                refreshingItem =
+                    selectedTab.takeIf {
+                        refreshRegistry?.isRefreshing(LeftNaviItem.PGC, contentKey) == true
+                    },
             )
         },
     ) { innerPadding ->
@@ -117,7 +150,7 @@ fun PgcContent(
                     .onFocusChanged { focusOnContent = it.hasFocus }
                     .onPreviewKeyEvent { event ->
                         if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
-                            viewModel.refresh()
+                            refreshTab(selectedTab)
                             navFocusRequester.requestFocus()
                             return@onPreviewKeyEvent true
                         }
@@ -148,16 +181,18 @@ private fun PgcGrid(
     val state by viewModel.uiState.collectAsState()
     val gridState = rememberLazyGridState()
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, state.items.size, state.loading, state.error, state.hasMore) {
         snapshotFlow {
             gridState.layoutInfo.visibleItemsInfo
                 .lastOrNull()
-                ?.index
+                ?.index ?: -1
         }.distinctUntilChanged()
-            .filter { index ->
-                index != null && index >= state.items.size - 10
-            }.collect {
-                viewModel.loadMore()
+            .collect { last ->
+                val canLoad = !state.loading && !state.error && state.hasMore
+                val nearEnd = state.items.isNotEmpty() && last >= state.items.size - 6
+                if (canLoad && nearEnd) {
+                    viewModel.loadMore()
+                }
             }
     }
 
@@ -168,6 +203,23 @@ private fun PgcGrid(
         horizontalArrangement = Arrangement.spacedBy(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PgcBrowseAction("全部索引", focusSaver, "pgc_index_${state.type.name}", {
+                    navController.navigate(PgcIndexRoute(state.type.name))
+                })
+                if (state.type == PgcType.Anime || state.type == PgcType.GuoChuang) {
+                    PgcBrowseAction("时间表", focusSaver, "pgc_timeline_${state.type.name}", {
+                        navController.navigate(PgcTimelineRoute(state.type.name))
+                    })
+                }
+                if (state.ranks.isNotEmpty()) {
+                    PgcBrowseAction("排行榜", focusSaver, "pgc_ranks_${state.type.name}", {
+                        navController.navigate(PgcRankRoute(state.type.name))
+                    })
+                }
+            }
+        }
         // 轮播图：全宽，始终占位避免异步加载后内容下移
         item(span = { GridItemSpan(maxLineSpan) }) {
             if (state.carouselItems.isNotEmpty()) {
@@ -178,12 +230,7 @@ private fun PgcGrid(
                     PgcCarousel(
                         modifier = Modifier.focusSaverItem(focusSaver, "pgc_carousel"),
                         data = state.carouselItems,
-                        onClick = { item ->
-                            val seasonId = item.seasonId?.toLong()
-                            if (seasonId != null) {
-                                navController.navigate(PgcFeatureRoute(seasonId = seasonId))
-                            }
-                        },
+                        onClick = { item -> navController.navigateFromCarousel(item) },
                     )
                 }
             } else {
@@ -223,12 +270,22 @@ private fun PgcGrid(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            ListFooterTip(
-                isLoading = state.loading,
-                isError = state.error,
-                hasMore = state.hasMore,
-                itemsIsEmpty = state.items.isEmpty(),
-            )
+            Column {
+                ListFooterTip(
+                    isLoading = state.loading,
+                    isError = state.error,
+                    hasMore = state.hasMore,
+                    itemsIsEmpty = state.items.isEmpty(),
+                )
+                if (!state.loading && (state.error || (state.items.isEmpty() && state.hasMore))) {
+                    PgcBrowseAction(
+                        if (state.error) "重试" else "继续加载",
+                        focusSaver,
+                        "pgc_feed_retry",
+                        viewModel::loadMore,
+                    )
+                }
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.frost819.newbv.biliapi.repositories
 import dev.frost819.newbv.biliapi.http.BiliLiveHttpApi
 import dev.frost819.newbv.biliapi.http.entity.live.AreaLiveListResult
 import dev.frost819.newbv.biliapi.http.entity.live.FollowLiveResponse
+import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaEntrance
 import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaParent
 import dev.frost819.newbv.biliapi.http.entity.live.LiveListResponse
 import dev.frost819.newbv.biliapi.http.entity.live.LiveRecommendResponse
@@ -25,6 +26,18 @@ class LiveRepository {
      * 获取直播首页模块化列表。
      */
     suspend fun getLiveList(): LiveListResponse = BiliLiveHttpApi.getLiveList().getResponseData()
+
+    /**
+     * Returns the homepage's ordered recommendation areas, including their actual parent IDs.
+     *
+     * An empty response remains empty; the complete area catalog is not a recommendation fallback.
+     * Invalid routing entries and duplicate areas are excluded while preserving server order.
+     */
+    suspend fun getRecommendedLiveAreas(): List<LiveAreaEntrance> =
+        getLiveList()
+            .areaEntranceV2.list
+            .filter { it.areaId > 0 && it.parentAreaId > 0 && it.title.isNotBlank() }
+            .distinctBy { it.areaId }
 
     /**
      * 获取推荐直播间列表。

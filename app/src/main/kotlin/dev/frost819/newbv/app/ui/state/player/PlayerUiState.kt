@@ -9,6 +9,7 @@ import dev.frost819.newbv.biliapi.entity.video.VideoShot
 import dev.frost819.newbv.bilisubtitle.entity.SubtitleItem
 import dev.frost819.newbv.danmaku.config.DanmakuState
 import dev.frost819.newbv.data.datastore.Audio
+import dev.frost819.newbv.data.datastore.SubtitleStyle
 import dev.frost819.newbv.data.datastore.VideoCodec
 
 /**
@@ -26,9 +27,19 @@ data class PlayerUiState(
     val cid: Long = 0,
     val epid: Int? = null,
     val seasonId: Int = 0,
+    val playbackSource: PlaybackSource = PlaybackSource.Ugc,
+    val courseSeasonId: Long = 0L,
+    val courseEpisodeId: Long = 0L,
     val authorMid: Long = 0,
     val authorName: String = "",
+    val authorAvatar: String = "",
+    val playCount: Int? = null,
+    val commentCount: Int? = null,
+    val publishTimeMillis: Long? = null,
     val title: String = "",
+    val description: String = "",
+    val cover: String = "",
+    val durationMillis: Long = 0L,
     val onlineWatching: String = "",
     val videoHeight: Int = 0,
     val videoWidth: Int = 0,
@@ -40,6 +51,8 @@ data class PlayerUiState(
     val isBuffering: Boolean = false,
     val videoShot: VideoShot? = null,
     val clock: Pair<Int, Int> = Pair(0, 0),
+    /** 是否显示并持续采样播放器调试信息。 */
+    val debugInfoEnabled: Boolean = false,
     // 提示
     val showSkipToNextEp: Boolean = false,
     val showBackToStart: Boolean = false,
@@ -73,7 +86,10 @@ data class PlayerUiState(
      * “视频信息 / up主页 / 相关视频”等仅 UGC 适用的入口。
      * 与播放侧 [fromSeason]（走 PGC 播放接口/心跳）相互独立。
      */
-    val isPgc: Boolean get() = (epid ?: 0) != 0
+    val isPgc: Boolean get() = !isCourse && (playbackSource == PlaybackSource.Pgc || (epid ?: 0) != 0)
+
+    /** 课程使用独立的 EP ID 与取流 API，不属于番剧。 */
+    val isCourse: Boolean get() = playbackSource == PlaybackSource.Course
 }
 
 /**
@@ -110,13 +126,17 @@ data class MediaProfileState(
  * 字幕显示状态。
  *
  * @property fontSize 字体大小（sp）
- * @property opacity 背景透明度（0-1）
+ * @property opacity 背景不透明度（0-1）
  * @property bottomPadding 底部间距（dp）
+ * @property bold 是否使用粗体字形。
+ * @property style 填充背景或真实文字描边的渲染样式。
  */
 data class SubtitleState(
     val fontSize: Int = 24,
     val opacity: Float = 0.4f,
     val bottomPadding: Int = 12,
+    val bold: Boolean = false,
+    val style: SubtitleStyle = SubtitleStyle.BlackWhite,
 )
 
 /**
@@ -141,4 +161,11 @@ sealed class PlayerState {
     data class Error(
         val message: String,
     ) : PlayerState()
+}
+
+/** 取流与心跳所使用的内容命名空间。 */
+enum class PlaybackSource {
+    Ugc,
+    Pgc,
+    Course,
 }

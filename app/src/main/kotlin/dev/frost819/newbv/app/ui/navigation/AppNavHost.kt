@@ -1,15 +1,22 @@
 package dev.frost819.newbv.app.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
+import dev.frost819.newbv.app.ui.screen.course.courseDetailScreen
 import dev.frost819.newbv.app.ui.screen.detail.videoDetailScreen
 import dev.frost819.newbv.app.ui.screen.home.homeScreen
 import dev.frost819.newbv.app.ui.screen.live.liveAreaScreen
 import dev.frost819.newbv.app.ui.screen.live.liveFollowScreen
 import dev.frost819.newbv.app.ui.screen.login.loginScreen
+import dev.frost819.newbv.app.ui.screen.pgc.pgcBrowseScreens
 import dev.frost819.newbv.app.ui.screen.pgc.pgcFeatureScreen
 import dev.frost819.newbv.app.ui.screen.player.livePlayerScreen
 import dev.frost819.newbv.app.ui.screen.player.seasonPlayerScreen
@@ -20,6 +27,7 @@ import dev.frost819.newbv.app.ui.screen.user.followScreen
 import dev.frost819.newbv.app.ui.screen.user.userSpaceScreen
 import dev.frost819.newbv.app.ui.screen.user.userSwitchScreen
 import dev.frost819.newbv.core.log.Loggers
+import dev.frost819.newbv.core.theme.LocalReduceMotion
 
 /**
  * 应用 Navigation 宿主。
@@ -36,6 +44,7 @@ fun AppNavHost(
     startDestination: Any = HomeRoute,
 ) {
     val logger = Loggers.get("AppNavHost")
+    val reduceMotion = LocalReduceMotion.current
 
     LaunchedEffect(navController) {
         var previousRoute: String? = null
@@ -51,6 +60,10 @@ fun AppNavHost(
     NavHost(
         navController = navController,
         startDestination = startDestination,
+        enterTransition = { if (reduceMotion) EnterTransition.None else fadeIn(tween(700)) },
+        exitTransition = { if (reduceMotion) ExitTransition.None else fadeOut(tween(700)) },
+        popEnterTransition = { if (reduceMotion) EnterTransition.None else fadeIn(tween(700)) },
+        popExitTransition = { if (reduceMotion) ExitTransition.None else fadeOut(tween(700)) },
     ) {
         // ── 主流程 ────────────────────────────────────────────────────
         homeScreen(navController)
@@ -58,6 +71,7 @@ fun AppNavHost(
 
         // ── 视频详情 ─────────────────────────────────────────────────
         videoDetailScreen(navController)
+        courseDetailScreen(navController)
 
         // ── 直播 ─────────────────────────────────────────────────────
         liveAreaScreen(navController)
@@ -74,6 +88,7 @@ fun AppNavHost(
 
         // ── PGC ──────────────────────────────────────────────────────
         pgcFeatureScreen(navController)
+        pgcBrowseScreens(navController)
 
         // ── 设置 ─────────────────────────────────────────────────────
         settingsScreen(navController)

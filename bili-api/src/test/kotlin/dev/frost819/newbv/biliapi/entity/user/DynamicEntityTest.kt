@@ -70,6 +70,7 @@ class DynamicEntityTest {
         assertThat(video.cover).isEqualTo("http://cover.test")
         assertThat(video.author).isEqualTo("UP主")
         assertThat(video.authorMid).isEqualTo(999L)
+        assertThat(video.authorAvatar).isEqualTo("http://face.test")
         assertThat(video.duration).isEqualTo(630)
         assertThat(video.play).isEqualTo(50000)
         assertThat(video.danmaku).isEqualTo(1000)
@@ -83,6 +84,11 @@ class DynamicEntityTest {
         val video = DynamicVideo.fromDynamicVideoItem(item)
 
         assertThat(video.title).isEqualTo("实际标题")
+    }
+
+    @Test
+    fun `fromDynamicVideoItem keeps absent creator avatar nullable`() {
+        assertThat(DynamicVideo.fromDynamicVideoItem(fakeDynamicItem(authorFace = "")).authorAvatar).isNull()
     }
 
     @Test
@@ -190,6 +196,7 @@ class DynamicEntityTest {
         play: String = "1000",
         danmaku: String = "100",
         durationText: String = "05:00",
+        authorFace: String = "http://face.test",
     ) = HttpDynamicItem(
         basic =
             HttpDynamicItem.Basic(
@@ -209,7 +216,7 @@ class DynamicEntityTest {
             HttpDynamicItem.Modules(
                 moduleAuthor =
                     HttpDynamicItem.Modules.Author(
-                        face = "http://face.test",
+                        face = authorFace,
                         faceNft = false,
                         following = false,
                         jumpUrl = "",

@@ -28,13 +28,13 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.TextPaint
+import android.util.LruCache
 import androidx.core.math.MathUtils.clamp
 import com.kuaishou.akdanmaku.DanmakuConfig
 import com.kuaishou.akdanmaku.data.DanmakuItem
 import com.kuaishou.akdanmaku.data.DanmakuItemData
 import com.kuaishou.akdanmaku.ui.DanmakuDisplayer
 import com.kuaishou.akdanmaku.utils.Size
-import java.util.HashMap
 import kotlin.math.roundToInt
 
 /**
@@ -43,6 +43,10 @@ import kotlin.math.roundToInt
  * @author Xana
  */
 open class SimpleRenderer : DanmakuRenderer {
+    private var regularTypeface: Typeface = Typeface.DEFAULT
+    private var boldTypeface: Typeface = Typeface.DEFAULT_BOLD
+    private val textHeightCache = LruCache<TextHeightKey, Float>(64)
+
     private val textPaint =
         TextPaint().apply {
             color = Color.WHITE
@@ -73,6 +77,24 @@ open class SimpleRenderer : DanmakuRenderer {
             strokeWidth = 6f
         }
 
+    /**
+     * 同时更新测量与绘制字形；相同实例重复传入不会清理高度缓存。
+     *
+     * 返回是否发生变化。调用方还需使引擎的尺寸、布局与 bitmap 缓存失效。
+     */
+    @Synchronized
+    fun updateTypefaces(
+        regular: Typeface,
+        bold: Typeface,
+    ): Boolean {
+        if (regularTypeface === regular && boldTypeface === bold) return false
+        regularTypeface = regular
+        boldTypeface = bold
+        textHeightCache.evictAll()
+        return true
+    }
+
+    @Synchronized
     override fun updatePaint(
         item: DanmakuItem,
         displayer: DanmakuDisplayer,
@@ -83,13 +105,14 @@ open class SimpleRenderer : DanmakuRenderer {
         val textSize = clamp(danmakuItemData.textSize.toFloat(), 12f, 25f) * (displayer.density - 0.6f)
         textPaint.color = danmakuItemData.textColor or Color.argb(255, 0, 0, 0)
         textPaint.textSize = textSize * config.textSizeScale
-        textPaint.typeface = if (config.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        textPaint.typeface = if (config.bold) boldTypeface else regularTypeface
         // update strokePaint
         strokePaint.textSize = textPaint.textSize
         strokePaint.typeface = textPaint.typeface
         strokePaint.color = if (textPaint.color == DEFAULT_DARK_COLOR) Color.WHITE else Color.BLACK
     }
 
+    @Synchronized
     override fun measure(
         item: DanmakuItem,
         displayer: DanmakuDisplayer,
@@ -102,6 +125,7 @@ open class SimpleRenderer : DanmakuRenderer {
         return Size(textWidth.roundToInt() + CANVAS_PADDING, textHeight.roundToInt() + CANVAS_PADDING)
     }
 
+    @Synchronized
     override fun draw(
         item: DanmakuItem,
         canvas: Canvas,
@@ -119,21 +143,30 @@ open class SimpleRenderer : DanmakuRenderer {
         }
     }
 
+    private fun getCacheHeight(paint: Paint): Float {
+        val key = TextHeightKey(paint.textSize, paint.typeface)
+        return textHeightCache.get(key) ?: run {
+            val metrics = paint.fontMetrics
+            val height = metrics.descent - metrics.ascent + metrics.leading
+            textHeightCache.put(key, height)
+            height
+        }
+    }
+
+    // 同字号的真实 400 / 600 可能有不同垂直度量；Typeface 必须按实际实例区分。
+    private class TextHeightKey(
+        private val textSize: Float,
+        private val typeface: Typeface?,
+    ) {
+        override fun equals(other: Any?): Boolean =
+            other is TextHeightKey && textSize == other.textSize && typeface === other.typeface
+
+        override fun hashCode(): Int = 31 * textSize.hashCode() + System.identityHashCode(typeface)
+    }
+
     companion object {
         private val DEFAULT_DARK_COLOR: Int = Color.argb(255, 0x22, 0x22, 0x22)
 
         private const val CANVAS_PADDING: Int = 6
-
-        private val sTextHeightCache: MutableMap<Float, Float> = HashMap()
-
-        private fun getCacheHeight(paint: Paint): Float {
-            val textSize = paint.textSize
-            return sTextHeightCache[textSize] ?: let {
-                val fontMetrics = paint.fontMetrics
-                val textHeight = fontMetrics.descent - fontMetrics.ascent + fontMetrics.leading
-                sTextHeightCache[textSize] = textHeight
-                textHeight
-            }
-        }
     }
 }

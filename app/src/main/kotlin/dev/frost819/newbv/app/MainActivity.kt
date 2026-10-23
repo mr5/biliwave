@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by Prefs.themeModeFlow.collectAsState(initial = ThemeMode.Dark)
             val density by Prefs.densityFlow.collectAsState(initial = 2.0f)
+            val appearance by Prefs.appearanceFlow.collectAsState()
 
             val coreThemeMode =
                 when (themeMode) {
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
                     else -> ThemeMode.Dark
                 }
 
-            BVTheme(themeMode = coreThemeMode, density = density) {
+            BVTheme(themeMode = coreThemeMode, density = density, reduceMotion = appearance.reduceMotion) {
                 SystemBarsEffect()
                 CompositionLocalProvider(
                     LocalInteractionTracker provides interactionTracker,

@@ -5,8 +5,14 @@ import bilibili.community.service.dm.v1.DmWebViewReply
 import com.tfowl.ktor.client.plugins.JsoupPlugin
 import dev.frost819.newbv.biliapi.entity.SpiData
 import dev.frost819.newbv.biliapi.entity.SpiResult
+import dev.frost819.newbv.biliapi.entity.course.CourseDetail
+import dev.frost819.newbv.biliapi.entity.course.CourseEpisodesPage
+import dev.frost819.newbv.biliapi.entity.course.CoursePermissionException
+import dev.frost819.newbv.biliapi.entity.course.CoursePlayUrl
+import dev.frost819.newbv.biliapi.entity.course.PurchasedCoursesPage
 import dev.frost819.newbv.biliapi.entity.pgc.PgcType
 import dev.frost819.newbv.biliapi.http.BiliHttpApi.getRegionDynamic
+import dev.frost819.newbv.biliapi.http.entity.AuthFailureException
 import dev.frost819.newbv.biliapi.http.entity.BiliResponse
 import dev.frost819.newbv.biliapi.http.entity.BiliResponseWithoutData
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
@@ -43,6 +49,8 @@ import dev.frost819.newbv.biliapi.http.entity.user.RelationStat
 import dev.frost819.newbv.biliapi.http.entity.user.UserCardData
 import dev.frost819.newbv.biliapi.http.entity.user.UserFollowData
 import dev.frost819.newbv.biliapi.http.entity.user.UserInfoData
+import dev.frost819.newbv.biliapi.http.entity.user.WebSpaceCollectionVideos
+import dev.frost819.newbv.biliapi.http.entity.user.WebSpaceCollections
 import dev.frost819.newbv.biliapi.http.entity.user.WebSpaceVideoData
 import dev.frost819.newbv.biliapi.http.entity.user.favorite.FavoriteFolderInfo
 import dev.frost819.newbv.biliapi.http.entity.user.favorite.FavoriteFolderInfoListData
@@ -58,7 +66,9 @@ import dev.frost819.newbv.biliapi.http.entity.video.OnlineTotal
 import dev.frost819.newbv.biliapi.http.entity.video.OnlineTotalApp
 import dev.frost819.newbv.biliapi.http.entity.video.PlayUrlData
 import dev.frost819.newbv.biliapi.http.entity.video.PlayUrlV2Data
+import dev.frost819.newbv.biliapi.http.entity.video.PopularVideoCollection
 import dev.frost819.newbv.biliapi.http.entity.video.PopularVideoData
+import dev.frost819.newbv.biliapi.http.entity.video.PopularWeeklySeries
 import dev.frost819.newbv.biliapi.http.entity.video.RelatedVideosResponse
 import dev.frost819.newbv.biliapi.http.entity.video.SetVideoFavorite
 import dev.frost819.newbv.biliapi.http.entity.video.Tag
@@ -89,6 +99,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
@@ -110,6 +121,100 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 @Suppress("SpellCheckingInspection")
 object BiliHttpApi {
+    /** 已购课程分页，使用既有登录 Cookie。 */
+    suspend fun getPurchasedCourses(
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): BiliResponse<PurchasedCoursesPage> {
+        require(page > 0 && pageSize in 1..100)
+        val response =
+            client.get("/pugv/pay/web/my/paid") {
+                parameter("pn", page)
+                parameter("ps", pageSize)
+                header("referer", "https://www.bilibili.com/cheese/mine/list")
+            }
+        return response.courseBody()
+    }
+
+    /** 获取课程详情，课程 season_id 与番剧 ID 分离。 */
+    suspend fun getCourseDetail(seasonId: Long): BiliResponse<CourseDetail> =
+        client
+            .get("/pugv/view/web/season") {
+                require(seasonId > 0L)
+                parameter("season_id", seasonId)
+                header("referer", "https://www.bilibili.com/cheese/")
+            }.courseBody()
+
+    /** 获取课程目录的指定页。 */
+    suspend fun getCourseEpisodes(
+        seasonId: Long,
+        page: Int = 1,
+        pageSize: Int = 50,
+    ): BiliResponse<CourseEpisodesPage> =
+        client
+            .get("/pugv/view/web/ep/list") {
+                require(seasonId > 0L && page > 0 && pageSize in 1..100)
+                parameter("season_id", seasonId)
+                parameter("pn", page)
+                parameter("ps", pageSize)
+                header("referer", "https://www.bilibili.com/cheese/")
+            }.courseBody()
+
+    /** 获取课程 DASH/单段播放地址，服务端决定已购和试看权限。 */
+    suspend fun getCoursePlayUrl(
+        aid: Long,
+        cid: Long,
+        episodeId: Long,
+    ): BiliResponse<CoursePlayUrl> =
+        client
+            .get("/pugv/player/web/playurl") {
+                require(aid > 0L && cid > 0L && episodeId > 0L)
+                parameter("avid", aid)
+                parameter("cid", cid)
+                parameter("ep_id", episodeId)
+                parameter("qn", 127)
+                parameter("fnval", 4048)
+                parameter("fnver", 0)
+                parameter("fourk", 1)
+                header("referer", "https://www.bilibili.com/cheese/")
+            }.courseBody()
+
+    /** 课程专用的学习心跳，保留 Long 课程 ID，且不进入番剧命名空间。 */
+    suspend fun sendCourseHeartbeat(
+        aid: Long,
+        cid: Long,
+        episodeId: Long,
+        seasonId: Long,
+        time: Int,
+        csrf: String,
+    ): BiliResponse<JsonObject> =
+        client
+            .post("/x/click-interface/web/heartbeat") {
+                header("referer", "https://www.bilibili.com/cheese/")
+                setBody(
+                    FormDataContent(
+                        Parameters.build {
+                            append("aid", aid.toString())
+                            append("cid", cid.toString())
+                            append("epid", episodeId.toString())
+                            append("sid", seasonId.toString())
+                            append("type", "10")
+                            append("played_time", time.toString())
+                            append("csrf", csrf)
+                        },
+                    ),
+                )
+            }.courseBody()
+
+    private suspend inline fun <reified T> HttpResponse.courseBody(): BiliResponse<T> {
+        when (status.value) {
+            401 -> throw AuthFailureException("登录已失效，请重新登录")
+            403 -> throw CoursePermissionException("当前账号没有该课程的观看权限")
+        }
+        check(status.value in 200..299) { "课程接口请求失败（HTTP ${status.value}）" }
+        return body()
+    }
+
     /** 单次 HTTP 请求的整体超时（毫秒），防止慢速滴流响应永久挂起。 */
     private const val REQUEST_TIMEOUT_MS = 20_000L
 
@@ -270,6 +375,28 @@ object BiliHttpApi {
             .get("/x/web-interface/popular") {
                 parameter("pn", pageNumber)
                 parameter("ps", pageSize)
+            }.body()
+
+    /** 获取服务端每周必看期次，最新一期以返回的真实 number 选择。 */
+    suspend fun getPopularWeeklySeries(): BiliResponse<PopularWeeklySeries> =
+        client.get("/x/web-interface/popular/series/list").body()
+
+    /** 获取指定真实期数的完整每周必看视频集合。 */
+    suspend fun getPopularWeeklyVideos(number: Int): BiliResponse<PopularVideoCollection> =
+        client.get("/x/web-interface/popular/series/one") { parameter("number", number) }.body()
+
+    /** 获取完整入站必刷有限集合，不以一般热门流的 pn/ps 分页。 */
+    suspend fun getPopularPreciousVideos(): BiliResponse<PopularVideoCollection> =
+        client.get("/x/web-interface/popular/precious").body()
+
+    /** Web 全站或现行分区排行榜；rid由独立映射传入，不直接使用 App 旧一级 rid。 */
+    suspend fun getPopularRanking(rid: Int): BiliResponse<PopularVideoCollection> =
+        client
+            .get("/x/web-interface/ranking/v2") {
+                parameter("rid", rid)
+                parameter("type", "all")
+                parameter("web_location", "333.934")
+                header("Referer", "https://www.bilibili.com/v/popular/rank/all")
             }.body()
 
     /**
@@ -1392,6 +1519,58 @@ object BiliHttpApi {
                 header("referer", "https://space.bilibili.com")
             }.body()
 
+    /** 获取作者真实合集与系列目录，两类条目保持各自服务端顺序。 */
+    suspend fun getUserSpaceCollections(
+        mid: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 20,
+    ): BiliResponse<WebSpaceCollections> =
+        client
+            .get("/x/polymer/web-space/seasons_series_list") {
+                require(mid > 0 && pageNumber > 0 && pageSize in 1..100)
+                parameter("mid", mid)
+                parameter("page_num", pageNumber)
+                parameter("page_size", pageSize)
+                header("referer", "https://space.bilibili.com/$mid/channel/collection")
+            }.body()
+
+    /** 获取作者合集成员；seasonId 是 UGC 合集 ID，不是 PGC 季 ID。 */
+    suspend fun getUserSpaceSeasonVideos(
+        mid: Long,
+        seasonId: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 30,
+    ): BiliResponse<WebSpaceCollectionVideos> =
+        client
+            .get("/x/polymer/web-space/seasons_archives_list") {
+                require(mid > 0 && seasonId > 0 && pageNumber > 0 && pageSize in 1..100)
+                parameter("mid", mid)
+                parameter("season_id", seasonId)
+                parameter("sort_reverse", false)
+                parameter("page_num", pageNumber)
+                parameter("page_size", pageSize)
+                header("referer", "https://space.bilibili.com/$mid/channel/collectiondetail?sid=$seasonId")
+            }.body()
+
+    /** 获取作者旧系列成员，保留服务端默认降序，不伪造点击量排序。 */
+    suspend fun getUserSpaceSeriesVideos(
+        mid: Long,
+        seriesId: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 30,
+    ): BiliResponse<WebSpaceCollectionVideos> =
+        client
+            .get("/x/series/archives") {
+                require(mid > 0 && seriesId > 0 && pageNumber > 0 && pageSize in 1..100)
+                parameter("mid", mid)
+                parameter("series_id", seriesId)
+                parameter("only_normal", true)
+                parameter("sort", "desc")
+                parameter("pn", pageNumber)
+                parameter("ps", pageSize)
+                header("referer", "https://space.bilibili.com/$mid/channel/seriesdetail?sid=$seriesId")
+            }.body()
+
     suspend fun getAppUserSpaceVideos(
         mid: Long,
         lastAvid: Long,
@@ -1628,12 +1807,16 @@ object BiliHttpApi {
      * 获取剧集更新时间表
      *
      * @param filterType 全部: 0 番剧: 1 我的追番: 2 国创: 3
+     * @param accessKey 当前 App 登录凭证；“我的追番”使用真实用户会话，公开分组可不传。
      */
-    suspend fun getTimeline(filterType: Int): BiliResponse<TimelineAppData> =
+    suspend fun getTimeline(
+        filterType: Int,
+        accessKey: String? = null,
+    ): BiliResponse<TimelineAppData> =
         client
             .get("/pgc/app/timeline") {
                 parameter("filter_type", filterType)
-                parameter("access_key", "")
+                accessKey?.takeIf { it.isNotBlank() }?.let { parameter("access_key", it) }
             }.body()
 
     /**

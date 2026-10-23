@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import com.kuaishou.akdanmaku.ui.DanmakuView
+import dev.frost819.newbv.core.theme.rememberUiNativeTypefaces
 
 /**
  * 弹幕播放器 Compose 封装组件。
@@ -26,12 +27,14 @@ fun DanmakuPlayerCompose(
     modifier: Modifier = Modifier,
     danmakuPlayer: DanmakuPlayer?,
 ) {
+    val typefaces = rememberUiNativeTypefaces()
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
             DanmakuView(context)
         },
         update = { danmakuView ->
+            danmakuPlayer?.updateTypefaces(typefaces.regular, typefaces.semibold)
             danmakuPlayer?.bindView(danmakuView)
         },
         onRelease = { danmakuView ->

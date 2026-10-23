@@ -14,6 +14,8 @@ import dev.frost819.newbv.biliapi.http.entity.user.UserInfoData
  * @param level 当前等级
  * @param topPhoto 主页头图链接
  * @param isFollowed 是否已关注此用户
+ * @param vipLabel 服务端有效会员的真实标签，过期或未开通时为 null
+ * @param bannerLoadFailed 主资料成功但空头图的名片补充请求失败，供页面重试而不丢资料
  */
 data class UserSpaceInfo(
     val mid: Long,
@@ -23,6 +25,8 @@ data class UserSpaceInfo(
     val level: Int,
     val topPhoto: String,
     val isFollowed: Boolean,
+    val vipLabel: String? = null,
+    val bannerLoadFailed: Boolean = false,
 ) {
     companion object {
         fun fromUserInfoData(data: UserInfoData) =
@@ -34,6 +38,10 @@ data class UserSpaceInfo(
                 level = data.level,
                 topPhoto = data.topPhoto,
                 isFollowed = data.isFollowed,
+                vipLabel =
+                    data.vip.takeIf { it.status == 1 }?.let {
+                        it.label.text.ifBlank { if (it.type == 2) "年度大会员" else "大会员" }
+                    },
             )
     }
 }

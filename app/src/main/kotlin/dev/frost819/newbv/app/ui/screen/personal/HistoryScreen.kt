@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.filter
 /**
  * 历史记录页面。
  *
- * 4 列网格 + 无限滚动，距离底部 20 条时触发加载更多。
+ * 个人侧栏右侧的 3 列网格，距离底部 20 条时触发加载更多。
  * 卡片底部显示播放进度条（progress/duration）。
  *
  * @param viewModel 个人页 ViewModel。
@@ -86,10 +86,10 @@ fun HistoryScreen(
     TvLazyVerticalGrid(
         modifier = modifier,
         state = gridState,
-        columns = GridCells.Fixed(4),
-        contentPadding = PaddingValues(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        columns = GridCells.Fixed(3),
+        contentPadding = PaddingValues(start = 30.dp, top = 16.dp, end = 40.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(33.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         itemsIndexed(
             items = state.historyItems,
@@ -126,6 +126,7 @@ fun HistoryScreen(
                         timeString = timeString,
                         upName = item.author,
                         upMid = item.mid,
+                        upAvatar = item.authorAvatar,
                         progress = progressRatio,
                     )
                 }

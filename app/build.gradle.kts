@@ -24,6 +24,9 @@ if (signingPropertiesFile.exists()) {
     signingPropertiesFile.inputStream().use { signingProperties.load(it) }
 }
 
+// Explicit override keeps CI free of local-only font assets.
+val privateFontsOverride = providers.gradleProperty("privateFonts").orNull?.toBooleanStrict()
+
 android {
     namespace = AppConfiguration.appId
     compileSdk = AppConfiguration.compileSdk
@@ -40,6 +43,20 @@ android {
     }
 
     defaultConfig {
+        buildConfigField(
+            "String",
+            "UPDATE_REPOSITORY",
+            "\"${providers.gradleProperty("updateRepository").getOrElse("mr5/bv-atv")}\"",
+        )
+        buildConfigField(
+            "boolean",
+            "PRIVATE_RELEASE_REPOSITORY",
+            providers
+                .gradleProperty("privateReleaseRepository")
+                .getOrElse("true")
+                .toBooleanStrict()
+                .toString(),
+        )
         applicationId = AppConfiguration.applicationId
         minSdk = AppConfiguration.minSdk
         targetSdk = AppConfiguration.targetSdk
@@ -60,6 +77,7 @@ android {
 
     buildTypes {
         release {
+            buildConfigField("boolean", "PRIVATE_FONTS", (privateFontsOverride ?: false).toString())
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -71,6 +89,7 @@ android {
             }
         }
         debug {
+            buildConfigField("boolean", "PRIVATE_FONTS", (privateFontsOverride ?: true).toString())
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
         }
@@ -81,7 +100,7 @@ android {
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
                     output.outputFileName.set(
-                        "newBV_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.name}.apk",
+                        "newBV_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.name}-${if (privateFontsOverride ?: (variant.buildType == "debug")) "apple" else "system"}-fonts.apk",
                     )
                 }
             }

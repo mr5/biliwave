@@ -108,7 +108,7 @@ class ToViewEntityTest {
                 cid = 888L,
                 owner =
                     dev.frost819.newbv.biliapi.http.entity.toview.ToViewItem
-                        .Owner(name = "test-up", mid = 777L),
+                        .Owner(name = "test-up", mid = 777L, face = "https://example.com/real-avatar.png"),
                 title = "test-title",
                 pic = "http://cover.test",
                 videos = 5,
@@ -127,6 +127,7 @@ class ToViewEntityTest {
         assertThat(result.title).isEqualTo("test-title")
         assertThat(result.cover).isEqualTo("http://cover.test")
         assertThat(result.author).isEqualTo("test-up")
+        assertThat(result.authorAvatar).isEqualTo("https://example.com/real-avatar.png")
         assertThat(result.mid).isEqualTo(777L)
         assertThat(result.duration).isEqualTo(900)
         assertThat(result.progress).isEqualTo(120)
@@ -153,6 +154,7 @@ class ToViewEntityTest {
         val result = ToViewItem.fromToViewItem(httpItem)
 
         assertThat(result.type).isEqualTo(ToViewItemType.Archive)
+        assertThat(result.authorAvatar).isNull()
     }
 
     // ------------------------------------------------------------------

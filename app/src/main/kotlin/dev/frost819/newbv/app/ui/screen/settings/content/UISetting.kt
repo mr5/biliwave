@@ -2,21 +2,16 @@ package dev.frost819.newbv.app.ui.screen.settings.content
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowDropUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,33 +26,38 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.settings.OptionDialog
 import dev.frost819.newbv.app.ui.component.settings.SettingListItem
+import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
 import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
+import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.displayName
 import dev.frost819.newbv.app.ui.screen.main.displayName
-import dev.frost819.newbv.app.ui.screen.settings.SettingsMenuNavItem
 import dev.frost819.newbv.data.datastore.HomeTopNavItem
 import dev.frost819.newbv.data.datastore.LeftNaviItem
+import dev.frost819.newbv.data.datastore.NavigationStyle
 import dev.frost819.newbv.data.datastore.PersonalTopNavItem
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.ThemeMode
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 /**
  * 界面设置页。
  *
  * 启动页/首页 Tab/个人页 Tab/显示视频详情/常显进度条/Density/主题模式。
+ * @param onNavigateToTabConfiguration 打开全局 Tab 显隐和排序配置。
  */
 @Composable
-fun UISetting(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-
+fun UISetting(
+    modifier: Modifier = Modifier,
+    onNavigateToTabConfiguration: () -> Unit = {},
+) {
+    val appearance by Prefs.appearanceFlow.collectAsState()
+    var showNavigationStyleDialog by remember { mutableStateOf(false) }
     var showDensityDialog by remember { mutableStateOf(false) }
     var dialogDensity by remember { mutableFloatStateOf(Prefs.density) }
     var showStartupPageDialog by remember { mutableStateOf(false) }
@@ -73,85 +73,79 @@ fun UISetting(modifier: Modifier = Modifier) {
     var selectedThemeMode by remember { mutableStateOf(Prefs.themeMode) }
     var density by remember { mutableFloatStateOf(Prefs.density) }
 
-    Box(modifier = modifier) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = SettingsMenuNavItem.UI.displayName,
-                style = MaterialTheme.typography.displaySmall,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    SettingListItem(
-                        title = "启动页",
-                        supportText = "当前：${selectedLeftNavItem.displayName}",
-                        onClick = { showStartupPageDialog = true },
-                    )
-                }
-                item {
-                    SettingListItem(
-                        title = "首页置顶 Tab",
-                        supportText = "当前：${selectedFirstHomeTopNavItem.displayName}",
-                        onClick = { showHomepageDialog = true },
-                    )
-                }
-                item {
-                    SettingListItem(
-                        title = "个人页置顶 Tab",
-                        supportText = "当前：${selectedFirstPersonalTopNavItem.displayName}",
-                        onClick = { showPersonalPageDialog = true },
-                    )
-                }
-                item {
-                    SettingListItem(
-                        title = "主题模式",
-                        supportText = "当前：${selectedThemeMode.displayName}",
-                        onClick = { showThemeDialog = true },
-                    )
-                }
-                item {
-                    SettingSwitchListItem(
-                        title = "显示视频详情",
-                        supportText = "点击卡片时先进入详情页而非直接播放",
-                        checked = showVideoInfo,
-                        onCheckedChange = {
-                            showVideoInfo = it
-                            Prefs.showVideoInfo = it
-                        },
-                    )
-                }
-                item {
-                    SettingSwitchListItem(
-                        title = "常显进度条",
-                        supportText = "播放器底部常驻迷你进度条",
-                        checked = showPersistentSeek,
-                        onCheckedChange = {
-                            showPersistentSeek = it
-                            Prefs.showPersistentSeek = it
-                        },
-                    )
-                }
-                item {
-                    SettingListItem(
-                        title = "界面缩放",
-                        supportText = "当前：$density",
-                        onClick = {
-                            dialogDensity = density
-                            showDensityDialog = true
-                        },
-                    )
-                }
-            }
-        }
+    SettingsColumn(modifier) {
+        SettingSectionTitle("导航设置")
+        SettingListItem(
+            title = "导航样式",
+            supportText = "当前：${appearance.navigationStyle.displayName}",
+            onClick = { showNavigationStyleDialog = true },
+        )
+        SettingListItem(
+            title = "启动页",
+            supportText = "当前：${selectedLeftNavItem.displayName}",
+            onClick = { showStartupPageDialog = true },
+        )
+        SettingListItem(
+            title = "首页置顶 Tab",
+            supportText = "当前：${selectedFirstHomeTopNavItem.displayName}",
+            onClick = { showHomepageDialog = true },
+        )
+        SettingListItem(
+            title = "个人页置顶 Tab",
+            supportText = "当前：${selectedFirstPersonalTopNavItem.displayName}",
+            onClick = { showPersonalPageDialog = true },
+        )
+        SettingSectionTitle("外观设置")
+        SettingSwitchListItem(
+            title = "Tab 图标",
+            supportText = "",
+            checked = appearance.showTabIcons,
+            onCheckedChange = { Prefs.showTabIcons = it },
+        )
+        SettingSwitchListItem(
+            title = "减少动画效果",
+            supportText = "减少页面转场和导航 / 卡片缩放，不改变播放速度",
+            checked = appearance.reduceMotion,
+            onCheckedChange = { Prefs.reduceMotion = it },
+        )
+        SettingListItem(
+            title = "主题模式",
+            supportText = "当前：${selectedThemeMode.displayName}",
+            onClick = { showThemeDialog = true },
+        )
+        SettingListItem(
+            modifier = Modifier.testTag("settings_tab_configuration"),
+            title = "Tab 配置",
+            supportText = "",
+            onClick = onNavigateToTabConfiguration,
+        )
+        SettingSectionTitle("播放器界面")
+        SettingSwitchListItem(
+            title = "显示视频详情",
+            supportText = "点击卡片时先进入详情页而非直接播放",
+            checked = showVideoInfo,
+            onCheckedChange = {
+                showVideoInfo = it
+                Prefs.showVideoInfo = it
+            },
+        )
+        SettingSwitchListItem(
+            title = "常显进度条",
+            supportText = "播放器底部常驻迷你进度条",
+            checked = showPersistentSeek,
+            onCheckedChange = {
+                showPersistentSeek = it
+                Prefs.showPersistentSeek = it
+            },
+        )
+        SettingListItem(
+            title = "界面缩放",
+            supportText = "当前：$density",
+            onClick = {
+                dialogDensity = density
+                showDensityDialog = true
+            },
+        )
     }
 
     UIDensityDialog(
@@ -166,6 +160,16 @@ fun UISetting(modifier: Modifier = Modifier) {
         density = dialogDensity,
         onDensityChange = { dialogDensity = it },
     )
+
+    if (showNavigationStyleDialog) {
+        OptionDialog(
+            options = NavigationStyle.entries.toTypedArray(),
+            selectedOption = appearance.navigationStyle,
+            onDismiss = { showNavigationStyleDialog = false },
+            onSelect = { Prefs.navigationStyle = it },
+            getDisplayName = { it.displayName },
+        )
+    }
 
     if (showStartupPageDialog) {
         OptionDialog(
@@ -235,20 +239,24 @@ private fun UIDensityDialog(
     density: Float,
     onDensityChange: (Float) -> Unit,
 ) {
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(show) {
-        if (show) {
-            runCatching { focusRequester.requestFocus() }
-        }
-    }
-
     if (show) {
         AlertDialog(
             modifier = modifier,
             onDismissRequest = { onHideDialog() },
             title = { Text(text = "界面缩放") },
             text = {
+                val focusRequester = remember { FocusRequester() }
+                val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
+                LaunchedEffect(Unit) {
+                    androidx.compose.runtime
+                        .snapshotFlow { windowInfo.isWindowFocused }
+                        .first { it }
+                    var accepted = false
+                    while (!accepted) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        accepted = runCatching { focusRequester.requestFocus() }.getOrDefault(false)
+                    }
+                }
                 Column(
                     modifier =
                         Modifier

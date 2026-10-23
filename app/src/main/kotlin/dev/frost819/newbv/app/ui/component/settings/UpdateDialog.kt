@@ -2,12 +2,15 @@ package dev.frost819.newbv.app.ui.component.settings
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,23 +24,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.tv.material3.Button
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.network.GithubApi
 import dev.frost819.newbv.app.network.entity.GithubRelease
+import dev.frost819.newbv.app.network.entity.selectUpdateAsset
+import dev.frost819.newbv.app.network.entity.versionCode
 import dev.frost819.newbv.app.util.CacheManager
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.log.Loggers
+import io.github.g0dkar.qrcode.QRCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -60,6 +70,10 @@ fun UpdateDialog(
     show: Boolean,
     onHideDialog: () -> Unit,
 ) {
+    if (BuildConfig.PRIVATE_RELEASE_REPOSITORY) {
+        if (show) PrivateReleaseDialog(modifier, onHideDialog)
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val logger = Loggers.get("UpdateDialog")
@@ -71,6 +85,7 @@ fun UpdateDialog(
     val progress by animateFloatAsState(targetValue = targetProgress, label = "update progress")
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var latestRelease by remember { mutableStateOf<GithubRelease?>(null) }
+    var selectedAsset by remember { mutableStateOf<GithubRelease.Asset?>(null) }
     // 暂存已下载的 APK，用户授权后重试安装时无需重新下载
     var pendingInstallFile by remember { mutableStateOf<File?>(null) }
 
@@ -87,24 +102,17 @@ fun UpdateDialog(
         updateStatus = UpdateStatus.UpdatingInfo
         scope.launch(Dispatchers.IO) {
             runCatching {
-                latestRelease = GithubApi.getLatestBuild()
-                val revision =
-                    latestRelease!!
-                        .assets
-                        .first { it.name.startsWith("newBV") && it.name.contains("release") }
-                        .name
-                        .split("_")[1]
-                        .toInt()
-                if (revision <= BuildConfig.VERSION_CODE) {
-                    updateStatus = UpdateStatus.NoAvailableUpdate
-                    return@launch
-                }
+                val release = GithubApi.getLatestBuild()
+                latestRelease = release
+                selectedAsset = release.selectUpdateAsset(BuildConfig.DEBUG, BuildConfig.PRIVATE_FONTS)
+                val revision = selectedAsset?.versionCode ?: error("没有适合当前构建类型和字体版本的 APK")
+                updateStatus =
+                    if (revision > BuildConfig.VERSION_CODE) UpdateStatus.Ready else UpdateStatus.NoAvailableUpdate
             }.onFailure {
                 logger.error(it) { "Failed to get latest version" }
                 updateStatus = UpdateStatus.CheckError
             }.onSuccess {
-                logger.info { "Find latest version ${latestRelease!!.name}" }
-                updateStatus = UpdateStatus.Ready
+                logger.info { "Find latest version ${latestRelease?.name}" }
             }
         }
     }
@@ -155,17 +163,14 @@ fun UpdateDialog(
         updateStatus = UpdateStatus.Downloading
         downloadJob =
             scope.launch(Dispatchers.IO) {
-                val tempFilename =
-                    latestRelease!!
-                        .assets
-                        .first { it.name.startsWith("newBV") && it.name.contains("release") }
-                        .name
+                val asset = selectedAsset ?: return@launch
+                val tempFilename = asset.name
                 val tempDir = File(context.cacheDir, "update_downloader")
                 if (!tempDir.exists()) tempDir.mkdirs()
                 val tempFile = File(tempDir, tempFilename)
                 tempFile.createNewFile()
                 runCatching {
-                    GithubApi.downloadUpdate(latestRelease!!, tempFile) { downloaded, total ->
+                    GithubApi.downloadUpdate(asset, tempFile) { downloaded, total ->
                         bytesSentTotal = downloaded
                         contentLength = total
                         targetProgress =
@@ -261,7 +266,7 @@ fun UpdateDialog(
                     }
 
                     UpdateStatus.CheckError -> {
-                        Text(text = "获取更新信息失败")
+                        Text(text = "获取更新信息失败，或没有适合当前构建类型及字体版本的 APK。")
                     }
 
                     UpdateStatus.NoAvailableUpdate -> {
@@ -375,3 +380,64 @@ private fun Long.toMBString(): String =
         this >= 1_000 -> "%.1f KB".format(this / 1_000.0)
         else -> "$this B"
     }
+
+/** 私有仓库不在应用内保存 GitHub 凭证，通过浏览器登录后查看发布附件。 */
+@Composable
+private fun PrivateReleaseDialog(
+    modifier: Modifier,
+    onHideDialog: () -> Unit,
+) {
+    val context = LocalContext.current
+    var browserUnavailable by remember { mutableStateOf(false) }
+    val qrImage =
+        remember {
+            runCatching {
+                val output = ByteArrayOutputStream()
+                QRCode(GithubApi.releasesUrl).render().writeImage(output)
+                val bytes = output.toByteArray()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
+            }.getOrNull()
+        }
+    val openReleases: () -> Unit = {
+        browserUnavailable =
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, GithubApi.releasesUrl.toUri()))
+            }.isFailure
+    }
+    AlertDialog(
+        modifier = modifier.width(480.dp),
+        onDismissRequest = onHideDialog,
+        title = { Text("GitHub Releases") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                qrImage?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = "GitHub Releases 地址二维码",
+                        modifier = Modifier.size(160.dp).align(Alignment.CenterHorizontally),
+                    )
+                }
+                Text(
+                    text =
+                        (
+                            if (browserUnavailable) {
+                                "未找到可用浏览器，请在手机或电脑打开以下地址。"
+                            } else {
+                                "请使用有仓库权限的 GitHub 账号登录，查看发布说明并下载对应版本。"
+                            }
+                        ) + "\n\n${GithubApi.releasesUrl}",
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = openReleases, modifier = Modifier.touchClickable(onClick = openReleases)) {
+                Text("打开发布页面")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onHideDialog, modifier = Modifier.touchClickable(onClick = onHideDialog)) {
+                Text("关闭")
+            }
+        },
+    )
+}

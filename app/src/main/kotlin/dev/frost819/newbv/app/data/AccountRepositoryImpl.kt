@@ -4,14 +4,18 @@ import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.http.entity.user.MyInfoData
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
+import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.db.dao.UserDao
 import dev.frost819.newbv.data.db.entity.UserEntity
 import dev.frost819.newbv.data.repository.AccountRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,6 +31,7 @@ import javax.inject.Singleton
  *
  * @property userDao Room DAO。
  * @property authRepository bili-api 鉴权状态。
+ * @property userRepository 当前账户的空间头图资料来源。
  */
 @Singleton
 class AccountRepositoryImpl
@@ -35,6 +40,7 @@ class AccountRepositoryImpl
         private val userDao: UserDao,
         private val authRepository: AuthRepository,
         private val channelRepository: ChannelRepository,
+        private val userRepository: UserRepository,
     ) : AccountRepository {
         /** UI 状态：当前登录用户信息。 */
         private val _uiState = MutableStateFlow(AccountUiState())
@@ -156,6 +162,11 @@ class AccountRepositoryImpl
                     currentMin = 0,
                     exp = 0,
                     nextExp = 0,
+                    coins = null,
+                    following = null,
+                    follower = null,
+                    topPhoto = null,
+                    vipLabel = null,
                 )
             }
             refreshUserInfo()
@@ -188,21 +199,28 @@ class AccountRepositoryImpl
                 it.copy(
                     isLogin = true,
                     uid = authData.uid,
+                    coins = null,
+                    following = null,
+                    follower = null,
+                    topPhoto = null,
+                    vipLabel = null,
                 )
             }
             refreshUserInfo()
         }
 
         /**
-         * 从网络刷新当前用户信息（用户名、头像）。
+         * 从网络刷新当前用户信息、真实账户统计及空间头图。
          *
-         * 调用 BiliHttpApi 获取用户自身信息，更新 Room 和 [uiState]。
+         * 统计复用已请求的自身信息响应；头图复用 [UserRepository.getUserInfo]，不额外请求关注列表。
          */
         suspend fun refreshUserInfo() {
             if (!Prefs.isLogin) return
+            val uid = Prefs.uid
             runCatching {
                 val response: MyInfoData = BiliHttpApi.getUserSelfInfo().getResponseData()
-                val user = userDao.findUserByUid(Prefs.uid) ?: return
+                if (!Prefs.isLogin || Prefs.uid != uid) return
+                val user = userDao.findUserByUid(uid) ?: return
                 user.username = response.name
                 user.avatar = response.face
                 userDao.update(user)
@@ -214,8 +232,35 @@ class AccountRepositoryImpl
                         currentMin = response.levelExp.currentMin,
                         exp = response.levelExp.currentExp,
                         nextExp = response.levelExp.nextExp,
+                        coins = response.coins.takeIf { amount -> amount.isFinite() && amount >= 0f },
+                        following = response.following.takeIf { count -> count >= 0 },
+                        follower = response.follower.takeIf { count -> count >= 0 },
+                        vipLabel =
+                            response.vip.label.text
+                                .takeIf { response.vip.status == 1 && it.isNotBlank() },
                     )
                 }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (Prefs.isLogin && Prefs.uid == uid) {
+                    _uiState.update { it.copy(coins = null, following = null, follower = null, vipLabel = null) }
+                }
+            }
+            refreshPersonalBanner(uid)
+        }
+
+        /** 获取同一账户已有空间 API 的头图；资料失败不会清空账户或影响登录态。 */
+        private suspend fun refreshPersonalBanner(uid: Long) {
+            if (!Prefs.isLogin || Prefs.uid != uid) return
+            val topPhoto =
+                runCatching {
+                    withTimeout(10_000L) { userRepository.getUserInfo(mid = uid).topPhoto.ifBlank { null } }
+                }.getOrElse { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    null
+                }
+            if (Prefs.isLogin && Prefs.uid == uid) {
+                _uiState.update { it.copy(topPhoto = topPhoto) }
             }
         }
 
@@ -295,6 +340,11 @@ class AccountRepositoryImpl
  * @property exp 当前经验值（总经验）。
  * @property nextExp 下一等级所需经验值（门槛，非剩余）。Lv6 满级时为 0。
  * @property incognitoMode 无痕模式。
+ * @property coins 当前账户真实硬币余额，未加载或失败时为 null。
+ * @property following 当前账户真实关注数，未加载或失败时为 null。
+ * @property follower 当前账户真实粉丝数，未加载或失败时为 null。
+ * @property topPhoto 当前账户空间头图 URL，未提供或失败时为 null。
+ * @property vipLabel 有效大会员标签，未开通、未加载或失败时为 null。
  */
 data class AccountUiState(
     val isLogin: Boolean = false,
@@ -306,4 +356,9 @@ data class AccountUiState(
     val exp: Int = 0,
     val nextExp: Int = 0,
     val incognitoMode: Boolean = false,
+    val coins: Float? = null,
+    val following: Int? = null,
+    val follower: Int? = null,
+    val topPhoto: String? = null,
+    val vipLabel: String? = null,
 )

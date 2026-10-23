@@ -1,28 +1,24 @@
 package dev.frost819.newbv.app.ui.component.settings
 
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.tv.material3.ListItem
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.RadioButton
-import androidx.tv.material3.RadioButtonDefaults
-import androidx.tv.material3.Text
-import dev.frost819.newbv.core.focus.touchClickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
 
 /**
- * 选项弹窗中的单选项。
+ * 选项弹层的整行单选项；勾选标记不创建额外焦点。
  *
- * 显示文本 + RadioButton，点击选中。RadioButton 不可聚焦。
- *
- * @param text 选项文本。
- * @param selected 是否选中。
- * @param onClick 点击回调。
+ * @param text 选项名称。
+ * @param selected 当前是否选中。
+ * @param onClick 选中回调。
  */
 @Composable
 fun SettingsMenuSelectItem(
@@ -31,37 +27,21 @@ fun SettingsMenuSelectItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    var hasFocus by remember { mutableStateOf(false) }
-
-    ListItem(
+    SettingListItem(
         modifier =
-            modifier
-                .onFocusChanged { hasFocus = it.hasFocus }
-                .touchClickable(onClick = onClick),
-        headlineContent = { Text(text = text) },
-        trailingContent = {
-            RadioButton(
-                modifier = Modifier.focusable(false),
-                selected = selected,
-                onClick = { },
-                colors =
-                    RadioButtonDefaults.colors(
-                        selectedColor =
-                            if (hasFocus) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                        unselectedColor =
-                            if (hasFocus) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.border
-                            },
-                    ),
-            )
-        },
+            modifier.semantics {
+                this.selected = selected
+                role = Role.RadioButton
+            },
+        title = text,
+        supportText = "",
         onClick = onClick,
-        selected = selected,
+        trailingContent = {
+            if (selected) {
+                Icon(Icons.Rounded.Check, contentDescription = "已选中", modifier = Modifier.size(18.dp))
+            } else {
+                Spacer(Modifier.size(18.dp))
+            }
+        },
     )
 }

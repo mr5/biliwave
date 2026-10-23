@@ -1,5 +1,6 @@
 package dev.frost819.newbv.biliapi.entity.ugc
 
+import bilibili.app.card.v1.avatar
 import bilibili.app.card.v1.base
 import bilibili.app.card.v1.smallCoverV5
 import bilibili.app.card.v1.up
@@ -44,6 +45,7 @@ class UgcItemGrpcConversionTest {
         assertThat(item.cover).isEqualTo("http://cover.test")
         assertThat(item.author).isEqualTo("测试UP")
         assertThat(item.authorMid).isEqualTo(999L)
+        assertThat(item.authorAvatar).isNull()
         assertThat(item.play).isEqualTo(12000)
         assertThat(item.danmaku).isEqualTo(300)
         assertThat(item.duration).isEqualTo(630)
@@ -128,6 +130,7 @@ class UgcItemGrpcConversionTest {
                     up {
                         id = 888L
                         name = "gRPC UP"
+                        avatar = avatar { cover = "https://example.com/grpc-avatar.png" }
                     }
                 coverRightText1 = "05:00"
                 rightDesc1 = "gRPC UP"
@@ -141,6 +144,7 @@ class UgcItemGrpcConversionTest {
         assertThat(item.cover).isEqualTo("http://cover.grpc")
         assertThat(item.author).isEqualTo("gRPC UP")
         assertThat(item.authorMid).isEqualTo(888L)
+        assertThat(item.authorAvatar).isEqualTo("https://example.com/grpc-avatar.png")
         assertThat(item.duration).isEqualTo(300)
         assertThat(item.play).isEqualTo(15000)
         assertThat(item.danmaku).isEqualTo(-1)
@@ -162,6 +166,7 @@ class UgcItemGrpcConversionTest {
             }
         val item = UgcItem.fromSmallCoverV5(card)
         assertThat(item.play).isEqualTo(250000000)
+        assertThat(item.authorAvatar).isNull()
     }
 
     @Test
