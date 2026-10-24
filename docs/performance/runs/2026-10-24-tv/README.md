@@ -17,7 +17,7 @@
 
 ## 播放检查及自动化失败
 
-旧版手动准备同一条视频《价格离谱！999元 小米新国标充电宝 Pro 25000 250W，自费深度体验。》后，从头播放约 20 秒采样：视频进度 00:18/09:41，3840×2160 HEVC，OMX.MTK.VIDEO.DECODER.HEVC，SAR=1.0，Avg=25.0 FPS，1% Low=19.9 FPS，rendered=558，dropped=0。这只是旧版单窗口证据，不是新旧播放器对照结果。
+旧版手动准备同一条视频《价格离谱！999元 小米新国标充电宝 Pro 25000 250W，自费深度体验。》后，从头播放约 20 秒采样：视频进度 00:18/09:41，3840×2160 HEVC，OMX.MTK.VIDEO.DECODER.HEVC，SAR=1.0，Avg=25.0 FPS，1% Low=19.9 FPS，rendered=558，dropped=0。这只是旧版单窗口证据，不是新旧播放器对照结果。[诊断原像素裁剪](playback-before/landscape-hud.png) 与 [观察值及原图 SHA-256](playback-before/observation.json) 保留；该次未捕获 aid/cid，已标明限制。
 
 用户指出逐步 ADB 操作不等于完整脚本回归后，改为固定播放脚本，加入语义页面校验、有限重试、失败记录与自动待机。该脚本在“我的”入口前置校验失败，尚未进入任何播放用例，随后退出。没有手动补跑并伪装通过。完整 [失败结果](playback-after/result.json) 与 [执行输出](playback-after/run.txt) 保留；PPS 竖屏及新版横屏 FPS 本次均为 **未验证**，不是播放器已判失败。
 

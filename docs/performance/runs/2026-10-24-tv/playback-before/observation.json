@@ -1,0 +1,29 @@
+{
+  "version": "0.1.8.r183.f7cbc28",
+  "title": "价格离谱！999元 小米新国标充电宝 Pro 25000 250W，自费深度体验。",
+  "aid": null,
+  "cid": null,
+  "idLimitation": "This observation did not capture aid/cid; title and screenshot identify the baseline only. No new-version playback comparison is claimed.",
+  "positionSeconds": 18,
+  "durationSeconds": 581,
+  "resolution": [
+    3840,
+    2160
+  ],
+  "videoMime": "video/hevc",
+  "decoder": "OMX.MTK.VIDEO.DECODER.HEVC",
+  "sampleAspectRatio": 1.0,
+  "avgFps": 25.0,
+  "onePercentLowFps": 19.9,
+  "renderedTotal": 558,
+  "droppedTotal": 0,
+  "observationMethod": "Read from original diagnostic screenshot; cropped copy preserves original pixels.",
+  "originalScreenshotSha256": "b11be773b01a5c1a8ee8872e24e8978a053ff70ba3be94318e60af64d88054c8",
+  "crop": [
+    16,
+    16,
+    660,
+    394
+  ],
+  "cropSha256": "9739c2bf228362a8e683bc6757a6b0f0ff3b68c690a644543878162e85dc4863"
+}

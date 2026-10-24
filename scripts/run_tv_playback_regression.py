@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded, scripted TV playback checks; preserves failures and sleeps TV on exit."""
+"""Bounded TV playback checks; standby is explicit opt-in, never the default."""
 import argparse
 import hashlib
 import json
@@ -17,6 +17,7 @@ def main():
     parser.add_argument('--serial', required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--ocr', type=Path, required=True)
+    parser.add_argument('--sleep-on-exit', action='store_true', help='Only with explicit user authorization for this run.')
     args = parser.parse_args()
     adb = [str(Path.home() / 'Library/Android/sdk/platform-tools/adb'), '-s', args.serial]
     args.output.mkdir(parents=True, exist_ok=False)
@@ -129,12 +130,14 @@ def main():
         except Exception as error:
             result['originalDebugOffRestored'] = False
             result['cleanupFailure'] = str(error)
-        key(3)
-        key(223)
+        if args.sleep_on_exit:
+            key(3)
+            key(223)
+        result['sleepRequested'] = args.sleep_on_exit
         result['tvAsleep'] = 'mWakefulness=Asleep' in run('shell', 'dumpsys', 'power')
         save()
         print(json.dumps({k: v for k, v in result.items() if k != 'events' and k != 'cases'}, ensure_ascii=False))
-        if not result.get('complete') or not result['tvAsleep']:
+        if not result.get('complete') or (args.sleep_on_exit and not result['tvAsleep']):
             raise SystemExit(1)
 
 

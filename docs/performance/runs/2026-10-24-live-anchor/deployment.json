@@ -1,0 +1,18 @@
+{
+  "version": "0.1.9.r186.4b0e53e",
+  "versionCode": 186,
+  "sourceCommit": "4b0e53e",
+  "fontVariant": "apple",
+  "apkSha256": "89e01efdadc9afef395960e6a225a50ec16d20de711aa258665367822bc3ff4a",
+  "signatureMatchesPreviousRelease": true,
+  "installed": true,
+  "appLaunched": false,
+  "wasAsleepBeforeInstall": false,
+  "tvAsleepAfterInstall": true,
+  "nativeRegressionTests": 31,
+  "playbackAutomationPassed": false,
+  "playbackLimitation": "Navigation precondition failed before any new-version playback case; no new FPS/portrait pass is claimed.",
+  "laterUserRequestedKeepAwake": true,
+  "awakeConfirmedAfterUserUpdate": true,
+  "userUpdateRecordedAtUtc": "2026-10-24T14:22:00.898226+00:00"
+}
