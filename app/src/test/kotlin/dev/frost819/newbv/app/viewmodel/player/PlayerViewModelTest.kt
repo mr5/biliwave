@@ -212,6 +212,8 @@ class PlayerViewModelTest {
                 advanceTimeBy(500)
                 runCurrent()
                 assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).isEqualTo("已点赞")
+                runCurrent()
+                coVerify(exactly = 1) { videoInfoRepository.refreshVideoStatistics(10L) }
                 assertThat(viewModel.uiState.value.pendingInteraction).isNull()
             }
         }
@@ -250,6 +252,8 @@ class PlayerViewModelTest {
                 advanceTimeBy(500)
                 runCurrent()
                 assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).isEqualTo("投币成功")
+                runCurrent()
+                coVerify(exactly = 1) { videoInfoRepository.refreshVideoStatistics(10L) }
                 assertThat(viewModel.uiState.value.pendingInteraction).isNull()
             }
         }
@@ -289,6 +293,8 @@ class PlayerViewModelTest {
                 advanceTimeBy(500)
                 runCurrent()
                 assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).isEqualTo("已收藏")
+                runCurrent()
+                coVerify(exactly = 1) { videoInfoRepository.refreshVideoStatistics(10L) }
                 assertThat(viewModel.uiState.value.pendingInteraction).isNull()
             }
         }

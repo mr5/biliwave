@@ -688,6 +688,10 @@ class PlayerViewModel
             }
         }
 
+        private fun refreshInteractionStatistics(aid: Long) {
+            viewModelScope.launch { videoInfoRepository.refreshVideoStatistics(aid) }
+        }
+
         // 同一视频的互动串行处理；在启动协程前锁定，连按不能重复投币或覆盖结果。
         private fun launchInteraction(
             action: VideoInteractionAction,
@@ -723,6 +727,7 @@ class PlayerViewModel
                     }
                 }.onSuccess {
                     if (_uiState.value.aid != aid) return@launchInteraction
+                    refreshInteractionStatistics(aid)
                     videoInfoRepository.updateVideoActionState(aid = aid, liked = !current)
                     _uiEffect.emit(PlayerUiEffect.ShowToast(if (!current) "已点赞" else "已取消点赞"))
                 }.onFailure { error ->
@@ -745,6 +750,7 @@ class PlayerViewModel
                     }
                 }.onSuccess {
                     if (_uiState.value.aid != aid) return@launchInteraction
+                    refreshInteractionStatistics(aid)
                     videoInfoRepository.updateVideoActionState(aid = aid, coined = true)
                     _uiEffect.emit(PlayerUiEffect.ShowToast("投币成功"))
                 }.onFailure { error ->
@@ -793,6 +799,7 @@ class PlayerViewModel
                     }
                 }.onSuccess {
                     if (_uiState.value.aid != aid) return@launchInteraction
+                    refreshInteractionStatistics(aid)
                     videoInfoRepository.updateVideoActionState(aid = aid, favorited = !current)
                     _uiEffect.emit(PlayerUiEffect.ShowToast(if (!current) "已收藏" else "已取消收藏"))
                 }.onFailure { error ->
@@ -820,6 +827,7 @@ class PlayerViewModel
                     }
                 }.onSuccess { result ->
                     if (_uiState.value.aid != aid) return@launchInteraction
+                    refreshInteractionStatistics(aid)
                     if (result != null) {
                         videoInfoRepository.updateVideoActionState(
                             aid = aid,

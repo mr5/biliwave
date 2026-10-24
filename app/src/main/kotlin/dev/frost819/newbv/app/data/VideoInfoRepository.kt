@@ -7,11 +7,13 @@ import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.repositories.VideoDetailRepository
 import dev.frost819.newbv.core.log.Loggers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,6 +37,8 @@ data class VideoSharedState(
     val favorited: Boolean = false,
     val lastPlayedCid: Long = 0L,
     val lastPlayedTime: Int = 0,
+    /** 最近一次服务端统计；与互动状态和播放进度独立更新。 */
+    val statistics: VideoDetail.Stat? = null,
 )
 
 /**
@@ -57,6 +61,7 @@ class VideoInfoRepository
         val videoList = _videoList.asStateFlow()
 
         private var detailGeneration = 0L
+        private var statisticsGeneration = 0L
         private val _videoDetail = MutableStateFlow<VideoDetail?>(null)
         val videoDetail = _videoDetail.asStateFlow()
 
@@ -98,7 +103,44 @@ class VideoInfoRepository
                     favorited = detail.userActions.favorite,
                     lastPlayedCid = detail.history.lastPlayedCid,
                     lastPlayedTime = detail.history.progress,
+                    statistics = detail.stat,
                 )
+        }
+
+        /**
+         * 互动成功后重新读取一次统计；只更新数字，不覆盖刚完成的操作状态与播放历史。
+         * 刷新失败保留原数字；晚到或已被新请求取代的结果不会污染当前视频。
+         */
+        suspend fun refreshVideoStatistics(aid: Long) {
+            val request = beginStatisticsRefresh(aid) ?: return
+            try {
+                val statistics = withTimeout(5_000L) { videoDetailRepository.getVideoStatistics(aid) }
+                currentCoroutineContext().ensureActive()
+                publishStatistics(aid, statistics, request)
+            } catch (error: TimeoutCancellationException) {
+                logger.warn(error) { "Video statistics refresh timed out: aid=$aid" }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                logger.warn(error) { "Failed to refresh video statistics: aid=$aid" }
+            }
+        }
+
+        @Synchronized
+        private fun beginStatisticsRefresh(aid: Long): Pair<Long, Long>? {
+            if (_videoDetail.value?.aid != aid) return null
+            return detailGeneration to ++statisticsGeneration
+        }
+
+        @Synchronized
+        private fun publishStatistics(
+            aid: Long,
+            statistics: VideoDetail.Stat,
+            request: Pair<Long, Long>,
+        ) {
+            if (request.first != detailGeneration || request.second != statisticsGeneration) return
+            _videoDetail.update { if (it?.aid == aid) it.copy(stat = statistics) else it }
+            _videoSharedState.update { if (it?.aid == aid) it.copy(statistics = statistics) else it }
         }
 
         /**
@@ -292,6 +334,7 @@ class VideoInfoRepository
                     favorited = favorited ?: current?.favorited ?: false,
                     lastPlayedCid = current?.lastPlayedCid ?: 0L,
                     lastPlayedTime = current?.lastPlayedTime ?: 0,
+                    statistics = current?.statistics,
                 )
             }
         }

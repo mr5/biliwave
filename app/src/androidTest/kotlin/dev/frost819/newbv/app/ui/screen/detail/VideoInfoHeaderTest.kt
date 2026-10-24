@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -107,13 +108,18 @@ class VideoInfoHeaderTest {
         withLowerFocusTarget: Boolean = false,
         actionFlags: State<Triple<Boolean, Boolean, Boolean>>? = null,
         pendingAction: VideoInteractionAction? = null,
+        watchLaterState: State<Boolean>? = null,
+        pendingWatchLater: Boolean = false,
+        statistics: State<VideoDetail.Stat>? = null,
     ) {
         composeRule.setContent {
             MaterialTheme {
                 VideoDetailScrollLayout(cover = "", scrollState = scrollState) {
                     focusSaver.RestoreFocus()
                     VideoInfoHeader(
-                        detail = videoDetail,
+                        detail = statistics?.value?.let { videoDetail.copy(stat = it) } ?: videoDetail,
+                        isWatchLater = watchLaterState?.value ?: false,
+                        pendingWatchLater = pendingWatchLater,
                         isLiked = actionFlags?.value?.first ?: false,
                         isCoined = actionFlags?.value?.second ?: false,
                         isFavorite = actionFlags?.value?.third ?: false,
@@ -152,6 +158,41 @@ class VideoInfoHeaderTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun watchLaterButtonReflectsMembershipAndCanToggleAgain() {
+        val added = mutableStateOf(false)
+        setContent(watchLaterState = added)
+        val button = composeRule.onNodeWithTag("detail_action_稍后再看")
+        button.assertIsNotSelected().performClick()
+        assertThat(watchLaterCount).isEqualTo(1)
+        composeRule.runOnIdle { added.value = true }
+        button.assertIsSelected().performClick()
+        assertThat(watchLaterCount).isEqualTo(2)
+        composeRule.runOnIdle { added.value = false }
+        button.assertIsNotSelected()
+    }
+
+    @Test
+    fun pendingWatchLaterPreventsRepeatedSubmission() {
+        setContent(pendingWatchLater = true)
+        composeRule.onNodeWithTag("detail_action_progress_稍后再看", true).assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_action_稍后再看").performClick()
+        assertThat(watchLaterCount).isEqualTo(0)
+    }
+
+    @Test
+    fun updatedServiceStatisticsAppearInActionButtons() {
+        val stats = mutableStateOf(detail.stat)
+        setContent(statistics = stats)
+        val coin = composeRule.onNodeWithTag("detail_action_投币")
+        coin.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        composeRule.runOnIdle { stats.value = detail.stat.copy(like = 123, coin = 456, favorite = 789) }
+        for ((label, count) in listOf("点赞" to "123", "投币" to "456", "收藏" to "789")) {
+            composeRule.onNodeWithTag("detail_action_$label").assertTextContains(count).assertIsDisplayed()
+        }
+        coin.assertIsFocused()
     }
 
     @Test

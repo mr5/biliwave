@@ -27,6 +27,14 @@ class VideoDetailRepository(
                 ViewGrpcKt.ViewCoroutineStub(channelRepository.requireDefaultChannel())
             }.getOrNull()
 
+    /** 只读取服务端视频统计，不额外查询用户互动、历史或关联列表。 */
+    suspend fun getVideoStatistics(aid: Long): VideoDetail.Stat =
+        withContext(Dispatchers.IO) {
+            val response = BiliHttpApi.getVideoDetail(av = aid).getResponseData()
+            check(response.view.aid == aid) { "统计数据不属于目标视频" }
+            VideoDetail.Stat.fromVideoStat(response.view.stat)
+        }
+
     suspend fun getVideoDetail(
         aid: Long,
         preferApiType: ApiType,

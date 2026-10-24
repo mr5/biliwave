@@ -129,9 +129,11 @@ class VideoDetailViewModel
             viewModelScope.launch {
                 videoInfoRepository.videoSharedState
                     .collect { state ->
-                        val matched = state?.takeIf { it.aid == aid }
+                        val matched = state?.takeIf { it.aid == (_uiState.value.detail?.aid ?: aid) }
                         _uiState.update {
                             it.copy(
+                                detail =
+                                    matched?.statistics?.let { stats -> it.detail?.copy(stat = stats) } ?: it.detail,
                                 isLiked = matched?.liked ?: it.isLiked,
                                 isCoined = matched?.coined ?: it.isCoined,
                                 isFavorite = matched?.favorited ?: it.isFavorite,
@@ -295,6 +297,10 @@ class VideoDetailViewModel
             }
         }
 
+        private fun refreshInteractionStatistics(aid: Long) {
+            viewModelScope.launch { videoInfoRepository.refreshVideoStatistics(aid) }
+        }
+
         // 同一视频的互动串行处理；在启动协程前锁定，连按不能重复投币或覆盖结果。
         private fun launchInteraction(
             action: VideoInteractionAction,
@@ -334,6 +340,7 @@ class VideoDetailViewModel
                     }
                 }.onSuccess {
                     if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
+                    refreshInteractionStatistics(currentDetail.aid)
                     _uiState.update { it.copy(isLiked = like) }
                     videoInfoRepository.updateVideoActionState(aid = currentDetail.aid, liked = like)
                     _uiEffect.emit(VideoDetailUiEffect.ShowToast(if (like) "已点赞" else "已取消点赞"))
@@ -369,6 +376,7 @@ class VideoDetailViewModel
                     }
                 }.onSuccess {
                     if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
+                    refreshInteractionStatistics(currentDetail.aid)
                     _uiState.update { it.copy(isCoined = true) }
                     videoInfoRepository.updateVideoActionState(aid = currentDetail.aid, coined = true)
                     _uiEffect.emit(VideoDetailUiEffect.ShowToast("投币成功"))
@@ -403,6 +411,7 @@ class VideoDetailViewModel
                     }
                 }.onSuccess {
                     if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
+                    refreshInteractionStatistics(currentDetail.aid)
                     videoInfoRepository.updateVideoActionState(
                         aid = currentDetail.aid,
                         favorited = folderIds.isNotEmpty(),
@@ -469,6 +478,7 @@ class VideoDetailViewModel
                     }
                 }.onSuccess { data ->
                     if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
+                    refreshInteractionStatistics(currentDetail.aid)
                     if (data != null) {
                         val defaultFolderId =
                             _uiState.value.favoriteFolders

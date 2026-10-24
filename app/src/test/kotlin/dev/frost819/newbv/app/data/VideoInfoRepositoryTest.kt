@@ -522,4 +522,68 @@ class VideoInfoRepositoryTest {
             assertThat(repository.relatedVideos.value).isEmpty()
             assertThat(repository.videoSharedState.value).isNull()
         }
+
+    @Test
+    fun `statistics refresh updates counters without resetting acknowledged actions or history`() =
+        runTest(testDispatcher) {
+            val detail = fakeVideoDetail(history = VideoDetail.History(23, 10))
+            repository.updateVideoDetail(detail)
+            repository.updateVideoActionState(1L, liked = true, coined = true, favorited = true)
+            val updated = detail.stat.copy(like = 21, coin = 10, favorite = 12)
+            coEvery { videoDetailRepository.getVideoStatistics(1L) } returns updated
+            repository.refreshVideoStatistics(1L)
+            coVerify(exactly = 1) { videoDetailRepository.getVideoStatistics(1L) }
+            assertThat(repository.videoDetail.value?.stat).isEqualTo(updated)
+            val state = repository.videoSharedState.value!!
+            assertThat(state.statistics).isEqualTo(updated)
+            assertThat(state.liked && state.coined && state.favorited).isTrue()
+            assertThat(state.lastPlayedTime).isEqualTo(23)
+            repository.updateVideoActionState(1L, liked = false)
+            assertThat(repository.videoSharedState.value?.statistics).isEqualTo(updated)
+        }
+
+    @Test
+    fun `failed statistics refresh keeps successful action and original counters`() =
+        runTest(testDispatcher) {
+            val detail = fakeVideoDetail()
+            repository.updateVideoDetail(detail)
+            repository.updateVideoActionState(1L, liked = true)
+            coEvery { videoDetailRepository.getVideoStatistics(1L) } throws IllegalStateException("offline")
+            repository.refreshVideoStatistics(1L)
+            assertThat(repository.videoDetail.value?.stat).isEqualTo(detail.stat)
+            assertThat(repository.videoSharedState.value?.liked).isTrue()
+        }
+
+    @Test
+    fun `out of order statistics never roll back latest request`() =
+        runTest(testDispatcher) {
+            val detail = fakeVideoDetail()
+            repository.updateVideoDetail(detail)
+            val delayed = CompletableDeferred<VideoDetail.Stat>()
+            coEvery { videoDetailRepository.getVideoStatistics(1L) } coAnswers { delayed.await() }
+            val first = launch { repository.refreshVideoStatistics(1L) }
+            runCurrent()
+            val latest = detail.stat.copy(like = 20)
+            coEvery { videoDetailRepository.getVideoStatistics(1L) } returns latest
+            repository.refreshVideoStatistics(1L)
+            delayed.complete(detail.stat.copy(like = 10))
+            first.join()
+            assertThat(repository.videoDetail.value?.stat).isEqualTo(latest)
+        }
+
+    @Test
+    fun `statistics cannot overwrite a video reopened after navigation`() =
+        runTest(testDispatcher) {
+            val detail = fakeVideoDetail()
+            repository.updateVideoDetail(detail)
+            val delayed = CompletableDeferred<VideoDetail.Stat>()
+            coEvery { videoDetailRepository.getVideoStatistics(1L) } coAnswers { delayed.await() }
+            val first = launch { repository.refreshVideoStatistics(1L) }
+            runCurrent()
+            repository.updateVideoDetail(detail.copy(aid = 2L))
+            repository.updateVideoDetail(detail)
+            delayed.complete(detail.stat.copy(like = 100))
+            first.join()
+            assertThat(repository.videoDetail.value?.stat).isEqualTo(detail.stat)
+        }
 }

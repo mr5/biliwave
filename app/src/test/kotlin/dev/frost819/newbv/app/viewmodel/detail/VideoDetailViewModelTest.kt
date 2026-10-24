@@ -156,6 +156,8 @@ class VideoDetailViewModelTest {
                 advanceTimeBy(500)
                 runCurrent()
                 assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("已点赞")
+                runCurrent()
+                coVerify(exactly = 1) { videoInfoRepository.refreshVideoStatistics(1L) }
                 assertThat(viewModel.uiState.value.pendingInteraction).isNull()
             }
         }
@@ -183,6 +185,8 @@ class VideoDetailViewModelTest {
                 advanceTimeBy(500)
                 runCurrent()
                 assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("投币成功")
+                runCurrent()
+                coVerify(exactly = 1) { videoInfoRepository.refreshVideoStatistics(1L) }
                 assertThat(viewModel.uiState.value.pendingInteraction).isNull()
             }
         }
@@ -211,6 +215,8 @@ class VideoDetailViewModelTest {
                 advanceTimeBy(500)
                 runCurrent()
                 assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("已收藏")
+                runCurrent()
+                coVerify(exactly = 1) { videoInfoRepository.refreshVideoStatistics(1L) }
                 assertThat(viewModel.uiState.value.pendingInteraction).isNull()
             }
         }
@@ -846,5 +852,30 @@ class VideoDetailViewModelTest {
             advanceUntilIdle()
 
             coVerify(exactly = 0) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `shared statistics refresh visible counters without resetting successful flags`() =
+        runTest(testDispatcher) {
+            val shared = MutableStateFlow<VideoSharedState?>(null)
+            every { videoInfoRepository.videoSharedState } returns shared
+            val detail = fakeVideoDetail()
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns detail
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            val stats = detail.stat.copy(like = 123, coin = 99, favorite = 55)
+            shared.value = VideoSharedState(aid = 1L, liked = true, coined = true, favorited = true, statistics = stats)
+            runCurrent()
+            assertThat(
+                viewModel.uiState.value.detail
+                    ?.stat,
+            ).isEqualTo(stats)
+            assertThat(viewModel.uiState.value.isLiked).isTrue()
+            shared.value = VideoSharedState(aid = 99L, statistics = stats.copy(like = 10000))
+            runCurrent()
+            assertThat(
+                viewModel.uiState.value.detail
+                    ?.stat,
+            ).isEqualTo(stats)
         }
 }

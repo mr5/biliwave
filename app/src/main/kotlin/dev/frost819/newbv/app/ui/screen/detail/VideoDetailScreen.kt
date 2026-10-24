@@ -502,6 +502,9 @@ private fun VideoDetailContent(
     val commentState by commentViewModel.uiState.collectAsStateWithLifecycle()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
     CollectWatchLaterEffects(watchLaterViewModel)
+    val watchLaterAids by watchLaterViewModel.addedAids.collectAsStateWithLifecycle()
+    val pendingWatchLaterAids by watchLaterViewModel.pendingAids.collectAsStateWithLifecycle()
+    LaunchedEffect(detail.aid) { watchLaterViewModel.loadMembership() }
 
     LaunchedEffect(detail.aid) {
         commentViewModel.load(detail.aid)
@@ -535,7 +538,9 @@ private fun VideoDetailContent(
             },
             onToggleFollow = { viewModel.toggleFollow() },
             onShowComments = { showCommentsDialog = true },
-            onAddWatchLater = { watchLaterViewModel.addToView(aid = detail.aid) },
+            onAddWatchLater = { watchLaterViewModel.toggle(aid = detail.aid, bvid = detail.bvid) },
+            isWatchLater = detail.aid in watchLaterAids,
+            pendingWatchLater = detail.aid in pendingWatchLaterAids,
             onClickTag = { tag ->
                 navController.navigate(SearchResultRoute(keyword = tag.name))
             },
@@ -831,6 +836,8 @@ internal fun VideoInfoHeader(
     lastPlayedCid: Long = 0L,
     lastPlayedTime: Int = 0,
     pendingAction: VideoInteractionAction? = null,
+    isWatchLater: Boolean = false,
+    pendingWatchLater: Boolean = false,
 ) {
     val dateFormat = remember { SimpleDateFormat("yyyy/M/d HH:mm", Locale.getDefault()) }
     val initialFocusKey = remember { focusSaver.savedKeyValue() }
@@ -1040,8 +1047,10 @@ internal fun VideoInfoHeader(
                     PlayButton(onClick = onPlayVideo, modifier = Modifier.focusSaverItem(focusSaver, "play"))
                     ActionButton(
                         text = "稍后再看",
-                        icon = TvIcons.WatchLater,
-                        highlighted = false,
+                        icon = if (isWatchLater) TvIcons.WatchLaterAdded else TvIcons.WatchLater,
+                        highlighted = isWatchLater,
+                        pending = pendingWatchLater,
+                        blocked = pendingWatchLater,
                         onClick = onAddWatchLater,
                         modifier = Modifier.focusSaverItem(focusSaver, "watch_later"),
                         iconOnly = true,

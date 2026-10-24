@@ -364,6 +364,20 @@ internal object TvIcons {
         }
     }
 
+    /** 已加入稍后再看：实心圆内镂空勾号，与未加入时的时钟区分。 */
+    val WatchLaterAdded: ImageVector by lazy {
+        filledIcon("WatchLaterAdded") {
+            circle(12f, 12f, 9f)
+            moveTo(6.5f, 12f)
+            lineTo(8f, 10.5f)
+            lineTo(10.5f, 13f)
+            lineTo(16f, 7.5f)
+            lineTo(17.5f, 9f)
+            lineTo(10.5f, 16f)
+            close()
+        }
+    }
+
     /** 评论：圆角对话气泡。 */
     val Comments: ImageVector by lazy {
         outlineIcon("Comments") {
