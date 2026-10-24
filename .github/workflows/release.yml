@@ -93,7 +93,7 @@ jobs:
             apk="${apks[0]}"
             apk_name="$(basename "$apk")"
             asset_names="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-            if printf '%s\n' "$asset_names" | rg --fixed-strings --line-regexp --quiet -- "$apk_name"; then
+            if printf '%s\n' "$asset_names" | grep -Fxq -- "$apk_name"; then
               download_dir="$(mktemp -d)"
               trap 'rm -rf "$download_dir"' EXIT
               gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk_name" --dir "$download_dir"
