@@ -8,14 +8,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -44,6 +49,22 @@ class LiveHomeContentTest {
     private val plays = mutableListOf<Long>()
     private var reloads = 0
     private var loads = 0
+    private var logins = 0
+
+    @Test
+    fun guestFollowSectionShowsReachableLoginInsteadOfErrorAndKeepsPublicContent() {
+        state.value = initialState().copy(followLoginRequired = true, followError = true, followItems = emptyList())
+        setContent()
+        rule.onNodeWithText("登录后查看关注的直播").assertIsDisplayed()
+        rule.onNodeWithText("加载失败").assertDoesNotExist()
+        rule.onNodeWithTag("live_home_login").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag("live_home_login").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.runOnIdle { assertThat(logins).isEqualTo(1) }
+        rule.onNodeWithTag("live_home_login").performTouchInput { click() }
+        rule.runOnIdle { assertThat(logins).isEqualTo(2) }
+        rule.onNodeWithTag("live_area_selector").assertExists()
+        rule.runOnIdle { assertThat(state.value.recommendItems).hasSize(40) }
+    }
 
     @Test
     fun parentSelectionKeepsViewportThroughEmptyPendingAndShortSuccessThenEntersRealRoom() {
@@ -143,6 +164,7 @@ class LiveHomeContentTest {
                         }
                     },
                     onMoreClick = {},
+                    onLogin = { logins++ },
                     onRoomClick = { plays += it.roomId },
                     onLoadMore = {
                         loads++

@@ -33,6 +33,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -69,6 +72,11 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -138,6 +146,7 @@ import dev.frost819.newbv.biliapi.entity.video.season.Episode
 import dev.frost819.newbv.core.focus.focusInvertedColors
 import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -818,6 +827,20 @@ internal fun VideoInfoHeader(
     val initialFocusKey = remember { focusSaver.savedKeyValue() }
     var showTags by rememberSaveable { mutableStateOf(initialFocusKey.startsWith("tag_")) }
     var isUpFocused by remember { mutableStateOf(false) }
+    var isFollowFocused by remember { mutableStateOf(false) }
+    var isCoverFocused by remember { mutableStateOf(false) }
+    val titleRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    val isTitleAnchorFocused = isUpFocused || isFollowFocused || isCoverFocused
+
+    LaunchedEffect(isTitleAnchorFocused) {
+        if (isTitleAnchorFocused) {
+            // 最小焦点滚动只保证按钮可见；返回首行时也要带回其上方不可聚焦的标题。
+            // 等按钮自己的焦点滚动启动后再请求标题，避免被随后发出的按钮请求覆盖。
+            withFrameNanos { }
+            titleRequester.bringIntoView()
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (initialFocusKey.isEmpty()) {
@@ -825,9 +848,21 @@ internal fun VideoInfoHeader(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 26.dp, bottom = 28.dp)) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 40.dp, end = 40.dp, top = 26.dp, bottom = 28.dp)
+                .onPreviewKeyEvent {
+                    if (isTitleAnchorFocused && it.key == Key.DirectionUp && it.type == KeyEventType.KeyDown) {
+                        // 触屏滚动不会改变遥控焦点；首行已聚焦时按上键同样能回到标题。
+                        scope.launch { titleRequester.bringIntoView() }
+                    }
+                    false
+                },
+    ) {
         Text(
-            modifier = Modifier.widthIn(max = 600.dp),
+            modifier = Modifier.widthIn(max = 600.dp).bringIntoViewRequester(titleRequester),
             text = detail.title,
             style =
                 MaterialTheme.typography.headlineMedium.copy(
@@ -910,6 +945,7 @@ internal fun VideoInfoHeader(
                         modifier =
                             Modifier
                                 .size(32.dp)
+                                .onFocusChanged { isFollowFocused = it.isFocused }
                                 .focusSaverItem(focusSaver, "follow")
                                 .touchClickable(onClick = onToggleFollow),
                         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
@@ -1036,6 +1072,7 @@ internal fun VideoInfoHeader(
                             .padding(top = 22.dp)
                             .width(250.dp)
                             .aspectRatio(16f / 9f)
+                            .onFocusChanged { isCoverFocused = it.isFocused }
                             .focusSaverItem(focusSaver, "cover")
                             .touchClickable(onClick = onPlayVideo),
                     onClick = onPlayVideo,

@@ -17,12 +17,14 @@ import dev.frost819.newbv.player.impl.exo.ExoMediaPlayer
  *
  * @param modifier Compose 修饰符
  * @param videoPlayer 播放器实例，为 null 时不渲染
+ * @param stretchToFill 仅用户显式指定宽高比时拉伸；默认保留实际解码画面的比例与像素宽高比。
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun BvVideoPlayer(
     modifier: Modifier = Modifier,
     videoPlayer: AbstractVideoPlayer?,
+    stretchToFill: Boolean = false,
 ) {
     if (videoPlayer is ExoMediaPlayer) {
         AndroidView(
@@ -30,12 +32,23 @@ fun BvVideoPlayer(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     player = videoPlayer.mPlayer
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    resizeMode =
+                        if (stretchToFill) {
+                            AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        } else {
+                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
                     useController = false
                 }
             },
             update = { playerView ->
                 playerView.player = videoPlayer.mPlayer
+                playerView.resizeMode =
+                    if (stretchToFill) {
+                        AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    } else {
+                        AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
             },
             onRelease = { playerView ->
                 playerView.player = null

@@ -76,6 +76,7 @@ import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import dev.frost819.newbv.data.datastore.ApiType as DataApiType
 
 /**
@@ -175,6 +176,50 @@ class PlayerViewModelTest {
         unmockkObject(Prefs)
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun `favorite without default folder reports failure without mutation or shared success`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10L) }
+            every { authRepository.mid } returns 1L
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                emptyList()
+            viewModel.uiEffect.test {
+                viewModel.toggleVideoFavorite()
+                runCurrent()
+                val effect = awaitItem() as PlayerUiEffect.ShowToast
+                assertThat(effect.message).contains("未找到默认收藏夹")
+            }
+            coVerify(exactly = 0) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+            verify(exactly = 0) { videoInfoRepository.updateVideoActionState(aid = 10L, favorited = any()) }
+        }
+
+    @Test
+    fun `favorite API failure leaves shared action state unchanged`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10L) }
+            every { authRepository.mid } returns 1L
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(
+                    dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata(
+                        id = 1L,
+                        fid = 1L,
+                        mid = 1L,
+                        title = "默认收藏夹",
+                        cover = null,
+                        videoInThisFav = false,
+                        mediaCount = 0,
+                    ),
+                )
+            coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } throws
+                IOException("offline")
+            viewModel.uiEffect.test {
+                viewModel.toggleVideoFavorite()
+                runCurrent()
+                assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).contains("收藏失败")
+            }
+            verify(exactly = 0) { videoInfoRepository.updateVideoActionState(aid = 10L, favorited = any()) }
+        }
 
     // ── Helpers ──────────────────────────────────────────────
 
@@ -2703,4 +2748,28 @@ class PlayerViewModelTest {
                 collector.cancelAndJoin()
             }
         }
+
+    @Test
+    fun `decoder size corrects API metadata and preserves sample aspect`() {
+        getVideoPlayerListener().onVideoSizeChanged(2160, 3840, 1.2f)
+        assertThat(viewModel.uiState.value.videoWidth).isEqualTo(2160)
+        assertThat(viewModel.uiState.value.videoHeight).isEqualTo(3840)
+        assertThat(viewModel.uiState.value.videoPixelWidthHeightRatio).isEqualTo(1.2f)
+    }
+
+    @Test
+    fun `unknown decoder dimensions do not erase known video geometry`() {
+        getVideoPlayerListener().onVideoSizeChanged(3840, 2160, 1f)
+        getVideoPlayerListener().onVideoSizeChanged(0, 0, 1f)
+        assertThat(viewModel.uiState.value.videoWidth).isEqualTo(3840)
+        assertThat(viewModel.uiState.value.videoHeight).isEqualTo(2160)
+    }
+
+    @Test
+    fun `invalid sample aspect falls back to square pixels`() {
+        for (ratio in listOf(Float.NaN, Float.POSITIVE_INFINITY, 0f, -1f)) {
+            getVideoPlayerListener().onVideoSizeChanged(1920, 1080, ratio)
+            assertThat(viewModel.uiState.value.videoPixelWidthHeightRatio).isEqualTo(1f)
+        }
+    }
 }

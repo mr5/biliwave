@@ -364,6 +364,10 @@ class VideoDetailViewModel
                         preferApiType = prefApiType(),
                     )
                 }.onSuccess {
+                    videoInfoRepository.updateVideoActionState(
+                        aid = currentDetail.aid,
+                        favorited = folderIds.isNotEmpty(),
+                    )
                     _uiState.update {
                         it.copy(
                             isFavorite = folderIds.isNotEmpty(),
@@ -377,10 +381,6 @@ class VideoDetailViewModel
                     )
                 }
             }
-            videoInfoRepository.updateVideoActionState(
-                aid = currentDetail.aid,
-                favorited = folderIds.isNotEmpty(),
-            )
         }
 
         /**

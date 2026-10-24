@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
 import dev.frost819.newbv.app.ui.component.player.menu.LiveMenuController
+import dev.frost819.newbv.app.ui.component.player.menu.LivePlayerMenuNavItem
 import dev.frost819.newbv.biliapi.repositories.LivePlayLine
 import dev.frost819.newbv.core.theme.BVTheme
 import dev.frost819.newbv.core.theme.ThemeMode
@@ -104,6 +105,7 @@ fun LivePlayerController(
 
     var showInfoController by remember { mutableStateOf(true) }
     var showMenuController by remember { mutableStateOf(false) }
+    var selectedMenu by remember { mutableStateOf<LivePlayerMenuNavItem?>(null) }
     val showClickableControllers by remember {
         derivedStateOf { showInfoController || showMenuController }
     }
@@ -120,7 +122,7 @@ fun LivePlayerController(
     // 默认 showInfoController = true，首次组合即自动开始计时。
     val onInteraction =
         rememberControllerAutoHide(
-            visible = showInfoController,
+            visible = showInfoController && !showMenuController,
             onHide = { hideController() },
         )
 
@@ -149,8 +151,9 @@ fun LivePlayerController(
 
             Key.Menu -> {
                 if (event.type == KeyEventType.KeyUp) return true
+                selectedMenu = null
                 showMenuController = !showMenuController
-                hideController()
+                if (!showMenuController) showInfoController = true
                 return true
             }
 
@@ -178,6 +181,7 @@ fun LivePlayerController(
                 in confirmKeys -> {
                     if (event.type == KeyEventType.KeyDown) {
                         if (event.nativeKeyEvent.isLongPress) {
+                            selectedMenu = null
                             showMenuController = true
                         }
                         return true
@@ -299,17 +303,20 @@ fun LivePlayerController(
             )
 
             LiveControllerInfo(
-                show = showInfoController && !showMenuController,
+                show = showInfoController || showMenuController,
+                focusControls = !showMenuController,
                 title = title,
                 areaName = areaName,
-                onlineCount = onlineCount,
-                clock = clock,
-                isPlaying = isPlaying,
                 danmakuEnabled = danmakuEnabled,
-                onPlayPause = { onPlayPause() },
-                onRefresh = { onRefresh() },
                 onDanmakuSwitchChange = { onToggleDanmaku() },
-                onShowSettings = { showMenuController = true },
+                onShowSettings = {
+                    selectedMenu = null
+                    showMenuController = true
+                },
+                onShowPlayerMenu = {
+                    selectedMenu = it
+                    showMenuController = true
+                },
             )
 
             LiveMenuController(
@@ -322,6 +329,18 @@ fun LivePlayerController(
                 onLineChange = onLineChange,
                 danmakuState = danmakuState,
                 onDanmakuSettingChange = onDanmakuSettingChange,
+                selectedMenu = selectedMenu,
+                isPlaying = isPlaying,
+                onPlayPause = onPlayPause,
+                onRefresh = onRefresh,
+                title = title,
+                areaName = areaName,
+                onlineCount = onlineCount,
+                onDismiss = {
+                    showMenuController = false
+                    showInfoController = true
+                },
+                onPlaybackKeyEvent = { handleKeyEvent(it) },
             )
         }
     }

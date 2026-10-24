@@ -17,6 +17,13 @@ interface VideoPlayerListener {
      */
     fun onVideoDecodeUnsupported() {}
 
+    /** 解码器报告的真实画面尺寸与像素宽高比，用于覆盖接口中可能不准确的 DASH 尺寸。 */
+    fun onVideoSizeChanged(
+        width: Int,
+        height: Int,
+        pixelWidthHeightRatio: Float,
+    ) {}
+
     /** 播放器准备就绪，可以开始播放 */
     fun onReady()
 

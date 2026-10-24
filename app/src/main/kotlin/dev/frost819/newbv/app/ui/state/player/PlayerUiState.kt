@@ -43,6 +43,7 @@ data class PlayerUiState(
     val onlineWatching: String = "",
     val videoHeight: Int = 0,
     val videoWidth: Int = 0,
+    val videoPixelWidthHeightRatio: Float = 1f,
     val lastPlayed: Int = 0,
     val fromSeason: Boolean = false,
     val subType: Int = 0,

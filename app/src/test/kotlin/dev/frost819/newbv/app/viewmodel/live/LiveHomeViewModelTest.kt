@@ -2,8 +2,11 @@ package dev.frost819.newbv.app.viewmodel.live
 
 import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.data.AccountRepositoryImpl
+import dev.frost819.newbv.app.data.AccountUiState
 import dev.frost819.newbv.biliapi.http.entity.live.AreaLiveListResult
 import dev.frost819.newbv.biliapi.http.entity.live.FollowLiveResponse
+import dev.frost819.newbv.biliapi.http.entity.live.FollowLiveRoom
 import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaChild
 import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaEntrance
 import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaParent
@@ -12,12 +15,14 @@ import dev.frost819.newbv.biliapi.http.entity.live.LiveRoomItem
 import dev.frost819.newbv.biliapi.repositories.LiveRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -37,6 +42,8 @@ class LiveHomeViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repository = mockk<LiveRepository>()
     private lateinit var model: LiveHomeViewModel
+    private val account = MutableStateFlow(AccountUiState(isLogin = true, uid = 1L))
+    private val accountRepository = mockk<AccountRepositoryImpl>()
 
     @BeforeEach
     fun setUp() {
@@ -50,7 +57,8 @@ class LiveHomeViewModelTest {
         coEvery { repository.getLiveRecommend() } returns LiveRecommendResponse(list = listOf(room(1)))
         coEvery { repository.getRecommendedLiveAreas() } returns recommendedAreas()
         coEvery { repository.getAreaLiveList(1, 145, 1, any()) } returns AreaLiveListResult(listOf(room(1)), false)
-        model = LiveHomeViewModel(repository)
+        every { accountRepository.uiState } returns account
+        model = LiveHomeViewModel(repository, accountRepository)
     }
 
     @AfterEach
@@ -66,6 +74,50 @@ class LiveHomeViewModelTest {
             LiveAreaEntrance(1, "颜值", 145, 1),
             LiveAreaEntrance(2, "策略", 9, 10),
         )
+
+    @Test
+    fun `guest skips follow API and public live refresh remains successful then login loads follows`() =
+        runTest(dispatcher) {
+            model.viewModelScope.cancel()
+            io.mockk.clearMocks(repository, answers = false)
+            account.value = AccountUiState()
+            model = LiveHomeViewModel(repository, accountRepository)
+            advanceUntilIdle()
+            assertThat(model.uiState.value.followLoginRequired).isTrue()
+            assertThat(model.uiState.value.followError).isFalse()
+            assertThat(model.refreshForUser()).isTrue()
+            coVerify(exactly = 0) { repository.getFollowLive() }
+            coEvery { repository.getFollowLive() } returns
+                FollowLiveResponse(
+                    rooms = listOf(FollowLiveRoom(roomId = 7L, liveStatus = 1)),
+                )
+            account.value = AccountUiState(isLogin = true, uid = 7L)
+            advanceUntilIdle()
+            assertThat(model.uiState.value.followLoginRequired).isFalse()
+            assertThat(
+                model.uiState.value.followItems
+                    .map { it.roomId },
+            ).containsExactly(7L)
+            coVerify(exactly = 1) { repository.getFollowLive() }
+        }
+
+    @Test
+    fun `logout clears follows and ignores late success from previous account`() =
+        runTest(dispatcher) {
+            advanceUntilIdle()
+            val response = CompletableDeferred<FollowLiveResponse>()
+            coEvery { repository.getFollowLive() } coAnswers { withContext(NonCancellable) { response.await() } }
+            model.loadFollowLive()
+            runCurrent()
+            account.value = AccountUiState()
+            runCurrent()
+            response.complete(FollowLiveResponse(rooms = listOf(FollowLiveRoom(roomId = 9L, liveStatus = 1))))
+            advanceUntilIdle()
+            assertThat(model.uiState.value.followLoginRequired).isTrue()
+            assertThat(model.uiState.value.followLoading).isFalse()
+            assertThat(model.uiState.value.followError).isFalse()
+            assertThat(model.uiState.value.followItems).isEmpty()
+        }
 
     @Test
     fun `recommended child resolves server parent while retaining recommended tab`() =

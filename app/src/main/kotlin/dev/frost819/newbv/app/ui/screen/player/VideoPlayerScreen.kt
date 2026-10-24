@@ -3,7 +3,6 @@ package dev.frost819.newbv.app.ui.screen.player
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -352,7 +351,8 @@ fun VideoPlayerScreen(
             val aspectRatio =
                 uiState.aspectRatio.ratio ?: run {
                     if (uiState.videoWidth > 0 && uiState.videoHeight > 0) {
-                        uiState.videoWidth.toFloat() / uiState.videoHeight.toFloat()
+                        uiState.videoWidth.toFloat() * uiState.videoPixelWidthHeightRatio /
+                            uiState.videoHeight.toFloat()
                     } else {
                         16f / 9f
                     }
@@ -360,8 +360,9 @@ fun VideoPlayerScreen(
 
             if (videoPlayer != null) {
                 BvVideoPlayer(
-                    modifier = Modifier.fillMaxHeight().aspectRatio(aspectRatio),
+                    modifier = uiState.aspectRatio.ratio?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize(),
                     videoPlayer = videoPlayer,
+                    stretchToFill = uiState.aspectRatio.ratio != null,
                 )
             }
 

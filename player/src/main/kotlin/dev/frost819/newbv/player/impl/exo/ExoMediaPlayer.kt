@@ -1,17 +1,21 @@
 package dev.frost819.newbv.player.impl.exo
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
@@ -74,6 +78,8 @@ class ExoMediaPlayer(
 
     // --- BEHIND_LIVE_WINDOW 恢复状态（参考 blbl tryRecoverBehindLiveWindow） ---
 
+    private var videoDecoderName = "UnknownDecoder"
+
     private var behindLiveWindowWindowStartAtMs = 0L
     private var behindLiveWindowRecoverCount = 0
     private var behindLiveWindowLastRecoverAtMs = 0L
@@ -128,6 +134,39 @@ class ExoMediaPlayer(
                 .build()
 
         mPlayer?.addListener(this)
+        mPlayer?.addAnalyticsListener(
+            object : AnalyticsListener {
+                override fun onVideoDecoderInitialized(
+                    eventTime: AnalyticsListener.EventTime,
+                    decoderName: String,
+                    initializedTimestampMs: Long,
+                    initializationDurationMs: Long,
+                ) {
+                    videoDecoderName = decoderName
+                    Log.i("BiliWaveVideo", "decoder=$decoderName")
+                }
+
+                override fun onDroppedVideoFrames(
+                    eventTime: AnalyticsListener.EventTime,
+                    droppedFrames: Int,
+                    elapsedMs: Long,
+                ) {
+                    Log.i("BiliWaveVideo", "decoder=$videoDecoderName dropped=$droppedFrames elapsedMs=$elapsedMs")
+                }
+
+                override fun onVideoDisabled(
+                    eventTime: AnalyticsListener.EventTime,
+                    decoderCounters: DecoderCounters,
+                ) {
+                    decoderCounters.ensureUpdated()
+                    Log.i(
+                        "BiliWaveVideo",
+                        "decoder=$videoDecoderName rendered=${decoderCounters.renderedOutputBufferCount} " +
+                            "dropped=${decoderCounters.droppedBufferCount}",
+                    )
+                }
+            },
+        )
     }
 
     override fun setHeader(headers: Map<String, String>) {
@@ -279,8 +318,15 @@ class ExoMediaPlayer(
         mPlayerEventListener?.onSeekForward(seekForwardIncrementMs)
     }
 
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        Log.i("BiliWaveVideo", "size=${videoSize.width}x${videoSize.height} sar=${videoSize.pixelWidthHeightRatio}")
+        mPlayerEventListener?.onVideoSizeChanged(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio)
+    }
+
     override val debugInfo: String
         get() {
+            val counters = mPlayer?.videoDecoderCounters
+            counters?.ensureUpdated()
             return """
                 player: ${androidx.media3.common.MediaLibraryInfo.VERSION_SLASHY}
                 time: ${currentPosition.formatMinSec()} / ${duration.formatMinSec()}
@@ -289,6 +335,9 @@ class ExoMediaPlayer(
                 resolution: ${mPlayer?.videoSize?.width} x ${mPlayer?.videoSize?.height}
                 audio: ${mPlayer?.audioFormat?.bitrate ?: 0} kbps
                 video codec: ${mPlayer?.videoFormat?.sampleMimeType ?: "null"}
+                video decoder: $videoDecoderName
+                sample aspect: ${mPlayer?.videoSize?.pixelWidthHeightRatio ?: 1f}
+                frames: rendered=${counters?.renderedOutputBufferCount ?: 0}, dropped=${counters?.droppedBufferCount ?: 0}
                 audio codec: ${mPlayer?.audioFormat?.sampleMimeType ?: "null"} ($audioRendererName)
                 """.trimIndent()
         }

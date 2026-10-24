@@ -149,7 +149,10 @@ private data class PopupOption(
     val decrement: (() -> Unit)? = null,
 )
 
-/** 来自真实菜单的锚定浮层形态，支持分类直达、逐层返回与原设置全集。 */
+/**
+ * 来自真实菜单的锚定浮层形态，支持分类直达、逐层返回与原设置全集。
+ * 直播可直达高级弹幕并限制菜单键返回到弹幕入口，避免展示点播专属选项。
+ */
 @Composable
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 internal fun PlayerSettingsPopup(
@@ -162,9 +165,12 @@ internal fun PlayerSettingsPopup(
     onDismiss: () -> Unit,
     onPlaybackKeyEvent: (KeyEvent) -> Boolean,
     actions: PlayerMenuActions,
+    danmakuAdvanced: Boolean = false,
+    danmakuOnly: Boolean = false,
 ) {
     val entry =
         when {
+            danmakuAdvanced -> SettingsPage.AdvancedDanmaku
             showDebug -> SettingsPage.Debug
             showAllSettings -> SettingsPage.All
             selectedPicture == VideoPlayerPictureMenuItem.Audio -> SettingsPage.Audio
@@ -526,7 +532,10 @@ internal fun PlayerSettingsPopup(
                                         if (event.type ==
                                             KeyEventType.KeyDown
                                         ) {
-                                            pages = listOf(SettingsPage.All)
+                                            pages =
+                                                listOf(
+                                                    if (danmakuOnly) entry else SettingsPage.All,
+                                                )
                                         }
                                         true
                                     }

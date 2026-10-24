@@ -341,6 +341,9 @@ class VideoDetailViewModelTest {
 
             assertThat(viewModel.uiState.value.isFavorite).isTrue()
             assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(1L, 2L)
+            io.mockk.verify(exactly = 1) {
+                videoInfoRepository.updateVideoActionState(aid = detail.aid, favorited = true)
+            }
         }
 
     @Test
@@ -361,6 +364,11 @@ class VideoDetailViewModelTest {
                 val effect = awaitItem()
                 assertThat(effect).isInstanceOf(VideoDetailUiEffect.ShowToast::class.java)
                 assertThat((effect as VideoDetailUiEffect.ShowToast).message).contains("收藏失败")
+                assertThat(viewModel.uiState.value.isFavorite).isFalse()
+                assertThat(viewModel.uiState.value.videoFavoriteFolderIds).isEmpty()
+                io.mockk.verify(exactly = 0) {
+                    videoInfoRepository.updateVideoActionState(aid = detail.aid, favorited = any())
+                }
             }
         }
 

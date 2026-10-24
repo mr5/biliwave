@@ -225,6 +225,22 @@ class PlayerViewModel
                     viewModelScope.launch { handleDecodeUnsupported() }
                 }
 
+                override fun onVideoSizeChanged(
+                    width: Int,
+                    height: Int,
+                    pixelWidthHeightRatio: Float,
+                ) {
+                    if (width <= 0 || height <= 0) return
+                    _uiState.update {
+                        it.copy(
+                            videoWidth = width,
+                            videoHeight = height,
+                            videoPixelWidthHeightRatio =
+                                pixelWidthHeightRatio.takeIf { ratio -> ratio.isFinite() && ratio > 0f } ?: 1f,
+                        )
+                    }
+                }
+
                 override fun onReady() {
                     logger.info { "onReady" }
                     _uiState.update { it.copy(playerState = PlayerState.Ready) }
@@ -327,6 +343,7 @@ class PlayerViewModel
                     durationMillis = 0L,
                     videoHeight = 0,
                     videoWidth = 0,
+                    videoPixelWidthHeightRatio = 1f,
                     title = title,
                     lastPlayed = lastPlayed,
                     fromSeason = fromSeason,
@@ -725,7 +742,7 @@ class PlayerViewModel
                         } else {
                             favoriteRepository.updateVideoToFavoriteFolder(
                                 aid = aid,
-                                addMediaIds = listOfNotNull(defaultFolder),
+                                addMediaIds = listOf(defaultFolder ?: error("未找到默认收藏夹")),
                                 delMediaIds = emptyList(),
                                 preferApiType = getApiType(),
                             )
@@ -925,6 +942,7 @@ class PlayerViewModel
                     durationMillis = if (shouldUpdateDetail) 0L else it.durationMillis,
                     videoHeight = 0,
                     videoWidth = 0,
+                    videoPixelWidthHeightRatio = 1f,
                     authorMid = if (shouldUpdateDetail) 0L else it.authorMid,
                     authorName = if (shouldUpdateDetail) "" else it.authorName,
                     authorAvatar = if (shouldUpdateDetail) "" else it.authorAvatar,

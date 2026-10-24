@@ -3,6 +3,7 @@ package dev.frost819.newbv.app.viewmodel.live
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCardData
 import dev.frost819.newbv.app.ui.component.livecard.formatOnlineCount
 import dev.frost819.newbv.biliapi.http.entity.live.FollowLiveRoom
@@ -19,7 +20,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
@@ -33,12 +37,14 @@ class LiveHomeViewModel
     @Inject
     constructor(
         private val liveRepository: LiveRepository,
+        private val accountRepository: AccountRepositoryImpl,
     ) : ViewModel() {
         companion object {
             private const val LOAD_TIMEOUT_MS = 10_000L
         }
 
-        private val _uiState = MutableStateFlow(LiveHomeUiState())
+        private var ownerUid = accountRepository.uiState.value.let { if (it.isLogin) it.uid else 0L }
+        private val _uiState = MutableStateFlow(LiveHomeUiState(followLoginRequired = ownerUid <= 0L))
         val uiState: StateFlow<LiveHomeUiState> = _uiState.asStateFlow()
 
         private var feedJob: Deferred<Boolean>? = null
@@ -56,6 +62,17 @@ class LiveHomeViewModel
             loadFollowLive()
             loadAreaList()
             loadRecommendedAreas()
+            viewModelScope.launch {
+                accountRepository.uiState
+                    .map { if (it.isLogin) it.uid else 0L }
+                    .distinctUntilChanged()
+                    .collect { uid ->
+                        if (uid != ownerUid) {
+                            ownerUid = uid
+                            loadFollowLive()
+                        }
+                    }
+            }
         }
 
         /** 加载关注直播，新的请求隔离旧账号或旧加载的晚到响应。 */
@@ -66,7 +83,25 @@ class LiveHomeViewModel
         private fun startFollow(): Deferred<Boolean> {
             val generation = ++followGeneration
             followJob?.cancel()
-            _uiState.update { it.copy(followItems = emptyList(), followLoading = true, followError = false) }
+            if (ownerUid <= 0L) {
+                _uiState.update {
+                    it.copy(
+                        followItems = emptyList(),
+                        followLoading = false,
+                        followError = false,
+                        followLoginRequired = true,
+                    )
+                }
+                return viewModelScope.async { true }
+            }
+            _uiState.update {
+                it.copy(
+                    followItems = emptyList(),
+                    followLoading = true,
+                    followError = false,
+                    followLoginRequired = false,
+                )
+            }
             return requestSection(
                 load = {
                     liveRepository
@@ -266,7 +301,7 @@ class LiveHomeViewModel
         /**
          * 保留当前分区，等待本页关注、分区与第一页直播流的真实刷新结果。
          *
-         * 关注、分区目录、推荐入口与当前直播流全部成功（可为空）才返回 true；任一失败返回 false。
+         * 登录时关注与公共分区、直播流全部成功（可为空）才返回 true；未登录时跳过关注，公共区可正常刷新。
          * @throws CancellationException 调用方取消或期间切换分类。
          */
         suspend fun refreshForUser(): Boolean {
@@ -376,6 +411,7 @@ data class LiveHomeUiState(
     val followItems: List<LiveRoomCardData> = emptyList(),
     val followLoading: Boolean = false,
     val followError: Boolean = false,
+    val followLoginRequired: Boolean = false,
     val areaList: List<LiveAreaParent> = emptyList(),
     val recommendedAreas: List<LiveAreaEntrance> = emptyList(),
     val recommendedAreasLoading: Boolean = false,

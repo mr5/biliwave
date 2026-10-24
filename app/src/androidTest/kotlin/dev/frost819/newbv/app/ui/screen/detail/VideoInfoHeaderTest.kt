@@ -1,19 +1,25 @@
 package dev.frost819.newbv.app.ui.screen.detail
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -28,6 +35,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.biliapi.entity.user.Author
@@ -91,6 +99,7 @@ class VideoInfoHeaderTest {
         onShowPartList: (() -> Unit)? = null,
         lastPlayedCid: Long = 0L,
         lastPlayedTime: Int = 0,
+        withLowerFocusTarget: Boolean = false,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -128,6 +137,9 @@ class VideoInfoHeaderTest {
                         )
                     }
                     Spacer(Modifier.height(1_000.dp))
+                    if (withLowerFocusTarget) {
+                        Text("页底内容", Modifier.testTag("detail_lower_focus").focusable())
+                    }
                 }
             }
         }
@@ -232,6 +244,59 @@ class VideoInfoHeaderTest {
             assertThat(scrollState.maxValue).isGreaterThan(0)
             assertThat(scrollState.value).isEqualTo(0)
         }
+    }
+
+    /** 反复遥控下移和上移后，首行必须带回完整标题，不能仅恢复按钮焦点。 */
+    @Test
+    fun returning_from_lower_content_restores_title_on_every_remote_round_trip() {
+        setContent(withLowerFocusTarget = true)
+
+        repeat(2) {
+            repeat(8) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+            composeRule.onNodeWithTag("detail_lower_focus").assertIsFocused().assertIsDisplayed()
+            composeRule.onNodeWithText(detail.title).assertIsNotDisplayed()
+            composeRule.runOnIdle { assertThat(scrollState.value).isGreaterThan(0) }
+
+            repeat(8) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
+            assertCompleteTitleIsVisible()
+        }
+    }
+
+    /** 手动滚动不改变焦点，首行已经聚焦时仍需支持上键恢复标题。 */
+    @Test
+    fun up_from_existing_top_focus_restores_title_after_manual_scroll() {
+        setContent(withLowerFocusTarget = true)
+        composeRule.onNodeWithText(detail.author.name).performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("detail_lower_focus"))
+        composeRule.onNodeWithText(detail.title).assertIsNotDisplayed()
+        composeRule.onNodeWithText(detail.author.name).assertIsFocused()
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+
+        composeRule.onNodeWithText(detail.author.name).assertIsFocused()
+        assertCompleteTitleIsVisible()
+    }
+
+    @Test
+    fun moving_between_top_controls_does_not_reposition_the_restored_header() {
+        setContent(withLowerFocusTarget = true)
+        composeRule.onNodeWithTag("detail_lower_focus").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithText(detail.author.name).performSemanticsAction(SemanticsActions.RequestFocus)
+        assertCompleteTitleIsVisible()
+        val restoredPosition = scrollState.value
+
+        listOf("关注", "视频封面，播放", "关注").forEach { description ->
+            composeRule.onNodeWithContentDescription(description).performSemanticsAction(SemanticsActions.RequestFocus)
+            assertCompleteTitleIsVisible()
+            composeRule.runOnIdle { assertThat(scrollState.value).isEqualTo(restoredPosition) }
+        }
+    }
+
+    private fun assertCompleteTitleIsVisible() {
+        val viewport = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val title = composeRule.onNodeWithText(detail.title).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertThat(title.top.value).isAtLeast(viewport.top.value)
+        assertThat(title.bottom.value).isAtMost(viewport.bottom.value)
     }
 
     @Test

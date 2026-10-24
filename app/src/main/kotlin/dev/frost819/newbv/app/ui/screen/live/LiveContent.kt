@@ -59,6 +59,7 @@ import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCardData
+import dev.frost819.newbv.app.ui.component.openLogin
 import dev.frost819.newbv.app.ui.navigation.LiveFollowRoute
 import dev.frost819.newbv.app.ui.navigation.LivePlayerRoute
 import dev.frost819.newbv.app.viewmodel.live.LiveHomeUiState
@@ -108,6 +109,7 @@ fun LiveContent(
             }
         },
         onMoreClick = { navController.navigate(LiveFollowRoute) },
+        onLogin = navController::openLogin,
         onRoomClick = { room ->
             navController.navigate(LivePlayerRoute(roomId = room.roomId, title = room.title, cover = room.cover))
         },
@@ -140,6 +142,7 @@ internal fun LiveHomeContent(
     onReloadFeed: () -> Unit,
     onRefresh: () -> Unit,
     onReloadRecommendedAreas: () -> Unit = {},
+    onLogin: () -> Unit = {},
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
 ) {
@@ -193,6 +196,20 @@ internal fun LiveHomeContent(
                     FollowHeader(navFocusRequester, focusSaver, onMoreClick)
                 }
                 when {
+                    state.followLoginRequired ->
+                        item(key = "live_follow_status", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("登录后查看关注的直播", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(
+                                    onClick = onLogin,
+                                    modifier =
+                                        Modifier
+                                            .testTag("live_home_login")
+                                            .focusSaverItem(focusSaver, "live_home_login")
+                                            .touchClickable(onClick = onLogin),
+                                ) { Text("登录") }
+                            }
+                        }
                     state.followLoading ->
                         item(key = "live_follow_status", span = { GridItemSpan(maxLineSpan) }) {
                             Text("加载中…", color = MaterialTheme.colorScheme.onSurfaceVariant)
