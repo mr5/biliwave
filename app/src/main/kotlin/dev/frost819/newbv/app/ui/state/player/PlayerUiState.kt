@@ -50,6 +50,8 @@ data class PlayerUiState(
     // 播放状态
     val playerState: PlayerState = PlayerState.Ready,
     val isBuffering: Boolean = false,
+    /** 当前视频的兼容合成输出；默认保留电视原生 SurfaceView 输出。 */
+    val compatibleVideoOutput: Boolean = false,
     val videoShot: VideoShot? = null,
     val clock: Pair<Int, Int> = Pair(0, 0),
     /** 是否显示并持续采样播放器调试信息。 */

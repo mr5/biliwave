@@ -1,5 +1,7 @@
 package dev.frost819.newbv.app.ui.screen.player
 
+import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -61,6 +63,55 @@ class PlayerViewportTest {
             assertThat(view.resizeMode).isEqualTo(AspectRatioFrameLayout.RESIZE_MODE_FIT)
             assertThat(view.width / density).isWithin(1f).of(360f)
             assertThat(view.height / density).isWithin(1f).of(240f)
+        }
+    }
+
+    @Test
+    fun textureViewportUsesTextureViewAndPreservesNativeFit() {
+        rule.setContent { BvVideoPlayer(videoPlayer = player, useTextureView = true) }
+
+        rule.runOnIdle {
+            val view = requireNotNull(findPlayer(rule.activity.window.decorView))
+            assertThat(view.videoSurfaceView).isInstanceOf(TextureView::class.java)
+            assertThat(view.resizeMode).isEqualTo(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+            assertThat(view.player).isSameInstanceAs(player.mPlayer)
+            assertThat(view.useController).isFalse()
+        }
+    }
+
+    @Test
+    fun changingSurfaceTypeRecreatesViewsAndDetachesPreviousPlayerBindings() {
+        val useTextureView = mutableStateOf(false)
+        lateinit var originalSurfaceView: PlayerView
+        lateinit var textureView: PlayerView
+        rule.setContent { BvVideoPlayer(videoPlayer = player, useTextureView = useTextureView.value) }
+
+        rule.runOnIdle {
+            originalSurfaceView = requireNotNull(findPlayer(rule.activity.window.decorView))
+            assertThat(originalSurfaceView.videoSurfaceView).isInstanceOf(SurfaceView::class.java)
+            assertThat(originalSurfaceView.player).isSameInstanceAs(player.mPlayer)
+            useTextureView.value = true
+        }
+        rule.runOnIdle {
+            textureView = requireNotNull(findPlayer(rule.activity.window.decorView))
+            assertThat(textureView).isNotSameInstanceAs(originalSurfaceView)
+            assertThat(textureView.videoSurfaceView).isInstanceOf(TextureView::class.java)
+            assertThat(textureView.player).isSameInstanceAs(player.mPlayer)
+            assertThat(textureView.resizeMode).isEqualTo(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+            assertThat(originalSurfaceView.player).isNull()
+            assertThat(originalSurfaceView.isAttachedToWindow).isFalse()
+            useTextureView.value = false
+        }
+        rule.runOnIdle {
+            val restored = requireNotNull(findPlayer(rule.activity.window.decorView))
+            assertThat(restored).isNotSameInstanceAs(originalSurfaceView)
+            assertThat(restored).isNotSameInstanceAs(textureView)
+            assertThat(restored.videoSurfaceView).isInstanceOf(SurfaceView::class.java)
+            assertThat(restored.player).isSameInstanceAs(player.mPlayer)
+            assertThat(restored.resizeMode).isEqualTo(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+            assertThat(textureView.player).isNull()
+            assertThat(textureView.isAttachedToWindow).isFalse()
+            assertThat(originalSurfaceView.player).isNull()
         }
     }
 

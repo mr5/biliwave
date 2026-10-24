@@ -307,7 +307,7 @@ class VideoInfoRepositoryTest {
     @Test
     fun `updateHistory sets lastPlayedCid and lastPlayedTime in sharedState`() =
         runTest(testDispatcher) {
-            repository.updateHistory(progress = 600, lastPlayedCid = 200L)
+            repository.updateHistory(aid = 1L, progress = 600, lastPlayedCid = 200L)
             advanceUntilIdle()
 
             assertThat(repository.videoSharedState.value?.lastPlayedCid).isEqualTo(200L)
@@ -317,7 +317,7 @@ class VideoInfoRepositoryTest {
     @Test
     fun `updateHistory with negative progress sets negative value`() =
         runTest(testDispatcher) {
-            repository.updateHistory(progress = -1, lastPlayedCid = 0L)
+            repository.updateHistory(aid = 1L, progress = -1, lastPlayedCid = 0L)
             advanceUntilIdle()
 
             assertThat(repository.videoSharedState.value?.lastPlayedTime).isEqualTo(-1)
@@ -329,12 +329,25 @@ class VideoInfoRepositoryTest {
             repository.videoSharedState.test {
                 assertThat(awaitItem()).isNull()
 
-                repository.updateHistory(progress = 100, lastPlayedCid = 42L)
+                repository.updateHistory(aid = 1L, progress = 100, lastPlayedCid = 42L)
                 advanceUntilIdle()
 
                 val shared = awaitItem()
                 assertThat(shared?.lastPlayedCid).isEqualTo(42L)
             }
+        }
+
+    @Test
+    fun `late history from previous video cannot overwrite current detail identity or progress`() =
+        runTest(testDispatcher) {
+            val current = fakeVideoDetail(history = VideoDetail.History(lastPlayedCid = 10L, progress = 23))
+            repository.updateVideoDetail(current)
+            repository.updateHistory(aid = 99L, progress = 600, lastPlayedCid = 999L)
+            assertThat(repository.videoSharedState.value?.aid).isEqualTo(current.aid)
+            assertThat(repository.videoSharedState.value?.lastPlayedCid).isEqualTo(10L)
+            assertThat(repository.videoSharedState.value?.lastPlayedTime).isEqualTo(23)
+            repository.updateHistory(aid = current.aid, progress = 42, lastPlayedCid = 10L)
+            assertThat(repository.videoSharedState.value?.lastPlayedTime).isEqualTo(42)
         }
 
     // ── reset ────────────────────────────────────────────────────────
@@ -345,7 +358,7 @@ class VideoInfoRepositoryTest {
             val items = listOf(VideoListItem(aid = 1, cid = 10, title = "视频1"))
             repository.updateVideoList(items)
             repository.updateVideoDetail(fakeVideoDetail())
-            repository.updateHistory(progress = 100, lastPlayedCid = 50L)
+            repository.updateHistory(aid = 1L, progress = 100, lastPlayedCid = 50L)
             advanceUntilIdle()
 
             assertThat(repository.videoList.value).isNotEmpty()

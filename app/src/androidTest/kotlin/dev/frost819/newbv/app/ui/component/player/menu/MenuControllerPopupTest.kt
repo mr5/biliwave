@@ -11,6 +11,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -64,12 +66,14 @@ class MenuControllerPopupTest {
         onSpeed: (Float) -> Unit = {},
         onPlaybackKey: (KeyEvent) -> Boolean = { false },
         show: () -> Boolean = { true },
+        stateProvider: (() -> PlayerUiState)? = null,
+        onCompatibleOutput: (Boolean) -> Unit = {},
     ) {
         composeRule.setContent {
             BVTheme(themeMode = ThemeMode.Dark, density = 2f) {
                 MenuController(
                     show = show(),
-                    uiState = state,
+                    uiState = stateProvider?.invoke() ?: state,
                     selectedMenu = section,
                     selectedPicture = picture,
                     showAllSettings = allSettings,
@@ -93,6 +97,7 @@ class MenuControllerPopupTest {
                     onSubtitleBottomPadding = {},
                     onRetry = onRetry,
                     onPlaybackKeyEvent = onPlaybackKey,
+                    onCompatibleVideoOutputChange = onCompatibleOutput,
                 )
             }
         }
@@ -305,5 +310,24 @@ class MenuControllerPopupTest {
         composeRule.onNodeWithText("重试获取蒙版").assertIsFocused()
         composeRule.onNodeWithText("重试获取蒙版").performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.runOnIdle { assertThat(retries).isEqualTo(1) }
+    }
+
+    @Test
+    fun compatible_output_is_optional_and_uses_current_state_for_both_toggle_directions() {
+        var state by mutableStateOf(PlayerUiState())
+        val selections = mutableListOf<Boolean>()
+        setMenu(
+            section = VideoPlayerMenuNavItem.Picture,
+            stateProvider = { state },
+            onCompatibleOutput = {
+                selections += it
+                state = state.copy(compatibleVideoOutput = it)
+            },
+        )
+        composeRule.onNodeWithText("兼容画面输出").assertIsNotSelected().performClick()
+        composeRule.onNodeWithText("兼容画面输出").assertIsSelected()
+        composeRule.onNodeWithText("部分电视竖屏4K变形时使用").assertIsDisplayed()
+        composeRule.onNodeWithText("兼容画面输出").performClick().assertIsNotSelected()
+        assertThat(selections).containsExactly(true, false).inOrder()
     }
 }

@@ -33,8 +33,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -353,6 +351,9 @@ internal fun detailAmbientPalette(pixels: IntArray): DetailAmbientPalette {
 /** 详情页及页底社区内容共用从封面提取的环境色。 */
 internal val detailAmbientPaletteLocal = staticCompositionLocalOf { detailAmbientPalette(intArrayOf()) }
 
+// 首屏恢复需要真实父滚动状态；标题的最小 bringIntoView 不包含其上方页面留白。
+private val detailScrollStateLocal = staticCompositionLocalOf<ScrollState?> { null }
+
 /**
  * 详情页共用滚动容器。
  *
@@ -470,6 +471,7 @@ internal fun VideoDetailScrollLayout(
         CompositionLocalProvider(
             LocalBringIntoViewSpec provides bringIntoViewSpec,
             detailAmbientPaletteLocal provides ambientPalette,
+            detailScrollStateLocal provides scrollState,
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
@@ -490,6 +492,8 @@ private fun VideoDetailContent(
     lastPlayedTime: Int,
     commentViewModel: CommentViewModel,
 ) {
+    val playbackCid = resolveDetailPlaybackCid(detail, lastPlayedCid)
+    val validHistoryCid = lastPlayedCid.takeIf { it == playbackCid } ?: 0L
     val focusSaver = rememberFocusSaver()
     focusSaver.RestoreFocus()
     val commentState by commentViewModel.uiState.collectAsState()
@@ -532,7 +536,7 @@ private fun VideoDetailContent(
                 navController.navigate(SearchResultRoute(keyword = tag.name))
             },
             onPlayVideo = {
-                val playCid = lastPlayedCid.takeIf { it != 0L } ?: detail.cid
+                val playCid = playbackCid
                 viewModel.updateVideoList(detail.aid, playCid, detail.title)
                 navController.navigate(
                     VideoPlayerRoute(
@@ -553,15 +557,15 @@ private fun VideoDetailContent(
                 )
             },
             focusSaver = focusSaver,
-            lastPlayedCid = lastPlayedCid,
+            lastPlayedCid = validHistoryCid,
             lastPlayedTime = lastPlayedTime,
         )
 
         if (detail.pages.size > 1) {
             VideoDetailPartRow(
                 pages = detail.pages,
-                currentCid = lastPlayedCid.takeIf { it != 0L } ?: detail.cid,
-                lastPlayedCid = lastPlayedCid,
+                currentCid = playbackCid,
+                lastPlayedCid = validHistoryCid,
                 lastPlayedTime = lastPlayedTime,
                 onClick = { page ->
                     viewModel.updateVideoList(detail.aid, page.cid, detail.title)
@@ -598,7 +602,7 @@ private fun VideoDetailContent(
                 VideoUgcSeasonRow(
                     title = if (season.sections.size == 1) season.title else section.title,
                     episodes = section.episodes,
-                    lastPlayedCid = lastPlayedCid,
+                    lastPlayedCid = validHistoryCid,
                     lastPlayedTime = lastPlayedTime,
                     onClick = { episode ->
                         viewModel.updateVideoList(sectionIndex)
@@ -642,8 +646,8 @@ private fun VideoDetailContent(
     if (showPartListDialog) {
         VideoPartListDialog(
             pages = detail.pages,
-            currentCid = lastPlayedCid.takeIf { it != 0L } ?: detail.cid,
-            lastPlayedCid = lastPlayedCid,
+            currentCid = playbackCid,
+            lastPlayedCid = validHistoryCid,
             lastPlayedTime = lastPlayedTime,
             onDismiss = { showPartListDialog = false },
             onSelect = { page ->
@@ -668,7 +672,7 @@ private fun VideoDetailContent(
         VideoEpisodeListDialog(
             title = seasonDialogTitle,
             episodes = seasonDialogEpisodes,
-            lastPlayedCid = lastPlayedCid,
+            lastPlayedCid = validHistoryCid,
             lastPlayedTime = lastPlayedTime,
             onDismiss = { showSeasonListDialog = false },
             onSelect = { episode ->
@@ -829,16 +833,16 @@ internal fun VideoInfoHeader(
     var isUpFocused by remember { mutableStateOf(false) }
     var isFollowFocused by remember { mutableStateOf(false) }
     var isCoverFocused by remember { mutableStateOf(false) }
-    val titleRequester = remember { BringIntoViewRequester() }
+    val detailScrollState = detailScrollStateLocal.current
     val scope = rememberCoroutineScope()
     val isTitleAnchorFocused = isUpFocused || isFollowFocused || isCoverFocused
 
     LaunchedEffect(isTitleAnchorFocused) {
         if (isTitleAnchorFocused) {
-            // 最小焦点滚动只保证按钮可见；返回首行时也要带回其上方不可聚焦的标题。
-            // 等按钮自己的焦点滚动启动后再请求标题，避免被随后发出的按钮请求覆盖。
+            // 等按钮自己的最小焦点滚动启动后，恢复真正页首及原始 top padding。
+            // 焦点离开首行时本 effect 会取消，不影响简介和社区的正常滚动。
             withFrameNanos { }
-            titleRequester.bringIntoView()
+            detailScrollState?.scrollTo(0)
         }
     }
 
@@ -854,15 +858,17 @@ internal fun VideoInfoHeader(
                 .fillMaxWidth()
                 .padding(start = 40.dp, end = 40.dp, top = 26.dp, bottom = 28.dp)
                 .onPreviewKeyEvent {
-                    if (isTitleAnchorFocused && it.key == Key.DirectionUp && it.type == KeyEventType.KeyDown) {
-                        // 触屏滚动不会改变遥控焦点；首行已聚焦时按上键同样能回到标题。
-                        scope.launch { titleRequester.bringIntoView() }
+                    if (isTitleAnchorFocused && it.key == Key.DirectionUp) {
+                        // 手动滚动不会改变焦点；首行上键也必须回绝对起点，而非仅露出标题。
+                        if (it.type == KeyEventType.KeyDown) scope.launch { detailScrollState?.scrollTo(0) }
+                        true
+                    } else {
+                        false
                     }
-                    false
                 },
     ) {
         Text(
-            modifier = Modifier.widthIn(max = 600.dp).bringIntoViewRequester(titleRequester),
+            modifier = Modifier.widthIn(max = 600.dp),
             text = detail.title,
             style =
                 MaterialTheme.typography.headlineMedium.copy(
@@ -1758,4 +1764,15 @@ private fun VideoEpisodeListDialog(
         onDismiss = onDismiss,
         onSelect = onSelect,
     )
+}
+
+/** 续播 CID 必须属于当前详情；旧共享状态残留时恢复到当前有效默认分 P。 */
+internal fun resolveDetailPlaybackCid(
+    detail: VideoDetail,
+    historyCid: Long,
+): Long {
+    val pages = detail.pages.filter { it.cid > 0L }
+    if (pages.any { it.cid == historyCid }) return historyCid
+    if (detail.cid > 0L && (pages.isEmpty() || pages.any { it.cid == detail.cid })) return detail.cid
+    return pages.firstOrNull()?.cid ?: 0L
 }

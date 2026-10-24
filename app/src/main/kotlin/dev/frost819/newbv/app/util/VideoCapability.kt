@@ -1,16 +1,21 @@
 package dev.frost819.newbv.app.util
 
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.RendererCapabilities
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.VideoCodec
+import kotlin.math.floor
 
 /**
  * 视频解码能力描述。
@@ -53,8 +58,9 @@ interface VideoCapabilityProvider {
  * 基于 Media3 [MediaCodecVideoRenderer.supportsFormat] 的实现。
  *
  * 复用播放器（ExoPlayer）自身的格式支持判定，涵盖 mime、profile/level、
- * 尺寸×帧率（宏块率）等，保证与 ExoPlayer 的判断一致。查询异常时保守返回
- * true，避免因查询失败误伤正常播放（运行时回退作为兜底）。
+ * 尺寸×帧率（宏块率）等；另检查播放器首选解码器对原始方向尺寸的原生支持，
+ * 避免 Media3 交换宽高后的推测支持放行实际无法正确输出的竖屏流。
+ * 查询异常沿用未知时放行的策略，但已经明确得到的不支持结果不会被后续异常覆盖。
  *
  * @param context 应用上下文（查询系统解码器能力）。
  * @param useSoftwareDecoder 是否按软件解码选择器判定；默认读取用户偏好。测试可注入固定值。
@@ -79,21 +85,62 @@ class MediaCodecVideoCapabilityProvider(
         mime: String,
         profile: VideoDecodeProfile,
         software: Boolean,
-    ): Boolean =
-        runCatching {
-            val format =
-                Format
-                    .Builder()
-                    .setSampleMimeType(mime)
-                    .setWidth(profile.width)
-                    .setHeight(profile.height)
-                    .apply { profile.frameRate?.let { setFrameRate(it) } }
-                    .apply { profile.codecs?.let { setCodecs(it) } }
-                    .build()
-            val selector = if (software) softwareSelector else MediaCodecSelector.DEFAULT
-            val support = MediaCodecVideoRenderer.supportsFormat(context, selector, format)
-            (support and RendererCapabilities.FORMAT_SUPPORT_MASK) == C.FORMAT_HANDLED
-        }.getOrDefault(true)
+    ): Boolean {
+        val format =
+            Format
+                .Builder()
+                .setSampleMimeType(mime)
+                .setWidth(profile.width)
+                .setHeight(profile.height)
+                .apply { profile.frameRate?.let { setFrameRate(it) } }
+                .apply { profile.codecs?.let { setCodecs(it) } }
+                .build()
+        val selector = if (software) softwareSelector else MediaCodecSelector.DEFAULT
+        return combineVideoCapabilityChecks(
+            media3 = {
+                val support = MediaCodecVideoRenderer.supportsFormat(context, selector, format)
+                (support and RendererCapabilities.FORMAT_SUPPORT_MASK) == C.FORMAT_HANDLED
+            },
+            native = {
+                val capabilities = preferredDecoder(selector, format)?.capabilities?.videoCapabilities
+                if (capabilities == null) {
+                    true
+                } else {
+                    supportsNativeVideoSize(
+                        profile = profile,
+                        widthAlignment = capabilities.widthAlignment,
+                        heightAlignment = capabilities.heightAlignment,
+                        isSizeSupported = capabilities::isSizeSupported,
+                        areSizeAndRateSupported = capabilities::areSizeAndRateSupported,
+                    )
+                }
+            },
+        )
+    }
+
+    private fun preferredDecoder(
+        selector: MediaCodecSelector,
+        format: Format,
+    ): MediaCodecInfo? {
+        // 与 MediaCodecVideoRenderer.getDecoderInfos 使用相同候选和排序，不能拿另一软解
+        // 的大尺寸上限替首选硬解放行；DV 无显示支持时也沿用 Media3 的替代 MIME 路径。
+        val alternative =
+            if (format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION && !displaySupportsDolbyVision()) {
+                MediaCodecUtil.getAlternativeDecoderInfos(selector, format, false, false)
+            } else {
+                emptyList()
+            }
+        val decoders = alternative.ifEmpty { MediaCodecUtil.getDecoderInfosSoftMatch(selector, format, false, false) }
+        return MediaCodecUtil.getDecoderInfosSortedByFormatSupport(decoders, format).firstOrNull()
+    }
+
+    private fun displaySupportsDolbyVision(): Boolean {
+        val display =
+            (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
+                ?.getDisplay(Display.DEFAULT_DISPLAY)
+        return display?.isHdr == true &&
+            display.hdrCapabilities.supportedHdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)
+    }
 
     /**
      * 软件解码选择器，与 [dev.frost819.newbv.player.impl.exo.ExoMediaPlayer] 保持一致：
@@ -121,4 +168,45 @@ class MediaCodecVideoCapabilityProvider(
                 VideoCodec.AV1 -> "video/av01"
                 VideoCodec.DVH1 -> "video/dolby-vision"
             }
+}
+
+/** 合并独立能力查询：已知不支持优先于另一查询的未知或异常。 */
+internal fun combineVideoCapabilityChecks(
+    media3: () -> Boolean,
+    native: () -> Boolean,
+): Boolean {
+    if (runCatching(media3).getOrNull() == false) return false
+    return runCatching(native).getOrNull() != false
+}
+
+/**
+ * 校验按编解码器对齐要求补齐后的原方向尺寸，绝不交换宽高。
+ *
+ * 未知尺寸保持原有选流策略；未知帧率仅检查尺寸。尺寸明确不支持时不再查询帧率，
+ * 避免厂商在超范围帧率查询时抛异常而掩盖这个已知结果。
+ */
+internal fun supportsNativeVideoSize(
+    profile: VideoDecodeProfile,
+    widthAlignment: Int,
+    heightAlignment: Int,
+    isSizeSupported: (Int, Int) -> Boolean,
+    areSizeAndRateSupported: (Int, Int, Double) -> Boolean,
+): Boolean {
+    if (profile.width <= 0 || profile.height <= 0) return true
+
+    fun aligned(
+        size: Int,
+        alignment: Int,
+    ): Long {
+        val unit = alignment.coerceAtLeast(1).toLong()
+        return ((size.toLong() + unit - 1) / unit) * unit
+    }
+    val width = aligned(profile.width, widthAlignment)
+    val height = aligned(profile.height, heightAlignment)
+    if (width > Int.MAX_VALUE || height > Int.MAX_VALUE) return false
+    val widthPx = width.toInt()
+    val heightPx = height.toInt()
+    if (runCatching { isSizeSupported(widthPx, heightPx) }.getOrNull() == false) return false
+    val frameRate = profile.frameRate?.takeIf { it.isFinite() && it >= 1f } ?: return true
+    return runCatching { areSizeAndRateSupported(widthPx, heightPx, floor(frameRate.toDouble())) }.getOrNull() != false
 }

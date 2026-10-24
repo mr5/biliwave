@@ -246,10 +246,15 @@ class VideoInfoHeaderTest {
         }
     }
 
-    /** 反复遥控下移和上移后，首行必须带回完整标题，不能仅恢复按钮焦点。 */
+    /** 反复遥控返回首行必须恢复绝对页首和最初标题位置，不能只让标题可见。 */
     @Test
     fun returning_from_lower_content_restores_title_on_every_remote_round_trip() {
         setContent(withLowerFocusTarget = true)
+        val initialTitleTop =
+            composeRule
+                .onNodeWithText(detail.title)
+                .getUnclippedBoundsInRoot()
+                .top.value
 
         repeat(2) {
             repeat(8) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
@@ -258,7 +263,7 @@ class VideoInfoHeaderTest {
             composeRule.runOnIdle { assertThat(scrollState.value).isGreaterThan(0) }
 
             repeat(8) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
-            assertCompleteTitleIsVisible()
+            assertHeaderIsAtOriginalTop(initialTitleTop)
         }
     }
 
@@ -266,6 +271,11 @@ class VideoInfoHeaderTest {
     @Test
     fun up_from_existing_top_focus_restores_title_after_manual_scroll() {
         setContent(withLowerFocusTarget = true)
+        val initialTitleTop =
+            composeRule
+                .onNodeWithText(detail.title)
+                .getUnclippedBoundsInRoot()
+                .top.value
         composeRule.onNodeWithText(detail.author.name).performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("detail_lower_focus"))
         composeRule.onNodeWithText(detail.title).assertIsNotDisplayed()
@@ -274,29 +284,54 @@ class VideoInfoHeaderTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
 
         composeRule.onNodeWithText(detail.author.name).assertIsFocused()
-        assertCompleteTitleIsVisible()
+        assertHeaderIsAtOriginalTop(initialTitleTop)
     }
 
     @Test
     fun moving_between_top_controls_does_not_reposition_the_restored_header() {
         setContent(withLowerFocusTarget = true)
+        val initialTitleTop =
+            composeRule
+                .onNodeWithText(detail.title)
+                .getUnclippedBoundsInRoot()
+                .top.value
         composeRule.onNodeWithTag("detail_lower_focus").performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.onNodeWithText(detail.author.name).performSemanticsAction(SemanticsActions.RequestFocus)
-        assertCompleteTitleIsVisible()
+        assertHeaderIsAtOriginalTop(initialTitleTop)
         val restoredPosition = scrollState.value
 
         listOf("关注", "视频封面，播放", "关注").forEach { description ->
             composeRule.onNodeWithContentDescription(description).performSemanticsAction(SemanticsActions.RequestFocus)
-            assertCompleteTitleIsVisible()
+            assertHeaderIsAtOriginalTop(initialTitleTop)
             composeRule.runOnIdle { assertThat(scrollState.value).isEqualTo(restoredPosition) }
         }
     }
 
-    private fun assertCompleteTitleIsVisible() {
+    private fun assertHeaderIsAtOriginalTop(initialTitleTop: Float) {
+        composeRule.waitUntil(3_000) { scrollState.value == 0 }
         val viewport = composeRule.onRoot().getUnclippedBoundsInRoot()
         val title = composeRule.onNodeWithText(detail.title).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertThat(title.top.value).isAtLeast(viewport.top.value)
+        assertThat(title.top.value).isWithin(0.5f).of(initialTitleTop)
+        assertThat(title.top.value - viewport.top.value).isAtLeast(25.5f)
         assertThat(title.bottom.value).isAtMost(viewport.bottom.value)
+        composeRule.runOnIdle { assertThat(scrollState.value).isEqualTo(0) }
+    }
+
+    @Test
+    fun description_and_lower_focus_keep_their_own_scroll_position() {
+        setContent(withLowerFocusTarget = true)
+        composeRule.onNodeWithTag("detail_lower_focus").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithTag("detail_lower_focus").assertIsFocused().assertIsDisplayed()
+        composeRule.runOnIdle { assertThat(scrollState.value).isGreaterThan(0) }
+
+        composeRule.onNodeWithTag("detail_description").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.onNodeWithTag("detail_description").assertIsFocused().assertIsDisplayed()
+        composeRule.runOnIdle { assertThat(scrollState.value).isGreaterThan(0) }
+        val descriptionPosition = scrollState.value
+        composeRule.mainClock.advanceTimeBy(160)
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertThat(scrollState.value).isEqualTo(descriptionPosition) }
+        composeRule.onNodeWithTag("detail_description").assertIsFocused()
     }
 
     @Test

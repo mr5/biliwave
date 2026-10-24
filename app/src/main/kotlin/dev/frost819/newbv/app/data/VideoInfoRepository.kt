@@ -251,16 +251,21 @@ class VideoInfoRepository
         /**
          * 更新播放历史（仅历史字段，不影响交互状态）。
          *
+         * @param aid 进度所属视频；与当前详情不匹配的晚到更新会忽略。
          * @param progress 播放进度（秒），-1 表示已看完
          * @param lastPlayedCid 最近播放的 CID
          */
         fun updateHistory(
+            aid: Long,
             progress: Int,
             lastPlayedCid: Long,
         ) {
+            if (aid <= 0L) return
             _videoSharedState.update { old ->
+                // 详情已切换时，旧播放器的 pause/detach 只能上报自身，不能污染新视频的续播入口。
+                if (old != null && old.aid != aid) return@update old
                 old?.copy(lastPlayedCid = lastPlayedCid, lastPlayedTime = progress)
-                    ?: VideoSharedState(aid = 0, lastPlayedCid = lastPlayedCid, lastPlayedTime = progress)
+                    ?: VideoSharedState(aid = aid, lastPlayedCid = lastPlayedCid, lastPlayedTime = progress)
             }
         }
 

@@ -344,6 +344,7 @@ class PlayerViewModel
                     videoHeight = 0,
                     videoWidth = 0,
                     videoPixelWidthHeightRatio = 1f,
+                    compatibleVideoOutput = false,
                     title = title,
                     lastPlayed = lastPlayed,
                     fromSeason = fromSeason,
@@ -659,6 +660,20 @@ class PlayerViewModel
             if (videoPlayer?.isPlaying != true) videoPlayer?.start()
         }
 
+        /** 更新当前会话输出；关闭兼容时暂停并恢复到设备支持的轨道，保持当前位置。 */
+        fun setCompatibleVideoOutput(enabled: Boolean) {
+            if (_uiState.value.compatibleVideoOutput == enabled) return
+            // 关闭兼容输出前停止手动放行的高档流，再按设备能力重新选流，避免继续送往 SurfaceView。
+            if (!enabled) {
+                videoPlayer?.let { player ->
+                    retryPositionMs = player.currentPosition.coerceAtLeast(0L)
+                    player.pause()
+                }
+            }
+            _uiState.update { it.copy(compatibleVideoOutput = enabled) }
+            if (!enabled) retryPlayback()
+        }
+
         /** 持久化调试信息开关，并立即启动或停止采样；关闭时清除屏幕上的旧信息。 */
         fun setDebugInfoEnabled(enabled: Boolean) {
             Prefs.showPlayerDebugInfo = enabled
@@ -943,6 +958,7 @@ class PlayerViewModel
                     videoHeight = 0,
                     videoWidth = 0,
                     videoPixelWidthHeightRatio = 1f,
+                    compatibleVideoOutput = false,
                     authorMid = if (shouldUpdateDetail) 0L else it.authorMid,
                     authorName = if (shouldUpdateDetail) "" else it.authorName,
                     authorAvatar = if (shouldUpdateDetail) "" else it.authorAvatar,
@@ -1160,13 +1176,52 @@ class PlayerViewModel
         fun updateMediaProfile(action: MediaProfileSettingAction) {
             if (action is MediaProfileSettingAction.SetQuality && action.qualityId <= 0) return
             val old = _uiState.value.mediaProfileState
-            val new =
+            val requested =
                 when (action) {
                     is MediaProfileSettingAction.SetQuality -> old.copy(qualityId = action.qualityId)
                     is MediaProfileSettingAction.SetVideoCodec -> old.copy(videoCodec = action.codec)
                     is MediaProfileSettingAction.SetAudio -> old.copy(audio = action.audio)
                 }
+            val new =
+                if (action is MediaProfileSettingAction.SetQuality &&
+                    !(
+                        _uiState.value.compatibleVideoOutput &&
+                            trackFor(requested.qualityId, requested.videoCodec) != null
+                    )
+                ) {
+                    // 画质选择可在同档改用可解码编码；不能把较低档候选冒充用户所选画质。
+                    pickProfile(requested.qualityId, requested.videoCodec)
+                        ?.takeIf { it.quality == requested.qualityId }
+                        ?.let { requested.copy(videoCodec = it.codec) }
+                        ?: requested
+                } else {
+                    requested
+                }
             if (old == new) return
+            if (action !is MediaProfileSettingAction.SetAudio) {
+                val track = trackFor(new.qualityId, new.videoCodec)
+                val supported =
+                    track != null &&
+                        (
+                            _uiState.value.compatibleVideoOutput ||
+                                videoCapabilityProvider.isDecodable(
+                                    VideoDecodeProfile(
+                                        codec = new.videoCodec,
+                                        width = track.width,
+                                        height = track.height,
+                                        frameRate =
+                                            parseFrameRate(
+                                                track.frameRate,
+                                            )?.toFloat()?.takeIf { it.isFinite() },
+                                        codecs = track.codecs,
+                                    ),
+                                )
+                        )
+                if (!supported) {
+                    viewModelScope.launch { _uiEffect.emit(PlayerUiEffect.ShowToast("设备不支持所选画质或编码")) }
+                    return
+                }
+            }
             invalidateAutomaticPlayback()
 
             // 用户手动切换，重置回退状态，避免误判为「已尝试」
@@ -1258,8 +1313,7 @@ class PlayerViewModel
         /**
          * 计算下一个可回退的「画质 + 编码」组合。
          *
-         * 优先返回本机判定可解码且未尝试过的组合；若能力判定认为全部不可解码，
-         * 则退而求其次返回任意未尝试过的组合（能力判定可能因厂商实现而偏差）。
+         * 只返回本机判定可解码且未尝试过的组合；明确拒绝的轨道不参与自动回退。
          */
         private fun nextDecodeCandidate(current: MediaProfileState): PlaybackCandidate? {
             val data = playData ?: return null
@@ -1273,9 +1327,8 @@ class PlayerViewModel
                     VideoCodec.DVH1,
                 ).distinct()
 
-            // 按画质序 × 编码序生成候选，排除当前项与已尝试项；
-            // requireDecodable=true 时再排除本机判定不可解码的项
-            fun filteredCandidates(requireDecodable: Boolean): List<PlaybackCandidate> =
+            // 按画质序 × 编码序生成候选，排除当前项、已尝试项及本机明确不支持的项。
+            fun filteredCandidates(): List<PlaybackCandidate> =
                 qualities.flatMap { quality ->
                     val available = codecsFor(quality).toSet()
                     codecOrder
@@ -1283,29 +1336,26 @@ class PlayerViewModel
                         .mapNotNull { codec ->
                             if (quality == current.qualityId && codec == current.videoCodec) return@mapNotNull null
                             if (profileKey(quality, codec) in attemptedDecodeProfiles) return@mapNotNull null
-                            if (requireDecodable) {
-                                val track = trackFor(quality, codec) ?: return@mapNotNull null
-                                val decodable =
-                                    videoCapabilityProvider.isDecodable(
-                                        VideoDecodeProfile(
-                                            codec = codec,
-                                            width = track.width,
-                                            height = track.height,
-                                            frameRate =
-                                                parseFrameRate(
-                                                    track.frameRate,
-                                                )?.toFloat()?.takeIf { it.isFinite() },
-                                            codecs = track.codecs,
-                                        ),
-                                    )
-                                if (!decodable) return@mapNotNull null
-                            }
+                            val track = trackFor(quality, codec) ?: return@mapNotNull null
+                            val decodable =
+                                videoCapabilityProvider.isDecodable(
+                                    VideoDecodeProfile(
+                                        codec = codec,
+                                        width = track.width,
+                                        height = track.height,
+                                        frameRate =
+                                            parseFrameRate(
+                                                track.frameRate,
+                                            )?.toFloat()?.takeIf { it.isFinite() },
+                                        codecs = track.codecs,
+                                    ),
+                                )
+                            if (!decodable) return@mapNotNull null
                             PlaybackCandidate(quality, codec)
                         }
                 }
 
-            return filteredCandidates(requireDecodable = true).firstOrNull()
-                ?: filteredCandidates(requireDecodable = false).firstOrNull()
+            return filteredCandidates().firstOrNull()
         }
 
         /** 置播放错误状态。 */
@@ -1403,13 +1453,12 @@ class PlayerViewModel
                 )
             val preferredCodec = preferredProfile?.videoCodec ?: Prefs.defaultVideoCodec
             // 能力感知选流：目标画质优先、逐档降级；同档按编码偏好，取第一个本机可解码的组合
-            val candidate = pickProfile(requestedQualityId, preferredCodec)
-            val targetQualityId = candidate?.quality ?: requestedQualityId
+            val candidate =
+                pickProfile(requestedQualityId, preferredCodec)
+                    ?: error("当前设备不支持可用的视频画质或编码")
+            val targetQualityId = candidate.quality
             val availableCodecs = codecsFor(targetQualityId)
-            val targetCodec =
-                candidate?.codec
-                    ?: preferredCodec.takeIf { it in availableCodecs }
-                    ?: availableCodecs.minByOrNull { it.ordinal }
+            val targetCodec = candidate.codec
             val targetAudio = calculateTargetAudio(availableAudioList, preferredProfile?.audio ?: Prefs.defaultAudio)
 
             hasResolvedQuality = resolutionMap.containsKey(targetQualityId)
@@ -1421,7 +1470,7 @@ class PlayerViewModel
                     mediaProfileState =
                         it.mediaProfileState.copy(
                             qualityId = targetQualityId,
-                            videoCodec = targetCodec ?: VideoCodec.AVC,
+                            videoCodec = targetCodec,
                             audio = targetAudio,
                         ),
                 )
@@ -1612,7 +1661,7 @@ class PlayerViewModel
                 if (state.isCourse) {
                     courseRepository.rememberProgress(state.courseSeasonId, state.courseEpisodeId, reportTime)
                 } else {
-                    videoInfoRepository.updateHistory(reportTime, state.cid)
+                    videoInfoRepository.updateHistory(aid = state.aid, progress = reportTime, lastPlayedCid = state.cid)
                 }
             }
 

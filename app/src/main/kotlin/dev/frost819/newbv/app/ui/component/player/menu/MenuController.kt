@@ -55,6 +55,7 @@ fun MenuController(
     onSubtitleStyleChange: (SubtitleStyle) -> Unit = {},
     onDanmakuEnabledChange: (Boolean) -> Unit = {},
     onDanmakuMaskRetry: () -> Unit = {},
+    onCompatibleVideoOutputChange: (Boolean) -> Unit = {},
 ) {
     if (!show) return
     PlayerSettingsPopup(
@@ -91,6 +92,7 @@ fun MenuController(
                 subtitleStyle = onSubtitleStyleChange,
                 retry = onRetry,
                 debugInformation = onDebugInfoChange,
+                compatibleVideoOutput = onCompatibleVideoOutputChange,
             ),
     )
 }

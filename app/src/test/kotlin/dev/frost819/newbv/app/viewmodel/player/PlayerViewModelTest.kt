@@ -938,6 +938,7 @@ class PlayerViewModelTest {
     @Test
     fun `updateMediaProfile updates quality in state`() =
         runPlayerTest {
+            setPlayData(PlayData(dashVideos = listOf(dashVideo(116, 7, "avc1.640028")), dashAudios = emptyList()))
             viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(116))
 
             assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(116)
@@ -946,6 +947,7 @@ class PlayerViewModelTest {
     @Test
     fun `updateMediaProfile updates videoCodec in state`() =
         runPlayerTest {
+            setPlayData(PlayData(dashVideos = listOf(dashVideo(80, 12, "hev1.1.6.L120.90")), dashAudios = emptyList()))
             viewModel.updateMediaProfile(MediaProfileSettingAction.SetVideoCodec(VideoCodec.HEVC))
 
             assertThat(viewModel.uiState.value.mediaProfileState.videoCodec).isEqualTo(VideoCodec.HEVC)
@@ -972,6 +974,7 @@ class PlayerViewModelTest {
     @Test
     fun `updateMediaProfile with player pauses and re-resolves`() =
         runPlayerTest {
+            setPlayData(PlayData(dashVideos = listOf(dashVideo(116, 7, "avc1.640028")), dashAudios = emptyList()))
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 5000L
 
@@ -980,6 +983,141 @@ class PlayerViewModelTest {
 
             assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(116)
             verify { mockPlayer.pause() }
+        }
+
+    @Test
+    fun `unsupported manual quality keeps current profile and playback running`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            setPlayData(
+                PlayData(
+                    dashVideos =
+                        listOf(
+                            dashVideo(120, 7, "avc1.640034", 2160, 3840),
+                            dashVideo(80, 12, "hev1.1.6.L120.90"),
+                        ),
+                    dashAudios = emptyList(),
+                ),
+            )
+            every { videoCapabilityProvider.isDecodable(any()) } returns false
+            updateUiState { it.copy(playerState = PlayerState.Playing, availableVideoCodec = listOf(VideoCodec.AVC)) }
+            val before = viewModel.uiState.value
+            viewModel.uiEffect.test {
+                for (action in listOf(
+                    MediaProfileSettingAction.SetQuality(120),
+                    MediaProfileSettingAction.SetVideoCodec(VideoCodec.HEVC),
+                )) {
+                    viewModel.updateMediaProfile(action)
+                    runCurrent()
+                    assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).contains("设备不支持")
+                }
+            }
+            assertThat(viewModel.uiState.value).isEqualTo(before)
+            verify(exactly = 0) { mockPlayer.pause() }
+            verify(exactly = 0) { mockPlayer.playUrl(any(), any()) }
+        }
+
+    @Test
+    fun `manual quality picks supported codec at exactly the requested quality`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            setPlayData(
+                PlayData(
+                    dashVideos = listOf(dashVideo(116, 7, "avc1.640034"), dashVideo(116, 12, "hev1.1.6.L120.90")),
+                    dashAudios = emptyList(),
+                ),
+            )
+            every { videoCapabilityProvider.isDecodable(any()) } answers {
+                firstArg<dev.frost819.newbv.app.util.VideoDecodeProfile>().codec == VideoCodec.HEVC
+            }
+            viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(116))
+            runCurrent()
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(116)
+            assertThat(viewModel.uiState.value.mediaProfileState.videoCodec).isEqualTo(VideoCodec.HEVC)
+            verify { mockPlayer.playUrl("https://example.com/116-12.m4s", null) }
+        }
+
+    @Test
+    fun `explicit compatible output allows manual unsupported real track`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            setPlayData(
+                PlayData(dashVideos = listOf(dashVideo(120, 7, "avc1.640034", 2160, 3840)), dashAudios = emptyList()),
+            )
+            every { videoCapabilityProvider.isDecodable(any()) } returns false
+            updateUiState { it.copy(compatibleVideoOutput = true) }
+            viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(120))
+            runCurrent()
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(120)
+            verify { mockPlayer.playUrl("https://example.com/120-7.m4s", null) }
+        }
+
+    @Test
+    fun `disabling compatible output pauses forced 4k and reloads a device supported track`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 23_000L
+            every { mockPlayer.duration } returns 60_000L
+            every { videoCapabilityProvider.isDecodable(any()) } answers {
+                firstArg<dev.frost819.newbv.app.util.VideoDecodeProfile>().width <= 1920
+            }
+            val data =
+                PlayData(
+                    dashVideos = listOf(dashVideo(120, 7, "avc1.640034", 3840, 2160), dashVideo(80, 7, "avc1.640028")),
+                    dashAudios = emptyList(),
+                )
+            setPlayData(data)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns data
+            updateUiState {
+                it.copy(
+                    aid = 10L,
+                    cid = 20L,
+                    lastPlayed = 5,
+                    compatibleVideoOutput = true,
+                    mediaProfileState = it.mediaProfileState.copy(qualityId = 120),
+                )
+            }
+            viewModel.setCompatibleVideoOutput(false)
+            assertThat(viewModel.uiState.value.compatibleVideoOutput).isFalse()
+            verify { mockPlayer.pause() }
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(80)
+            assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(23)
+            verify { mockPlayer.playUrl("https://example.com/80-7.m4s", null) }
+            verify(exactly = 0) { mockPlayer.playUrl("https://example.com/120-7.m4s", any()) }
+        }
+
+    @Test
+    fun `compatible output still rejects a nonexistent quality codec combination`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            setPlayData(PlayData(dashVideos = listOf(dashVideo(120, 12, "hev1.1.6.L153.90")), dashAudios = emptyList()))
+            updateUiState { it.copy(compatibleVideoOutput = true) }
+            val before = viewModel.uiState.value.mediaProfileState
+            viewModel.uiEffect.test {
+                viewModel.updateMediaProfile(MediaProfileSettingAction.SetVideoCodec(VideoCodec.HEVC))
+                runCurrent()
+                assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).contains("设备不支持")
+            }
+            assertThat(viewModel.uiState.value.mediaProfileState).isEqualTo(before)
+            verify(exactly = 0) { mockPlayer.pause() }
+        }
+
+    @Test
+    fun `no decodable initial candidate fails without selecting a rejected fallback`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { videoCapabilityProvider.isDecodable(any()) } returns false
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns
+                PlayData(dashVideos = listOf(dashVideo(120, 7, "avc1.640034")), dashAudios = emptyList())
+            updateUiState { it.copy(aid = 10L, cid = 20L) }
+            val before = viewModel.uiState.value.mediaProfileState
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            val error = viewModel.uiState.value.playerState as PlayerState.Error
+            assertThat(error.message).contains("当前设备不支持")
+            assertThat(viewModel.uiState.value.mediaProfileState).isEqualTo(before)
+            verify(exactly = 0) { mockPlayer.playUrl(any(), any()) }
         }
 
     // ── detachPlayer test ─────────────────────────────────────
@@ -1003,6 +1141,19 @@ class PlayerViewModelTest {
             assertThat(viewModel.videoPlayer).isNull()
         }
 
+    @Test
+    fun `detach reports history with the identity of the releasing playback session`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 123L, cid = 456L) }
+            setVideoPlayer(mockPlayer)
+            every { mockPlayer.currentPosition } returns 23_000L
+            every { mockPlayer.duration } returns 60_000L
+            viewModel.detachPlayer()
+            verify(exactly = 1) {
+                videoInfoRepository.updateHistory(aid = 123L, progress = 23, lastPlayedCid = 456L)
+            }
+        }
+
     // ── trySendHeartbeat test ─────────────────────────────────
 
     @Test
@@ -1014,7 +1165,7 @@ class PlayerViewModelTest {
 
             viewModel.trySendHeartbeat()
 
-            verify(exactly = 0) { videoInfoRepository.updateHistory(any(), any()) }
+            verify(exactly = 0) { videoInfoRepository.updateHistory(any(), any(), any()) }
         }
 
     // ── 解码回退 (#288) ───────────────────────────────────────
@@ -1155,9 +1306,8 @@ class PlayerViewModelTest {
         }
 
     @Test
-    fun `onVideoDecodeUnsupported falls back to untried combo even if capability rejects all`() =
+    fun `onVideoDecodeUnsupported fails without forcing rejected candidates or looping`() =
         runPlayerTest {
-            // 能力判定认为全部不可解，但仍有未尝试组合 → 应兜底尝试而非直接报错
             setVideoPlayer(mockPlayer)
             every { mockPlayer.currentPosition } returns 1000L
             setPlayData(
@@ -1178,15 +1328,13 @@ class PlayerViewModelTest {
             }
             every { videoCapabilityProvider.isDecodable(any()) } returns false
 
-            viewModel.uiEffect.test {
+            repeat(2) {
                 getVideoPlayerListener().onVideoDecodeUnsupported()
                 advanceUntilIdle()
-                awaitItem()
             }
-
-            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(80)
-            assertThat(viewModel.uiState.value.mediaProfileState.videoCodec).isEqualTo(VideoCodec.AVC)
-            verify { mockPlayer.playUrl(any(), any()) }
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(120)
+            verify(exactly = 0) { mockPlayer.playUrl(any(), any()) }
         }
 
     @Test
@@ -1256,6 +1404,7 @@ class PlayerViewModelTest {
                 ),
             )
 
+            updateUiState { it.copy(mediaProfileState = it.mediaProfileState.copy(videoCodec = VideoCodec.HEVC)) }
             viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(116))
 
             assertThat(viewModel.uiState.value.availableVideoCodec).containsExactly(VideoCodec.HEVC)

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.data.VideoInfoRepository
+import dev.frost819.newbv.app.data.VideoSharedState
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
 import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.Dimension
@@ -127,6 +128,27 @@ class VideoDetailViewModelTest {
             userActions = UserActions(),
             history = VideoDetail.History(0, 0),
         )
+
+    @Test
+    fun `cached details ignore another videos shared history and keep their own playback CID`() =
+        runTest(testDispatcher) {
+            val shared =
+                MutableStateFlow<VideoSharedState?>(
+                    VideoSharedState(aid = 99L, lastPlayedCid = 999L, lastPlayedTime = 60),
+                )
+            every { videoInfoRepository.videoSharedState } returns shared
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.historyLastPlayedCid).isEqualTo(0L)
+            shared.value = VideoSharedState(aid = 1L, lastPlayedCid = 100L, lastPlayedTime = 23)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.historyLastPlayedCid).isEqualTo(100L)
+            shared.value = VideoSharedState(aid = 99L, lastPlayedCid = 999L, lastPlayedTime = 80)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.historyLastPlayedCid).isEqualTo(100L)
+            assertThat(viewModel.uiState.value.historyLastPlayedTime).isEqualTo(23)
+        }
 
     @Test
     fun `init loads video detail successfully`() =

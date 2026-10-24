@@ -107,6 +107,7 @@ internal data class PlayerMenuActions(
     val subtitleStyle: (SubtitleStyle) -> Unit = {},
     val danmakuEnabled: (Boolean) -> Unit = {},
     val retryDanmakuMask: () -> Unit = {},
+    val compatibleVideoOutput: (Boolean) -> Unit = {},
 )
 
 private enum class SettingsPage(
@@ -147,6 +148,7 @@ private data class PopupOption(
     val onClick: () -> Unit,
     val increment: (() -> Unit)? = null,
     val decrement: (() -> Unit)? = null,
+    val description: String? = null,
 )
 
 /**
@@ -362,6 +364,8 @@ internal fun PlayerSettingsPopup(
                     link("编码", SettingsPage.Codec),
                     link("宽高比", SettingsPage.Aspect),
                     link("音轨", SettingsPage.Audio),
+                    toggle("兼容画面输出", uiState.compatibleVideoOutput, actions.compatibleVideoOutput)
+                        .copy(description = "部分电视竖屏4K变形时使用"),
                 )
             SettingsPage.Resolution -> {
                 val values = uiState.availableQuality.keys.sortedDescending()
@@ -626,31 +630,46 @@ private fun PopupMenuRow(
             ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
     ) {
-        Row(
-            modifier = Modifier.height(34.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (option.checked != null) {
-                if (option.checked) {
-                    Text(
-                        "✓",
-                        fontSize = 13.sp,
-                        modifier = Modifier.width(13.dp),
+        Column {
+            Row(
+                modifier = Modifier.height(34.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (option.checked != null) {
+                    if (option.checked) {
+                        Text(
+                            "✓",
+                            fontSize = 13.sp,
+                            modifier = Modifier.width(13.dp),
+                        )
+                    } else {
+                        Spacer(Modifier.width(13.dp))
+                    }
+                }
+                Text(
+                    option.label,
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                option.value?.let { Text(it, fontSize = 10.sp, maxLines = 1) }
+                if (option.submenu) {
+                    Icon(
+                        TvIcons.ChevronRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
                     )
-                } else {
-                    Spacer(Modifier.width(13.dp))
                 }
             }
-            Text(
-                option.label,
-                modifier = Modifier.weight(1f),
-                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            option.value?.let { Text(it, fontSize = 10.sp, maxLines = 1) }
-            if (option.submenu) Icon(TvIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(12.dp))
+            option.description?.let {
+                Text(
+                    it,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    style = TextStyle(fontSize = 10.sp, lineHeight = 13.sp),
+                )
+            }
         }
     }
 }

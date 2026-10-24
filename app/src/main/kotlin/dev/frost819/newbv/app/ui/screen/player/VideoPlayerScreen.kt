@@ -273,6 +273,7 @@ fun VideoPlayerScreen(
         },
         onRetry = { playerViewModel.retryPlayback() },
         onDebugInfoChange = { playerViewModel.setDebugInfoEnabled(it) },
+        onCompatibleVideoOutputChange = { playerViewModel.setCompatibleVideoOutput(it) },
         onExit = {
             logger.info { "[PLAYBACK] exit aid=${uiState.aid}, cid=${uiState.cid}" }
             handleBack()
@@ -363,6 +364,7 @@ fun VideoPlayerScreen(
                     modifier = uiState.aspectRatio.ratio?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize(),
                     videoPlayer = videoPlayer,
                     stretchToFill = uiState.aspectRatio.ratio != null,
+                    useTextureView = uiState.compatibleVideoOutput,
                 )
             }
 

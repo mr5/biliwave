@@ -109,6 +109,7 @@ fun VideoPlayerController(
     onShowShortcutTip: (String) -> Unit,
     onRetry: () -> Unit = onPlay,
     onDebugInfoChange: (Boolean) -> Unit = {},
+    onCompatibleVideoOutputChange: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -746,6 +747,7 @@ fun VideoPlayerController(
                 onDismiss = { showMenuController = false },
                 onRetry = onRetry,
                 onDebugInfoChange = onDebugInfoChange,
+                onCompatibleVideoOutputChange = onCompatibleVideoOutputChange,
                 onPlaybackKeyEvent = { handleKeyEvent(it) },
                 uiState = uiState,
                 onResolutionChange = { onMediaProfileSettingChange(MediaProfileSettingAction.SetQuality(it)) },
