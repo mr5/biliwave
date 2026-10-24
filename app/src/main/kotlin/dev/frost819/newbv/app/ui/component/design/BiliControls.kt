@@ -186,32 +186,40 @@ fun BiliChoiceChip(
         scale = BiliControlDefaults.focusScale(),
     ) {
         ControlContent {
-            Row(
-                Modifier.padding(
-                    horizontal = BiliWaveDesign.ControlHorizontalPadding,
-                    vertical = BiliWaveDesign.ControlVerticalPadding,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap),
-            ) {
-                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                    if (selected) {
-                        Icon(
-                            TvIcons.WatchLaterAdded,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint =
-                                if (focused) {
-                                    LocalContentColor.current
-                                } else if (BiliControlDefaults.isDark()) {
-                                    BiliWaveDesign.Accent
-                                } else {
-                                    Color(0xFFB52D63)
-                                },
-                        )
-                    }
+            // 标记不参与文字测量；左右对称留白让文字在所有选择状态下保持居中。
+            Box(contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.padding(
+                        horizontal = BiliWaveDesign.ChoiceHorizontalPadding,
+                        vertical = BiliWaveDesign.ControlVerticalPadding,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            BiliWaveDesign.ControlGap,
+                            Alignment.CenterHorizontally,
+                        ),
+                    content = content,
+                )
+                if (selected) {
+                    Icon(
+                        TvIcons.WatchLaterAdded,
+                        contentDescription = null,
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = BiliWaveDesign.ControlGap)
+                                .size(BiliWaveDesign.ChoiceMarkerSize),
+                        tint =
+                            if (focused) {
+                                LocalContentColor.current
+                            } else if (BiliControlDefaults.isDark()) {
+                                BiliWaveDesign.Accent
+                            } else {
+                                Color(0xFFB52D63)
+                            },
+                    )
                 }
-                content()
             }
         }
     }

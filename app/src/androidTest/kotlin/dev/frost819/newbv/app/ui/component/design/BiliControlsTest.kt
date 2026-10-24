@@ -54,8 +54,19 @@ class BiliControlsTest {
         val label = composeRule.onNodeWithTag("label", true).fetchSemanticsNode().boundsInRoot
         assertThat(label.left - bounds.left).isAtLeast(16f)
         assertThat(bounds.right - label.right).isAtLeast(16f)
+        val originalWidth = bounds.width
+
+        fun assertCenteredAndStable() {
+            val chipBounds = choice.fetchSemanticsNode().boundsInRoot
+            val textBounds = composeRule.onNodeWithTag("label", true).fetchSemanticsNode().boundsInRoot
+            assertThat(kotlin.math.abs(chipBounds.center.x - textBounds.center.x)).isLessThan(1f)
+            assertThat(chipBounds.width).isEqualTo(originalWidth)
+        }
+        assertCenteredAndStable()
         choice.performClick().assertIsSelected().assertIsFocused()
+        assertCenteredAndStable()
         choice.performClick().assertIsNotSelected().assertIsFocused()
+        assertCenteredAndStable()
     }
 
     @Test fun disabledControlsCannotMutateThroughSemanticOrTouchCallbacks() {

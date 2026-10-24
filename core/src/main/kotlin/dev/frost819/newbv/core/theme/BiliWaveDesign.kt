@@ -27,6 +27,12 @@ object BiliWaveDesign {
     /** 相邻控件间距。 */
     val ControlGap = 8.dp
 
+    /** 分类选中标记的固定大小。 */
+    val ChoiceMarkerSize = 16.dp
+
+    /** 分类文字两侧对称留白，容纳独立定位的状态标记。 */
+    val ChoiceHorizontalPadding = 32.dp
+
     /** 为外扩焦点保留的容器边距。 */
     val FocusInset = 6.dp
 

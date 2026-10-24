@@ -26,6 +26,7 @@
 | `ControlHeight` | 36dp | 按钮/选项最小高度 |
 | `ControlHorizontalPadding` / `ControlVerticalPadding` | 16dp / 8dp | 控件内容留白 |
 | `RowRadius` / `PanelRadius` | 18dp / 24dp | 选项行与弹层圆角 |
+| `ChoiceMarkerSize` / `ChoiceHorizontalPadding` | 16dp / 32dp | 分类标记与文字的对称留白，标记独立定位 |
 | `PanelPadding` / `ControlGap` | 24dp / 8dp | 面板留白与控件间距 |
 | `FocusInset` / `FocusScale` | 6dp / 1.025 | 焦点外扩空间与缩放；减少动画时缩放为 1 |
 | `IconControlSize` | 40dp | 圆形图标操作尺寸 |
@@ -84,3 +85,5 @@ python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
 ## 项目 skill
 
 仓库内的 [biliwave-ui](../.agents/skills/biliwave-ui/SKILL.md) 提供 UI 开发/迁移的选择规则与验证入口，可通过 `$biliwave-ui` 显式调用；组件参数与 token 的唯一来源仍是本项目实现。
+
+分类胶囊的标签保持几何居中。状态标记独立定位在起始侧，文字两侧使用相同留白；选择切换不改变文字位置、控件宽度或相邻项布局。
