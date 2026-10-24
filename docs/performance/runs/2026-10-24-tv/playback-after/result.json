@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "scriptSha256": "0f6bacb1e4915a107b6867ea60265ac63155092cfeb1fb6668a74087b9fac916",
+  "cases": [],
+  "events": [],
+  "complete": false,
+  "failure": "UI target not found within 1 snapshots: 我的",
+  "originalDebugOffRestored": false,
+  "cleanupFailure": "UI target not found within 5 snapshots: 价格离谱！999元",
+  "tvAsleep": true
+}

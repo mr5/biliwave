@@ -1,0 +1,6 @@
+before-release: static iteration 1 saved
+before-release: static iteration 2 saved
+before-release: static iteration 3 saved
+before-release: navigation iteration 1 saved
+before-release: navigation iteration 2 saved
+before-release: navigation iteration 3 saved

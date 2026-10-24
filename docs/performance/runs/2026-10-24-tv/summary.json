@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "sameScriptAndScene": true,
+  "before": {
+    "static": {
+      "mainThreadCpuMsPerSecond": {
+        "median": 41.501976284604076,
+        "min": 41.420118343138206,
+        "max": 43.39250493090669
+      },
+      "validFrames": 0,
+      "gfxinfoP95Ms": null
+    },
+    "navigation": {
+      "mainThreadCpuMsPerSecond": {
+        "median": 57.99648506148769,
+        "min": 56.43738977088533,
+        "max": 60.708263068913524
+      },
+      "validFrames": 24,
+      "gfxinfoP95Ms": 13.234378
+    }
+  },
+  "after": {
+    "static": {
+      "mainThreadCpuMsPerSecond": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "validFrames": 0,
+      "gfxinfoP95Ms": null
+    },
+    "navigation": {
+      "mainThreadCpuMsPerSecond": {
+        "median": 19.400352733741833,
+        "min": 17.73049645385679,
+        "max": 20.618556700903074
+      },
+      "validFrames": 24,
+      "gfxinfoP95Ms": 16.409259
+    }
+  }
+}

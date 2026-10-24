@@ -69,3 +69,21 @@ python3 scripts/record_ui_performance.py \
 ## 接受与回退
 
 首轮只记录趋势，不以一次模拟器结果设全机型绝对门槛。建立稳定 Release 真机基线后，再为对应设备/场景设 P95、响应与内存回归阈值。视觉、焦点或播放比例回归，即使 CPU 下降也不能验收；退回独立变更并保留失败证据。
+
+## 真机补测口径
+
+`record_tv_ui_performance.py` 只在已开机且 BiliWave 位于前台时运行，要求传入与电视安装文件 SHA-256 一致的本地 Release APK，并校验动态页更新作者数量与初始焦点。不会自动唤醒或跳转页面。
+
+同一场景采集三次静止、三次连续焦点切换；预热 5 秒。主线程 CPU 来自 `/proc/<pid>/task/<pid>/stat` 的 user+system ticks，以设备 `CLK_TCK` 换算；设备为 100Hz 时只具备 10ms 计数精度，单个 5 秒窗口的 0 tick 不等于没有 CPU/功耗。墙钟用设备 `/proc/uptime`，采样期间保持开机。
+
+UI 帧记录使用 Android 10 `dumpsys gfxinfo ... framestats`，与模拟器 `Window.FrameMetrics` 分开比较；保留原始输出、过滤采样前已存在的帧，并将导航拆成短窗口，降低环形缓冲截断风险。ADB 脚本的按键时间包含注入开销，不能当作真实遥控器响应延迟。
+
+```bash
+python3 scripts/record_tv_ui_performance.py \
+  --serial 192.168.2.203:5555 --label before-release \
+  --apk /path/to/installed-apple-fonts-release.apk \
+  --expected-authors 2 \
+  --output docs/performance/runs/YYYY-MM-DD-tv/before
+```
+
+真实页面会受服务端内容影响。作者数量、焦点位置或版本不同则拒绝启动；若仅保证作者栏一致而未保证下方视频内容一致，报告必须说明，不能声称全页逐像素对照。播放诊断截图单独记录视频标题/aid/cid、时间段、实际分辨率、编码、Avg/1% Low 及证据文件，禁止从 UI 焦点数据推导播放 FPS。

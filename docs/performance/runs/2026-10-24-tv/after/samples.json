@@ -1,0 +1,521 @@
+[
+  {
+    "scenario": "static",
+    "iteration": 1,
+    "chunks": [
+      {
+        "elapsedMs": 5079.999999987194,
+        "mainThreadCpuMs": 0.0,
+        "frames": []
+      }
+    ]
+  },
+  {
+    "scenario": "static",
+    "iteration": 2,
+    "chunks": [
+      {
+        "elapsedMs": 5070.000000006985,
+        "mainThreadCpuMs": 0.0,
+        "frames": []
+      }
+    ]
+  },
+  {
+    "scenario": "static",
+    "iteration": 3,
+    "chunks": [
+      {
+        "elapsedMs": 5059.999999997672,
+        "mainThreadCpuMs": 0.0,
+        "frames": []
+      }
+    ]
+  },
+  {
+    "scenario": "navigation",
+    "iteration": 1,
+    "chunks": [
+      {
+        "elapsedMs": 2930.000000022119,
+        "mainThreadCpuMs": 70.0,
+        "frames": [
+          {
+            "Flags": 0,
+            "IntendedVsync": 179271166039691,
+            "Vsync": 179271166039691,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179271166379507,
+            "AnimationStart": 179271166401924,
+            "PerformTraversalsStart": 179271168900590,
+            "DrawStart": 179271168998174,
+            "SyncQueued": 179271172282674,
+            "SyncStart": 179271172596174,
+            "IssueDrawCommandsStart": 179271172879507,
+            "SwapBuffers": 179271177925507,
+            "FrameCompleted": 179271178867007,
+            "DequeueBufferDuration": 518000,
+            "QueueBufferDuration": 326000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179271849379896,
+            "Vsync": 179271849379896,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179271849692924,
+            "AnimationStart": 179271849716757,
+            "PerformTraversalsStart": 179271852371757,
+            "DrawStart": 179271852470174,
+            "SyncQueued": 179271855820924,
+            "SyncStart": 179271856190090,
+            "IssueDrawCommandsStart": 179271856495924,
+            "SwapBuffers": 179271862573090,
+            "FrameCompleted": 179271864389507,
+            "DequeueBufferDuration": 129000,
+            "QueueBufferDuration": 315000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179272616042148,
+            "Vsync": 179272616042148,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179272616342590,
+            "AnimationStart": 179272616366840,
+            "PerformTraversalsStart": 179272618874257,
+            "DrawStart": 179272618965590,
+            "SyncQueued": 179272622099173,
+            "SyncStart": 179272622405590,
+            "IssueDrawCommandsStart": 179272622696173,
+            "SwapBuffers": 179272628051757,
+            "FrameCompleted": 179272629212007,
+            "DequeueBufferDuration": 106000,
+            "QueueBufferDuration": 365000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179273332706597,
+            "Vsync": 179273332706597,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179273332989507,
+            "AnimationStart": 179273333014923,
+            "PerformTraversalsStart": 179273335913590,
+            "DrawStart": 179273336006840,
+            "SyncQueued": 179273338703923,
+            "SyncStart": 179273339025507,
+            "IssueDrawCommandsStart": 179273339303507,
+            "SwapBuffers": 179273344023507,
+            "FrameCompleted": 179273345195590,
+            "DequeueBufferDuration": 119000,
+            "QueueBufferDuration": 461000
+          }
+        ]
+      },
+      {
+        "elapsedMs": 2890.00000001397,
+        "mainThreadCpuMs": 50.0,
+        "frames": [
+          {
+            "Flags": 0,
+            "IntendedVsync": 179274316039890,
+            "Vsync": 179274316039890,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179274316341090,
+            "AnimationStart": 179274316364923,
+            "PerformTraversalsStart": 179274318911590,
+            "DrawStart": 179274319006173,
+            "SyncQueued": 179274321629756,
+            "SyncStart": 179274322576506,
+            "IssueDrawCommandsStart": 179274322875506,
+            "SwapBuffers": 179274328248173,
+            "FrameCompleted": 179274329378923,
+            "DequeueBufferDuration": 203000,
+            "QueueBufferDuration": 309000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179275082713450,
+            "Vsync": 179275082713450,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179275083011839,
+            "AnimationStart": 179275083036006,
+            "PerformTraversalsStart": 179275085715923,
+            "DrawStart": 179275085812089,
+            "SyncQueued": 179275088683756,
+            "SyncStart": 179275089007839,
+            "IssueDrawCommandsStart": 179275089317673,
+            "SwapBuffers": 179275094165006,
+            "FrameCompleted": 179275095489339,
+            "DequeueBufferDuration": 197000,
+            "QueueBufferDuration": 343000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179275766031421,
+            "Vsync": 179275766031421,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179275766286673,
+            "AnimationStart": 179275766311506,
+            "PerformTraversalsStart": 179275768393923,
+            "DrawStart": 179275768488673,
+            "SyncQueued": 179275771166589,
+            "SyncStart": 179275771435673,
+            "IssueDrawCommandsStart": 179275771709923,
+            "SwapBuffers": 179275776202839,
+            "FrameCompleted": 179275777016589,
+            "DequeueBufferDuration": 129000,
+            "QueueBufferDuration": 288000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179276449380065,
+            "Vsync": 179276449380065,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179276451331006,
+            "AnimationStart": 179276451353506,
+            "PerformTraversalsStart": 179276453959589,
+            "DrawStart": 179276454060756,
+            "SyncQueued": 179276457718839,
+            "SyncStart": 179276458569756,
+            "IssueDrawCommandsStart": 179276458858256,
+            "SwapBuffers": 179276464128006,
+            "FrameCompleted": 179276465227839,
+            "DequeueBufferDuration": 144000,
+            "QueueBufferDuration": 438000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "scenario": "navigation",
+    "iteration": 2,
+    "chunks": [
+      {
+        "elapsedMs": 2839.9999999965075,
+        "mainThreadCpuMs": 50.0,
+        "frames": [
+          {
+            "Flags": 0,
+            "IntendedVsync": 179286166038510,
+            "Vsync": 179286166038510,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179286166323004,
+            "AnimationStart": 179286166346920,
+            "PerformTraversalsStart": 179286168854670,
+            "DrawStart": 179286168946837,
+            "SyncQueued": 179286172287754,
+            "SyncStart": 179286174469087,
+            "IssueDrawCommandsStart": 179286174762004,
+            "SwapBuffers": 179286179315420,
+            "FrameCompleted": 179286180290754,
+            "DequeueBufferDuration": 147000,
+            "QueueBufferDuration": 350000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179286849375170,
+            "Vsync": 179286849375170,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179286849679837,
+            "AnimationStart": 179286849704420,
+            "PerformTraversalsStart": 179286852220003,
+            "DrawStart": 179286852316837,
+            "SyncQueued": 179286855409170,
+            "SyncStart": 179286857821253,
+            "IssueDrawCommandsStart": 179286858118503,
+            "SwapBuffers": 179286864341337,
+            "FrameCompleted": 179286866511670,
+            "DequeueBufferDuration": 519000,
+            "QueueBufferDuration": 790000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179287532710089,
+            "Vsync": 179287532710089,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179287533008003,
+            "AnimationStart": 179287533031920,
+            "PerformTraversalsStart": 179287535470587,
+            "DrawStart": 179287535564503,
+            "SyncQueued": 179287537946170,
+            "SyncStart": 179287538552003,
+            "IssueDrawCommandsStart": 179287538844170,
+            "SwapBuffers": 179287544444670,
+            "FrameCompleted": 179287545364587,
+            "DequeueBufferDuration": 151000,
+            "QueueBufferDuration": 302000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179288266049760,
+            "Vsync": 179288266049760,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179288269419253,
+            "AnimationStart": 179288269431003,
+            "PerformTraversalsStart": 179288271604586,
+            "DrawStart": 179288271700086,
+            "SyncQueued": 179288274139336,
+            "SyncStart": 179288274477086,
+            "IssueDrawCommandsStart": 179288274751586,
+            "SwapBuffers": 179288280999003,
+            "FrameCompleted": 179288282325920,
+            "DequeueBufferDuration": 113000,
+            "QueueBufferDuration": 781000
+          }
+        ]
+      },
+      {
+        "elapsedMs": 2829.9999999871943,
+        "mainThreadCpuMs": 60.0,
+        "frames": [
+          {
+            "Flags": 0,
+            "IntendedVsync": 179289282707974,
+            "Vsync": 179289282707974,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179289284924753,
+            "AnimationStart": 179289284947836,
+            "PerformTraversalsStart": 179289287012086,
+            "DrawStart": 179289287099836,
+            "SyncQueued": 179289289562003,
+            "SyncStart": 179289289937503,
+            "IssueDrawCommandsStart": 179289290299586,
+            "SwapBuffers": 179289294725836,
+            "FrameCompleted": 179289295610753,
+            "DequeueBufferDuration": 131000,
+            "QueueBufferDuration": 288000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179289966042470,
+            "Vsync": 179289966042470,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179289966316669,
+            "AnimationStart": 179289966339336,
+            "PerformTraversalsStart": 179289968419086,
+            "DrawStart": 179289968513253,
+            "SyncQueued": 179289971645753,
+            "SyncStart": 179289971985419,
+            "IssueDrawCommandsStart": 179289972296586,
+            "SwapBuffers": 179289976693003,
+            "FrameCompleted": 179289977581503,
+            "DequeueBufferDuration": 146000,
+            "QueueBufferDuration": 290000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179290649382608,
+            "Vsync": 179290649382608,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179290649688169,
+            "AnimationStart": 179290649711502,
+            "PerformTraversalsStart": 179290651926586,
+            "DrawStart": 179290652023002,
+            "SyncQueued": 179290654597336,
+            "SyncStart": 179290654949752,
+            "IssueDrawCommandsStart": 179290655303419,
+            "SwapBuffers": 179290659822752,
+            "FrameCompleted": 179290660840002,
+            "DequeueBufferDuration": 120000,
+            "QueueBufferDuration": 338000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179291349377160,
+            "Vsync": 179291349377160,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179291351688586,
+            "AnimationStart": 179291351712336,
+            "PerformTraversalsStart": 179291353917002,
+            "DrawStart": 179291354002419,
+            "SyncQueued": 179291356651752,
+            "SyncStart": 179291357504919,
+            "IssueDrawCommandsStart": 179291357781752,
+            "SwapBuffers": 179291364110836,
+            "FrameCompleted": 179291365786419,
+            "DequeueBufferDuration": 120000,
+            "QueueBufferDuration": 857000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "scenario": "navigation",
+    "iteration": 3,
+    "chunks": [
+      {
+        "elapsedMs": 2760.000000009313,
+        "mainThreadCpuMs": 50.0,
+        "frames": [
+          {
+            "Flags": 0,
+            "IntendedVsync": 179301082710876,
+            "Vsync": 179301082710876,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179301082985917,
+            "AnimationStart": 179301083009750,
+            "PerformTraversalsStart": 179301085173750,
+            "DrawStart": 179301085274750,
+            "SyncQueued": 179301087506833,
+            "SyncStart": 179301087869167,
+            "IssueDrawCommandsStart": 179301088162750,
+            "SwapBuffers": 179301093451250,
+            "FrameCompleted": 179301094542833,
+            "DequeueBufferDuration": 137000,
+            "QueueBufferDuration": 358000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179301766044059,
+            "Vsync": 179301766044059,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179301766333083,
+            "AnimationStart": 179301766357166,
+            "PerformTraversalsStart": 179301768745666,
+            "DrawStart": 179301768843083,
+            "SyncQueued": 179301771541500,
+            "SyncStart": 179301771865333,
+            "IssueDrawCommandsStart": 179301772194833,
+            "SwapBuffers": 179301776928166,
+            "FrameCompleted": 179301778290416,
+            "DequeueBufferDuration": 410000,
+            "QueueBufferDuration": 286000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179302432715204,
+            "Vsync": 179302432715204,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179302435553666,
+            "AnimationStart": 179302435576833,
+            "PerformTraversalsStart": 179302437395833,
+            "DrawStart": 179302437480916,
+            "SyncQueued": 179302439754416,
+            "SyncStart": 179302441521333,
+            "IssueDrawCommandsStart": 179302441820083,
+            "SwapBuffers": 179302447471250,
+            "FrameCompleted": 179302448525666,
+            "DequeueBufferDuration": 151000,
+            "QueueBufferDuration": 310000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179303132709494,
+            "Vsync": 179303132709494,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179303132971166,
+            "AnimationStart": 179303132996749,
+            "PerformTraversalsStart": 179303134911999,
+            "DrawStart": 179303135040916,
+            "SyncQueued": 179303137227083,
+            "SyncStart": 179303137580999,
+            "IssueDrawCommandsStart": 179303137869666,
+            "SwapBuffers": 179303142720416,
+            "FrameCompleted": 179303144960999,
+            "DequeueBufferDuration": 207000,
+            "QueueBufferDuration": 1529000
+          }
+        ]
+      },
+      {
+        "elapsedMs": 2880.0000000046566,
+        "mainThreadCpuMs": 50.0,
+        "frames": [
+          {
+            "Flags": 0,
+            "IntendedVsync": 179304082715348,
+            "Vsync": 179304082715348,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179304082923666,
+            "AnimationStart": 179304082947249,
+            "PerformTraversalsStart": 179304084820999,
+            "DrawStart": 179304084911916,
+            "SyncQueued": 179304087041166,
+            "SyncStart": 179304087371833,
+            "IssueDrawCommandsStart": 179304087660166,
+            "SwapBuffers": 179304092185666,
+            "FrameCompleted": 179304093089583,
+            "DequeueBufferDuration": 125000,
+            "QueueBufferDuration": 342000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179304866045549,
+            "Vsync": 179304866045549,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179304866680082,
+            "AnimationStart": 179304866709249,
+            "PerformTraversalsStart": 179304868543499,
+            "DrawStart": 179304868637166,
+            "SyncQueued": 179304870968999,
+            "SyncStart": 179304871231999,
+            "IssueDrawCommandsStart": 179304871523916,
+            "SwapBuffers": 179304876637249,
+            "FrameCompleted": 179304877854916,
+            "DequeueBufferDuration": 185000,
+            "QueueBufferDuration": 334000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179305549380409,
+            "Vsync": 179305549380409,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179305549580166,
+            "AnimationStart": 179305549593166,
+            "PerformTraversalsStart": 179305551439332,
+            "DrawStart": 179305551535166,
+            "SyncQueued": 179305553592166,
+            "SyncStart": 179305554102916,
+            "IssueDrawCommandsStart": 179305554408749,
+            "SwapBuffers": 179305559142499,
+            "FrameCompleted": 179305560097582,
+            "DequeueBufferDuration": 239000,
+            "QueueBufferDuration": 400000
+          },
+          {
+            "Flags": 0,
+            "IntendedVsync": 179306232713936,
+            "Vsync": 179306232713936,
+            "OldestInputEvent": 9223372036854775807,
+            "NewestInputEvent": 0,
+            "HandleInputStart": 179306233067915,
+            "AnimationStart": 179306233092832,
+            "PerformTraversalsStart": 179306235566665,
+            "DrawStart": 179306235666499,
+            "SyncQueued": 179306238005582,
+            "SyncStart": 179306238357665,
+            "IssueDrawCommandsStart": 179306238668249,
+            "SwapBuffers": 179306243626332,
+            "FrameCompleted": 179306245118249,
+            "DequeueBufferDuration": 128000,
+            "QueueBufferDuration": 827000
+          }
+        ]
+      }
+    ]
+  }
+]

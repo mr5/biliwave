@@ -1,0 +1,10 @@
+{
+  "purpose": "Restore known original debug-info-off preference after aborted test; no further playback sampling",
+  "events": [
+    "设置",
+    "播放设置",
+    "播放器调试信息"
+  ],
+  "restoredDebugOff": true,
+  "tvAsleep": true
+}

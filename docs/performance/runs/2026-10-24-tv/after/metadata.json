@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "createdAtUtc": "2026-10-24T13:54:55.502695+00:00",
+  "label": "after-release",
+  "deviceSerial": "192.168.2.203:5555",
+  "installedApkSha256": "c87c7e10b626663db1986e15cb3646d7276672d68e2fe80c5886230e6d3f2a50",
+  "installedVersionName": "0.1.9.r184.55e9c4f",
+  "installedVersionCode": 184,
+  "buildType": "signed release; Apple fonts",
+  "device": {
+    "ro.product.model": "BRAVIA 4K UR2",
+    "ro.build.version.sdk": "29",
+    "ro.build.fingerprint": "Sony/BRAVIA_UR2_4K_CN/BRAVIA_UR2_4K:10/QTG3.200305.006.S57/661321:user/release-keys",
+    "ro.product.cpu.abi": "armeabi-v7a"
+  },
+  "resolution": "Physical size: 1920x1080",
+  "density": "Physical density: 320",
+  "clockTicksPerSecond": 100,
+  "mainThreadCpuResolutionMs": 10.0,
+  "scene": {
+    "name": "dynamic_updated_authors",
+    "authorCount": 2,
+    "initialFocusedBounds": "[100,172][320,361]"
+  },
+  "workload": {
+    "warmupMs": 5000,
+    "staticSampleMs": 5000,
+    "navigationChunks": 2,
+    "keysPerChunk": [
+      22,
+      21,
+      22,
+      21
+    ],
+    "keyDelayMs": 200,
+    "repetitions": 3
+  },
+  "scriptSha256": "dbb5d54de2b20e871cdc53372ce06da942af84c9e33ed3eeced21d97ce6913ae",
+  "limitations": [
+    "Main-thread CPU has kernel tick resolution; no sub-tick precision.",
+    "Online feed content below the author row may differ; no full-feed image equality claim.",
+    "ADB command timing is not physical remote input latency.",
+    "gfxinfo ring buffer and system diagnostics have overhead; this is separate from emulator FrameMetrics.",
+    "Temperature, GPU time, power and ART compilation state are not controlled."
+  ]
+}
