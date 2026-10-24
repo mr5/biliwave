@@ -1,5 +1,7 @@
 package dev.frost819.newbv.app.ui.component.player.menu
 
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -22,7 +24,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
 import dev.frost819.newbv.biliapi.repositories.LivePlayLine
@@ -43,6 +47,7 @@ class LiveMenuControllerTest {
         selectedMenu: LivePlayerMenuNavItem? = null,
         empty: Boolean = false,
         onAction: (String) -> Unit = {},
+        selectedMenuProvider: (() -> LivePlayerMenuNavItem?)? = null,
     ) {
         composeRule.setContent {
             var state by remember { mutableStateOf(DanmakuState()) }
@@ -67,7 +72,7 @@ class LiveMenuControllerTest {
                             if (it is DanmakuSettingAction.SetEnabledTypes) state = state.copy(enabledTypes = it.types)
                             onAction("danmaku:$it")
                         },
-                        selectedMenu = selectedMenu,
+                        selectedMenu = selectedMenuProvider?.invoke() ?: selectedMenu,
                         title = "真实直播标题",
                         areaName = "真实分区",
                         onlineCount = "3.5万",
@@ -86,6 +91,51 @@ class LiveMenuControllerTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    private fun activePopupBounds(label: String): Rect {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+        fun containsLabel(node: AccessibilityNodeInfo): Boolean {
+            if (node.text?.contains(label) == true) return true
+            return (0 until node.childCount).any { index ->
+                node.getChild(index)?.let { containsLabel(it) } == true
+            }
+        }
+        var bounds: Rect? = null
+        composeRule.waitUntil(5_000) {
+            val root = automation.rootInActiveWindow
+            if (root != null && containsLabel(root)) {
+                bounds = Rect().also { root.getBoundsInScreen(it) }
+            }
+            bounds != null
+        }
+        return requireNotNull(bounds)
+    }
+
+    @Test
+    fun directDanmakuUsesTheLiveQualityPanelScreenAnchor() {
+        val selected = mutableStateOf(LivePlayerMenuNavItem.Picture)
+        setContent(selectedMenuProvider = { selected.value })
+        val quality = activePopupBounds("蓝光")
+        assertThat(quality.width()).isEqualTo(with(composeRule.density) { 220.dp.roundToPx() })
+        composeRule.runOnIdle { selected.value = LivePlayerMenuNavItem.Danmaku }
+        composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
+        val danmaku = activePopupBounds("启用弹幕")
+        assertThat(danmaku.right).isEqualTo(quality.right)
+        assertThat(danmaku.bottom).isEqualTo(quality.bottom)
+        assertThat(danmaku.width()).isEqualTo(quality.width())
+    }
+
+    @Test
+    fun openingDanmakuFromAllSettingsKeepsTheLiveScreenAnchor() {
+        setContent()
+        val all = activePopupBounds("播放/暂停")
+        composeRule.onNodeWithText("弹幕设置").performClick()
+        composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
+        val danmaku = activePopupBounds("启用弹幕")
+        assertThat(danmaku.right).isEqualTo(all.right)
+        assertThat(danmaku.bottom).isEqualTo(all.bottom)
     }
 
     private fun awaitFocus(label: String) {

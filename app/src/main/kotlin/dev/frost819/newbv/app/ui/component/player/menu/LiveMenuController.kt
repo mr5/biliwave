@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +85,9 @@ enum class LivePlayerMenuNavItem(
     Danmaku("弹幕", Icons.Outlined.ClearAll),
     Information("简介", TvIcons.Info),
 }
+
+// 三圆按钮布局共用同一个右下锚点；弹幕内容复用点播面板，位置由直播控制器决定。
+private val LivePopupOffset = DpOffset(-40.dp, -144.dp)
 
 private enum class LiveSettingsPage(
     val title: String,
@@ -175,6 +179,7 @@ fun LiveMenuController(
             showAllSettings = false,
             danmakuAdvanced = danmakuPage == 2,
             danmakuOnly = true,
+            popupOffset = LivePopupOffset,
             onDismiss = {
                 if (selectedMenu == LivePlayerMenuNavItem.Danmaku) onDismiss() else danmakuPage = 0
             },
@@ -258,7 +263,10 @@ fun LiveMenuController(
         }
     val options = rows.ifEmpty { listOf(LiveOption("empty", "暂无可用选项 · 返回", onClick = back)) }
     BackHandler(onBack = back)
-    val offset = with(LocalDensity.current) { IntOffset(-40.dp.roundToPx(), -144.dp.roundToPx()) }
+    val offset =
+        with(LocalDensity.current) {
+            IntOffset(LivePopupOffset.x.roundToPx(), LivePopupOffset.y.roundToPx())
+        }
     Box(modifier = modifier.fillMaxSize()) {
         Popup(
             alignment = Alignment.BottomEnd,

@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -154,6 +155,7 @@ private data class PopupOption(
 /**
  * 来自真实菜单的锚定浮层形态，支持分类直达、逐层返回与原设置全集。
  * 直播可直达高级弹幕并限制菜单键返回到弹幕入口，避免展示点播专属选项。
+ * @param popupOffset 调用方相对屏幕右下角的偏移；为空时按点播按钮位置计算。
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
@@ -169,6 +171,7 @@ internal fun PlayerSettingsPopup(
     actions: PlayerMenuActions,
     danmakuAdvanced: Boolean = false,
     danmakuOnly: Boolean = false,
+    popupOffset: DpOffset? = null,
 ) {
     val entry =
         when {
@@ -475,7 +478,11 @@ internal fun PlayerSettingsPopup(
             else -> 2
         }
     val density = LocalDensity.current
-    val offset = with(density) { IntOffset(-(40 + anchorSteps * 44).dp.roundToPx(), -150.dp.roundToPx()) }
+    val offset =
+        with(density) {
+            val anchor = popupOffset ?: DpOffset(-(40 + anchorSteps * 44).dp, -150.dp)
+            IntOffset(anchor.x.roundToPx(), anchor.y.roundToPx())
+        }
     BackHandler(onBack = back)
     Box(modifier = modifier.fillMaxSize()) {
         Popup(
