@@ -21,8 +21,9 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
 import dev.frost819.newbv.core.focus.touchClickable
-import dev.frost819.newbv.core.theme.LocalReduceMotion
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 
 /**
  * 胶囊设置行：标题在左，当前值或操作在右，说明在行下方。
@@ -45,18 +46,20 @@ fun SettingListItem(
         Surface(
             modifier = modifier.fillMaxWidth().settingsFocusItem(title).touchClickable(onClick),
             onClick = onClick,
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (LocalReduceMotion.current) 1f else 1.012f),
-            colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor = Color.White.copy(alpha = 0.12f),
-                    contentColor = Color.White.copy(alpha = 0.92f),
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black,
-                ),
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
+            scale = BiliControlDefaults.focusScale(),
+            colors = BiliControlDefaults.colors(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 13.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(
+                            min = BiliWaveDesign.ControlHeight,
+                        ).padding(
+                            horizontal = BiliWaveDesign.ControlHorizontalPadding,
+                            vertical = BiliWaveDesign.ControlVerticalPadding,
+                        ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -78,7 +81,7 @@ fun SettingListItem(
         if (currentValue == null && supportText.isNotBlank()) {
             Text(
                 text = supportText,
-                modifier = Modifier.padding(horizontal = 13.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = BiliWaveDesign.ControlHorizontalPadding, vertical = 2.dp),
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
                 color = Color.White.copy(alpha = 0.43f),

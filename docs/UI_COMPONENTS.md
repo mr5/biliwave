@@ -1,0 +1,86 @@
+# UI 组件规范
+
+应用的通用操作、选择和弹窗统一使用 `app/ui/component/design/BiliControls.kt`；尺寸、圆角、焦点与状态视觉由 `core/theme/BiliWaveDesign.kt` 提供。页面负责业务状态与布局，不再复制一套 Material 默认控件配色。
+
+## 组件选择
+
+| 类型 | 标准入口 | 用途与迁移范围 |
+|---|---|---|
+| 主操作 | `BiliButton` | 确认、重试、登录、刷新、详情操作；替换裸 `Button` |
+| 次操作 | `BiliOutlinedButton` | 取消、恢复、辅助操作；替换裸 `OutlinedButton`/`TextButton` |
+| 状态选择 | `BiliChoiceChip` | 收藏分类、多选收藏夹、筛选、开关式选项；替换裸 `FilterChip` |
+| 导航建议 | `BiliSuggestionChip` | 标签、推荐词等无持久选中状态的入口；替换裸 `SuggestionChip` |
+| 弹窗外壳 | `BiliModalDialog` + `BiliDialogSurface` | 确认、收藏夹、投币、更新和设置选项；避免页面自行组合默认 `AlertDialog` 与背景 |
+| 设置行 | `SettingListItem` / `SettingSwitchListItem` | 整行一个操作，状态显示在尾部；不嵌套第二个可聚焦 `Switch` |
+| 播放器选项 | `PlayerSettingsPopup` / `MenuListItem` | 共享选项行与状态视觉；保留方向键展开、多列与滚动行为 |
+| 媒体内容卡片 | `SmallVideoCard` / `SeasonCard` / `LiveRoomCard` | 保留封面比例、信息叠层与导航焦点恢复；通用操作按钮仍用标准动作入口 |
+
+图标按钮也是动作控件：统一使用 `BiliIconButton`，保留无障碍名称，不能借“只有图标”继续新增裸 `IconButton`。新类型先补设计组件，再接业务页面。
+
+## 尺寸、间距与文字
+
+- 尺寸与圆角取 `BiliWaveDesign` 中对应语义 token；不要在页面复制按钮高度、焦点缩放、描边或默认圆角。
+
+| `BiliWaveDesign` token | 当前值 | 用途 |
+|---|---|---|
+| `ControlHeight` | 36dp | 按钮/选项最小高度 |
+| `ControlHorizontalPadding` / `ControlVerticalPadding` | 16dp / 8dp | 控件内容留白 |
+| `RowRadius` / `PanelRadius` | 18dp / 24dp | 选项行与弹层圆角 |
+| `PanelPadding` / `ControlGap` | 24dp / 8dp | 面板留白与控件间距 |
+| `FocusInset` / `FocusScale` | 6dp / 1.025 | 焦点外扩空间与缩放；减少动画时缩放为 1 |
+| `IconControlSize` | 40dp | 圆形图标操作尺寸 |
+| `ControlTextSize` / `ControlLineHeight` | 14sp / 20sp | 标准操作文字与行高 |
+| `DisabledAlpha` | 0.38 | 禁用文字/图标透明度 |
+| `Accent` | `#FF5E9B` | 持久选中标记，与焦点反色独立 |
+
+以上是当前 token 值，后续更改以代码为准并同步此表。
+- 常规内容按 4dp 节奏组织：紧密图文 4–8dp，同组控件 8–12dp，组间 16dp，弹窗内容内边距 24dp。播放器与内容卡片的专用比例可保留，但必须明确用途。
+- 外侧安全距离和控件自身内容 padding 分开。`FlowRow`、Lazy 列表和弹窗滚动区域必须给焦点缩放、描边、阴影预留空间，尤其第一/最后一行；焦点装饰不得被 `clip`、滚动容器或邻近按钮裁切。新增布局按实际控件缩放范围验证，不用增大整屏 density 掩盖问题。
+- 文字继承 `BVTheme` 的字体族和字号角色。按钮/Chip 继承设计组件提供的内容样式；页面标题、正文、说明分别使用主题 `title`、`body`、`label`。不要新建脱离主题的 `TextStyle` 或固定字体来覆盖用户选定字体。
+- 既有 `BVTypography.navigation`、`videoTitle`、`videoCreator`、`videoStats` 是专用角色；可保留紧凑字号与字重。新增角色集中定义。中英文字体保持一致，尊重已有字体合成策略，不在每个页面重复加粗。
+
+## 状态与交互
+
+焦点表示遥控器当前目标，`selected`/`checked` 表示真实业务值；两者必须独立。移动焦点不能自动提交收藏、多选或设置草稿。选中但失焦的选项仍应可辨识；焦点不能依赖选中颜色才看得见。
+
+`enabled = false` 同时阻止遥控器、触屏和语义动作，视觉要清楚表达不可用。提交中由业务层提供 `pending`/`submitting` 状态并禁止重复提交，明确显示进度或“保存中”；失败后恢复可操作状态与错误提示。不能只把透明度调低却保留触控回调。
+
+同一个控件只有一个 TV 焦点节点。不要在可点击 Surface 内再放可聚焦 Checkbox、Switch 或 Button；尾部状态可以是不可交互图标或文字。标准控件内部统一遥控器与触控事件，调用者不再重复叠加 `touchClickable`，避免重复执行。自绘专用控件仍需兼容触屏并保证一次操作只发一次事件。
+
+路由入口沿用 `FocusSaver`。打开模态弹窗时焦点限制在独立窗口内，初始焦点指向可用项，关闭后恢复触发入口；不能用单纯 `AnimatedVisibility` 叠层替代模态焦点隔离。播放器弹出菜单保留已有返回、左右导航与播放控制恢复规则。
+
+收藏分类与收藏夹使用相同的选择状态语义。收藏夹弹窗保持“编辑草稿 → 确认提交”；取消/返回不写入，取消所有选项仍能确认移除收藏。loading、空列表、失败重试、提交中均应有明确内容和可用焦点，且分类标题过长时不能遮挡选中或焦点标识。
+
+## 保留的专用布局和基础控件
+
+允许保留布局，不代表允许复制视觉状态：
+
+| 区域 | 保留理由 | 仍须统一的部分 |
+|---|---|---|
+| 播放器底部信息面板、倍速/画质多列弹出菜单 | 依附播放画面，需要定向展开、专用宽度和返回逻辑 | 选项行、焦点/选中、边框、圆角、文字与动作按钮 |
+| 分集列表、评论、播放列表 | 长列表和多层内容不能套成简单确认对话框 | 弹窗外壳、操作入口、焦点边缘空间 |
+| 主导航、分类侧栏、个人侧栏 | 导航位置、选中路由和焦点恢复有专用语义 | 主题 token、状态区分、触控与单焦点 |
+| 搜索输入 | `OutlinedTextField` 保留 IME、光标、selection、候选词与输入法提交行为 | 主题字体、颜色、边框、外部操作按钮；不得为了外观破坏输入行为 |
+| 播放进度、音量/亮度与字幕预览 | 时间/数值轨道或渲染预览，不能替换成按钮 | token、可读性、方向键/触控操作与状态反馈 |
+
+`Text`、`Icon`、进度指示器、基础输入和非交互 `Surface` 是底层构建块，不按名字一概禁止。`BasicAlertDialog` 是没有默认可视样式的平台窗口壳；设置弹层可保留它的窗口焦点、模态和恢复规则，但同一文件必须使用 `BiliDialogSurface` 统一面板。设计层内部的原生 `Dialog` 同样允许。可点击 `Surface`、`Box`、`Row` 及原生 `Dialog`/`Popup` 需人工检查：如果只是普通动作、选择或确认框，应复用标准组件；只有上述专用行为才保留局部实现。
+
+## 代码走查与审计
+
+运行：
+
+```sh
+python3 scripts/audit_ui_components.py
+python3 scripts/audit_ui_components.py --check
+python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
+```
+
+脚本只扫描 `app/src/main/kotlin/**/app/ui` 的生产 Kotlin，忽略注释、字符串与测试；同一生产文件中的预览代码也接受检查；根据 Material import、import alias 和全限定构造调用报告文件/行号。设计组件内部允许使用底层 Material 实现。输入基础单独列为 `INPUT` 信息项，不令 `--check` 失败。配合 `BiliDialogSurface` 的 `BasicAlertDialog` 列为 `PLATFORM`；缺少共享面板调用时列为 `MISSING_SHARED_SURFACE` 并令检查失败。没有违规时退出 0；裸通用构造调用或禁止的 import 令 `--check` 退出 1。
+
+代码走查必须同时确认：没有新增裸 Material `Button`/`Chip`/`AlertDialog`/`Checkbox`/`RadioButton`/`Slider`/`Switch` 等通用交互；没有通过别名或全限定名绕开设计层；没有新增自绘同款动作/选择行；所有专用布局有上述理由并复用状态 token；disabled/pending 的触控回调被阻止；焦点不穿透、无重复焦点且边缘不裁切。脚本是词法扫描，不替代 Kotlin 编译、语义分析和人工/设备验收，也不能自动证明专用布局视觉一致。
+
+保持最低 Android 9（minSdk 28）。新窗口、模糊或图形 API 高于 28 时必须有版本检查与清晰回退；不为统一视觉提高 minSdk。
+
+## 项目 skill
+
+仓库内的 [biliwave-ui](../.agents/skills/biliwave-ui/SKILL.md) 提供 UI 开发/迁移的选择规则与验证入口，可通过 `$biliwave-ui` 显式调用；组件参数与 token 的唯一来源仍是本项目实现。

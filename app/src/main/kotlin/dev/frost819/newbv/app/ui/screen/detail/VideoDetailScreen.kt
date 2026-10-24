@@ -101,8 +101,6 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.SuggestionChip
-import androidx.tv.material3.SuggestionChipDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -117,6 +115,7 @@ import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.comment.CommentDialogMode
 import dev.frost819.newbv.app.ui.component.comment.CommentsDialog
+import dev.frost819.newbv.app.ui.component.design.BiliSuggestionChip
 import dev.frost819.newbv.app.ui.component.dialog.EpisodeListButton
 import dev.frost819.newbv.app.ui.component.dialog.EpisodeListDialog
 import dev.frost819.newbv.app.ui.component.focusSaverItem
@@ -1093,14 +1092,11 @@ internal fun VideoInfoHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(detail.tags, key = { it.id }) { tag ->
-                    SuggestionChip(
+                    BiliSuggestionChip(
                         onClick = { onClickTag(tag) },
                         modifier =
                             Modifier
-                                .focusSaverItem(focusSaver, "tag_${tag.id}")
-                                .touchClickable(onClick = { onClickTag(tag) }),
-                        scale = SuggestionChipDefaults.scale(focusedScale = 1f),
-                        shape = SuggestionChipDefaults.shape(shape = RoundedCornerShape(50)),
+                                .focusSaverItem(focusSaver, "tag_${tag.id}"),
                     ) {
                         Text(text = tag.name, style = MaterialTheme.typography.labelSmall)
                     }

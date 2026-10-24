@@ -43,11 +43,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.TopNav
 import dev.frost819.newbv.app.ui.component.TopNavItem
+import dev.frost819.newbv.app.ui.component.design.BiliIconButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCardData
@@ -71,7 +71,6 @@ import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.search.SearchResultViewModel
 import dev.frost819.newbv.biliapi.repositories.SearchType
-import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -341,12 +340,11 @@ fun SearchResultContent(
 
         // 覆盖在标题栏上方，不参与标题栏测量，避免改变结果区域高度。
         if (isVideoSearchViaWebApi.value) {
-            IconButton(
+            BiliIconButton(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 16.dp, end = 40.dp)
-                        .touchClickable(onClick = { viewModel.toggleFilter(true) }),
+                        .padding(top = 16.dp, end = 40.dp),
                 onClick = { viewModel.toggleFilter(true) },
             ) {
                 Icon(

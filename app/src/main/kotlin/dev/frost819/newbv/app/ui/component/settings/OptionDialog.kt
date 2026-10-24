@@ -7,17 +7,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import dev.frost819.newbv.app.ui.component.design.BiliDialogSurface
 
 /**
  * 可滚动的真实枚举选项弹层；当前值先聚焦，确认选择后关闭并交还原行焦点。
@@ -64,10 +62,8 @@ internal fun SettingsOptionsDialog(
     val parentWindow = LocalWindowInfo.current
     val maxHeight = with(LocalDensity.current) { (parentWindow.containerSize.height * 0.75f).toDp() }
     BasicAlertDialog(modifier = modifier.padding(vertical = 24.dp), onDismissRequest = onDismiss) {
-        Surface(
+        BiliDialogSurface(
             modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF373534),
         ) {
             SettingsFocusGroup(initialFocusKey = initialFocusKey) {
                 Column(

@@ -1775,3 +1775,9 @@ BVTheme(themeMode = ThemeMode.Dark, density = ..., surfaceColor = Color.Black) {
 注意：`TvSurface` 的 `contentColor` 必须**显式**给 `colorScheme.onSurface`。`SurfaceDefaults.colors` 默认是 `contentColor = contentColorFor(containerColor)`；`ColorScheme.contentColorFor` 只对配色方案中已有的容器色配对，`Color.Black` 配不上会返回 `Unspecified`，composable 版 `contentColorFor` 再用 `takeOrElse { LocalContentColor.current }` 回退到**外层继承**的内容色（浅色 App 主题下是深色文字），叠在黑底上会看不见。原实现 `containerColor = colorScheme.surface` 恰好命中 `surface` 才自动得到 `onSurface`——**改 containerColor 会连带影响 contentColor 的自动配对**。
 
 **备选**：① 在主题内层、content 之前再铺一层黑 Box（局部绕过）；② 让 `TvSurface` 恒透明、背景交给 `MainActivity` 的 `Surface`；③ 拆分"提供配色"与"绘制 Surface"两个 composable（最彻底）。当前只有 `MainActivity` + 两个播放器 Controller 三处调用 `BVTheme`，改动面很小。
+
+## UI 基础组件一致性
+
+新增或调整基础交互时遵循 [UI_COMPONENTS.md](docs/UI_COMPONENTS.md)，按钮、选项、图标按钮及普通弹窗使用 `ui/component/design` 共享组件。尺寸与状态常量集中在 `core/theme/BiliWaveDesign.kt`；不得在业务页面重新引入裸 Material 交互控件来绕开样式。无默认外观的窗口壳可保留，但其内容必须复用 `BiliDialogSurface`；输入法平台控件与专用导航/卡片布局按文档单独走查。提交前运行 `python3 scripts/audit_ui_components.py --check`，CI 同步检查。
+
+项目级 UI skill：[`biliwave-ui`](.agents/skills/biliwave-ui/SKILL.md)。新增、迁移或审查 UI 组件时使用；可显式通过 `$biliwave-ui` 调用，细节以 `docs/UI_COMPONENTS.md` 与实际共享实现为准。

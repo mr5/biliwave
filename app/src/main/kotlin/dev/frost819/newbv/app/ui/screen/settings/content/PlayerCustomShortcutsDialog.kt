@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,16 +30,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcut
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutAction
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutCatalog
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutKeys
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutsStore
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliDialogSurface
+import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
+import dev.frost819.newbv.app.ui.component.settings.SettingListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingsMenuSelectItem
 import dev.frost819.newbv.core.focus.touchClickable
 
@@ -178,11 +177,8 @@ private fun MainStage(
     val maxHeightDp = with(density) { (windowInfo.containerSize.height * 0.7f).toDp() }
 
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
+        BiliDialogSurface(
             modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
@@ -206,19 +202,10 @@ private fun MainStage(
                         }
                     } else {
                         items(shortcuts) { shortcut ->
-                            ListItem(
-                                headlineContent = {
-                                    Text(PlayerCustomShortcutKeys.getDisplayName(shortcut.keyCode))
-                                },
-                                supportingContent = {
-                                    Text(
-                                        PlayerCustomShortcutCatalog
-                                            .getActionDisplayName(shortcut.action),
-                                    )
-                                },
-                                modifier = Modifier.touchClickable(onClick = { onEdit(shortcut) }),
+                            SettingListItem(
+                                title = PlayerCustomShortcutKeys.getDisplayName(shortcut.keyCode),
+                                supportText = PlayerCustomShortcutCatalog.getActionDisplayName(shortcut.action),
                                 onClick = { onEdit(shortcut) },
-                                selected = false,
                             )
                         }
                     }
@@ -227,16 +214,16 @@ private fun MainStage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    BiliButton(
                         onClick = onAdd,
                         modifier = Modifier.touchClickable(onClick = onAdd),
                     ) { Text("添加") }
-                    OutlinedButton(
+                    BiliOutlinedButton(
                         onClick = onClear,
                         enabled = shortcuts.isNotEmpty(),
                         modifier = Modifier.touchClickable(onClick = { if (shortcuts.isNotEmpty()) onClear() }),
                     ) { Text("清空") }
-                    OutlinedButton(
+                    BiliOutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.touchClickable(onClick = onDismiss),
                     ) { Text("关闭") }
@@ -259,11 +246,8 @@ private fun CaptureKeyStage(
     }
 
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
+        BiliDialogSurface(
             modifier = Modifier.fillMaxWidth(0.6f),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
         ) {
             Box(
                 modifier =
@@ -312,11 +296,8 @@ private fun PickActionStage(
     val maxHeightDp = with(density) { (windowInfo.containerSize.height * 0.7f).toDp() }
 
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
+        BiliDialogSurface(
             modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
@@ -348,7 +329,7 @@ private fun PickActionStage(
                 }
                 if (currentShortcut != null) {
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
+                        BiliOutlinedButton(
                             onClick = onRemove,
                             modifier = Modifier.touchClickable(onClick = onRemove),
                         ) { Text("移除绑定") }
@@ -374,11 +355,8 @@ private fun PickActionValueStage(
     val maxHeightDp = with(density) { (windowInfo.containerSize.height * 0.7f).toDp() }
 
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
+        BiliDialogSurface(
             modifier = Modifier.fillMaxWidth(0.9f).wrapContentHeight(),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
@@ -413,11 +391,8 @@ private fun ConfirmClearStage(
     onConfirm: () -> Unit,
 ) {
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
+        BiliDialogSurface(
             modifier = Modifier.fillMaxWidth(0.7f),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
@@ -431,11 +406,11 @@ private fun ConfirmClearStage(
                             .padding(top = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    BiliButton(
                         onClick = onConfirm,
                         modifier = Modifier.touchClickable(onClick = onConfirm),
                     ) { Text("确定") }
-                    OutlinedButton(
+                    BiliOutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.touchClickable(onClick = onDismiss),
                     ) { Text("取消") }

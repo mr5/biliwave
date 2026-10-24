@@ -55,20 +55,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliIconButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.search.SearchKeyword
 import dev.frost819.newbv.app.ui.component.search.SoftKeyboard
 import dev.frost819.newbv.app.viewmodel.search.SearchInputViewModel
-import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.data.datastore.LeftNaviItem
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.launch
@@ -335,23 +333,11 @@ private fun SearchHotwordsColumn(
                 text = "热搜",
                 style = MaterialTheme.typography.titleLarge,
             )
-            IconButton(
-                modifier =
-                    Modifier.touchClickable(
-                        onClick = {
-                            showHotword = !showHotword
-                            Prefs.showHotword = showHotword
-                        },
-                    ),
+            BiliIconButton(
                 onClick = {
                     showHotword = !showHotword
                     Prefs.showHotword = showHotword
                 },
-                colors =
-                    ButtonDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
             ) {
                 if (showHotword) {
                     Icon(
@@ -447,8 +433,7 @@ private fun SearchHistoryColumn(
             )
             Row {
                 if (deleteMode && histories.isNotEmpty()) {
-                    IconButton(
-                        modifier = Modifier.touchClickable(onClick = onDeleteAll),
+                    BiliIconButton(
                         onClick = onDeleteAll,
                     ) {
                         Icon(
@@ -457,8 +442,7 @@ private fun SearchHistoryColumn(
                         )
                     }
                 }
-                IconButton(
-                    modifier = Modifier.touchClickable(onClick = { deleteMode = !deleteMode }),
+                BiliIconButton(
                     onClick = { deleteMode = !deleteMode },
                 ) {
                     if (deleteMode) {

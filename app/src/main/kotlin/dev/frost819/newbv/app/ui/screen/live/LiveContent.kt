@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -56,6 +55,7 @@ import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCardData
@@ -200,13 +200,12 @@ internal fun LiveHomeContent(
                         item(key = "live_follow_status", span = { GridItemSpan(maxLineSpan) }) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("登录后查看关注的直播", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(
+                                BiliButton(
                                     onClick = onLogin,
                                     modifier =
                                         Modifier
                                             .testTag("live_home_login")
-                                            .focusSaverItem(focusSaver, "live_home_login")
-                                            .touchClickable(onClick = onLogin),
+                                            .focusSaverItem(focusSaver, "live_home_login"),
                                 ) { Text("登录") }
                             }
                         }
@@ -280,8 +279,7 @@ internal fun LiveHomeContent(
                         )
                         if (!state.recommendLoading && (state.recommendError || state.recommendItems.isEmpty())) {
                             if (!state.recommendError) Text("暂无直播")
-                            Button(
-                                modifier = Modifier.touchClickable(onReloadFeed),
+                            BiliButton(
                                 onClick = onReloadFeed,
                             ) { Text(if (state.recommendError) "重试" else "刷新") }
                         }

@@ -10,11 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.navigation.LoginRoute
-import dev.frost819.newbv.core.focus.touchClickable
 
 /** 需登录内容的统一入口；按钮支持遥控确认、触摸，并沿用所在页面的焦点恢复。 */
 @Composable
@@ -32,13 +31,12 @@ internal fun LoginRequiredPrompt(
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text(message, color = MaterialTheme.colorScheme.onSurface)
-        Button(
+        BiliButton(
             onClick = onLogin,
             modifier =
                 Modifier
                     .testTag(focusKey)
-                    .focusSaverItem(focusSaver, focusKey)
-                    .touchClickable(onClick = onLogin),
+                    .focusSaverItem(focusSaver, focusKey),
         ) {
             Text("登录")
         }

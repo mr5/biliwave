@@ -37,10 +37,11 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
 import dev.frost819.newbv.app.ui.component.settings.SettingsFocusGroup
 import dev.frost819.newbv.app.ui.component.settings.settingsFocusItem
 import dev.frost819.newbv.core.focus.touchClickable
-import dev.frost819.newbv.core.theme.LocalReduceMotion
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 
 /** Side 的视觉顺序独立于旧枚举编码；全部九类真实设置保留。 */
 internal val sideSettingsCategories =
@@ -135,15 +136,9 @@ private fun SideSettingsButton(
                     role = if (isCategory) Role.Tab else Role.Button
                 }.touchClickable(onClick),
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (LocalReduceMotion.current) 1f else 1.012f),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = Color.White.copy(alpha = 0.12f),
-                contentColor = Color.White.copy(alpha = 0.92f),
-                focusedContainerColor = Color.White,
-                focusedContentColor = Color.Black,
-            ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
+        scale = BiliControlDefaults.focusScale(),
+        colors = BiliControlDefaults.colors(),
     ) {
         Row(
             modifier = Modifier.height(34.dp).padding(horizontal = 12.dp),

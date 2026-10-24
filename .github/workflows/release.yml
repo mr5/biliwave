@@ -43,6 +43,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Validate APK verifier
         run: python3 -m unittest discover -s .github/scripts -p 'test_verify_apk.py'
+      - name: Verify shared UI components
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
+          python3 scripts/audit_ui_components.py --check
       - name: Decode release signing config
         if: env.RELEASE_BUILD == 'true'
         env:

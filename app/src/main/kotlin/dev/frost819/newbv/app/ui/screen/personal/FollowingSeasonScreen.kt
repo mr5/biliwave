@@ -34,13 +34,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
+import dev.frost819.newbv.app.ui.component.design.BiliIconButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videocard.SeasonCard
 import dev.frost819.newbv.app.ui.component.videocard.SeasonCardData
@@ -49,8 +51,6 @@ import dev.frost819.newbv.app.viewmodel.personal.PersonalUiState
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
 import dev.frost819.newbv.biliapi.entity.season.FollowingSeasonStatus
 import dev.frost819.newbv.biliapi.entity.season.FollowingSeasonType
-import dev.frost819.newbv.core.focus.focusInvertedColors
-import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -161,12 +161,11 @@ internal fun FollowingSeasonContent(
                         text = if (state.followingType == FollowingSeasonType.Cinema) "追剧" else "追番",
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    IconButton(
+                    BiliIconButton(
                         onClick = { showFilter = true },
                         modifier =
                             Modifier
-                                .focusSaverItem(focusSaver, "following_filter_${state.followingSection.name}")
-                                .touchClickable(onClick = { showFilter = true }),
+                                .focusSaverItem(focusSaver, "following_filter_${state.followingSection.name}"),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.FilterList,
@@ -320,9 +319,8 @@ private fun FollowingSeasonFilterDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        androidx.tv.material3.Button(
+                        BiliButton(
                             onClick = { onApply(selectedType, selectedStatus) },
-                            modifier = Modifier.touchClickable(onClick = { onApply(selectedType, selectedStatus) }),
                         ) {
                             androidx.tv.material3.Text("确定")
                         }
@@ -342,35 +340,11 @@ private fun FilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    androidx.tv.material3.Surface(
+    BiliChoiceChip(
+        selected = selected,
         onClick = onClick,
-        modifier = Modifier.touchClickable(onClick = onClick),
-        shape =
-            androidx.tv.material3.ClickableSurfaceDefaults.shape(
-                shape =
-                    androidx.compose.foundation.shape
-                        .RoundedCornerShape(50),
-            ),
-        colors =
-            focusInvertedColors(
-                containerColor =
-                    if (selected) {
-                        androidx.tv.material3.MaterialTheme.colorScheme.primary
-                    } else {
-                        androidx.tv.material3.MaterialTheme.colorScheme.surfaceVariant
-                    },
-                contentColor =
-                    if (selected) {
-                        androidx.tv.material3.MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        androidx.tv.material3.MaterialTheme.colorScheme.onSurface
-                    },
-            ),
     ) {
-        androidx.tv.material3.Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        androidx.tv.material3.Text(text = text)
     }
 }
 

@@ -17,16 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Button
-import androidx.tv.material3.FilterChip
-import androidx.tv.material3.FilterChipDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
+import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.biliapi.repositories.SearchFilterDuration
 import dev.frost819.newbv.biliapi.repositories.SearchFilterOrderType
-import dev.frost819.newbv.core.focus.touchClickable
 
 private val orderLabels =
     mapOf(
@@ -95,23 +93,12 @@ fun SearchResultFilter(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         orderLabels.forEach { (order, label) ->
-                            FilterChip(
+                            BiliChoiceChip(
                                 selected = currentOrder == order,
                                 onClick = { currentOrder = order },
-                                modifier = Modifier.touchClickable(onClick = { currentOrder = order }),
-                                colors =
-                                    FilterChipDefaults.colors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    ),
                             ) {
                                 Text(
                                     text = label,
-                                    color =
-                                        if (currentOrder == order) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
                                 )
                             }
                         }
@@ -130,23 +117,12 @@ fun SearchResultFilter(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         durationLabels.forEach { (duration, label) ->
-                            FilterChip(
+                            BiliChoiceChip(
                                 selected = currentDuration == duration,
                                 onClick = { currentDuration = duration },
-                                modifier = Modifier.touchClickable(onClick = { currentDuration = duration }),
-                                colors =
-                                    FilterChipDefaults.colors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    ),
                             ) {
                                 Text(
                                     text = label,
-                                    color =
-                                        if (currentDuration == duration) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
                                 )
                             }
                         }
@@ -157,17 +133,15 @@ fun SearchResultFilter(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    OutlinedButton(
+                    BiliOutlinedButton(
                         onClick = onDismiss,
-                        modifier = Modifier.touchClickable(onClick = onDismiss),
                     ) {
                         Text("取消")
                     }
-                    Button(
+                    BiliButton(
                         modifier =
                             Modifier
-                                .padding(start = 8.dp)
-                                .touchClickable(onClick = { onConfirm(currentOrder, currentDuration) }),
+                                .padding(start = 8.dp),
                         onClick = { onConfirm(currentOrder, currentDuration) },
                     ) {
                         Text("确定")

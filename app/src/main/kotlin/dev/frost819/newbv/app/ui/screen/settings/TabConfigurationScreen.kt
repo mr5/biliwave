@@ -66,10 +66,12 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
 import dev.frost819.newbv.app.ui.component.settings.SettingsFocusGroup
 import dev.frost819.newbv.app.ui.component.settings.settingsFocusItem
 import dev.frost819.newbv.app.ui.screen.main.legacyNavigationTabIds
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.TabConfiguration
 import dev.frost819.newbv.data.datastore.TabGroup
@@ -167,7 +169,7 @@ internal fun TabConfigurationContent(
                         Modifier
                             .fillMaxWidth()
                             .height(33.dp)
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(BiliWaveDesign.RowRadius))
                             .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -352,15 +354,9 @@ private fun TabConfigurationRow(
                     .settingsFocusItem(label)
                     .touchClickable(onClick),
             onClick = onClick,
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-            colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor = Color.White.copy(alpha = 0.12f),
-                    contentColor = Color.White.copy(alpha = 0.92f),
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black,
-                ),
+            colors = BiliControlDefaults.colors(),
         ) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),

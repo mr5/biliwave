@@ -22,7 +22,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
-import androidx.tv.material3.Surface
+import dev.frost819.newbv.app.ui.component.design.BiliIconButton
 import dev.frost819.newbv.core.focus.touchClickable
 
 /**
@@ -84,7 +84,7 @@ fun StepLessMenuItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Surface(
+            BiliIconButton(
                 modifier = Modifier.size(40.dp).testTag("step_less_increment").touchClickable(onClick = increment),
                 onClick = increment,
             ) {
@@ -121,7 +121,7 @@ fun StepLessMenuItem(
                 selected = false,
                 onClick = {},
             )
-            Surface(
+            BiliIconButton(
                 modifier = Modifier.size(40.dp).testTag("step_less_decrement").touchClickable(onClick = decrement),
                 onClick = decrement,
             ) {

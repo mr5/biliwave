@@ -15,12 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -31,7 +31,9 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 
 /**
  * 菜单列表项。
@@ -76,16 +78,9 @@ fun MenuListItem(
                 .onFocusChanged { if (it.hasFocus) onFocus() }
                 .touchClickable(onClick = onClick),
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor =
-                    if (selected) {
-                        MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.4f)
-                    } else {
-                        Color.Transparent
-                    },
-            ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
+        scale = BiliControlDefaults.focusScale(),
+        colors = BiliControlDefaults.colors(selected = selected),
     ) {
         Box {
             Row(

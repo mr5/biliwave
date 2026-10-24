@@ -18,12 +18,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.openLogin
 import dev.frost819.newbv.app.ui.component.videocard.SmallVideoCard
@@ -37,7 +37,6 @@ import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.home.HomeUiState
 import dev.frost819.newbv.app.viewmodel.home.HomeViewModel
 import dev.frost819.newbv.biliapi.entity.user.DynamicUpdatedAuthor
-import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -151,11 +150,9 @@ internal fun DynamicsContent(
                         DynamicUpdatedAuthorsRow(authors, focusSaver, onAuthorClick)
                     }
                     if (state.dynamicAuthorsError) {
-                        Button(
+                        BiliButton(
                             modifier =
-                                Modifier.touchClickable(
-                                    onClick = { if (!state.dynamicAuthorsLoading) onRetryAuthors() },
-                                ),
+                            Modifier,
                             onClick = onRetryAuthors,
                             enabled = !state.dynamicAuthorsLoading,
                         ) {

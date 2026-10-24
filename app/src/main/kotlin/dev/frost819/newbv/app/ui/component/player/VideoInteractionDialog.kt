@@ -34,9 +34,12 @@ import androidx.tv.material3.Text
 import dev.frost819.newbv.app.data.VideoSharedState
 import dev.frost819.newbv.app.ui.component.CoinConfirmationDialog
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
+import dev.frost819.newbv.app.ui.component.design.BiliDialogSurface
 import dev.frost819.newbv.app.ui.state.VideoInteractionAction
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.theme.BVTheme
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 
 /**
  * 播放器视频交互弹窗。
@@ -80,16 +83,9 @@ fun VideoInteractionDialog(
                     .background(Color.Black.copy(alpha = 0.55f)),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                colors =
-                    androidx.tv.material3.SurfaceDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                shape = MaterialTheme.shapes.large,
-            ) {
+            BiliDialogSurface {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(BiliWaveDesign.PanelPadding),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(
@@ -184,11 +180,8 @@ private fun InteractionAction(
         onClick = click,
         onLongClick = longClick,
         shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.medium),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
+        colors = BiliControlDefaults.colors(selected = selected),
+        scale = BiliControlDefaults.focusScale(),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

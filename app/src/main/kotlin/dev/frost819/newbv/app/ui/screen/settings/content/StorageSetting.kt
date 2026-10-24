@@ -2,17 +2,15 @@ package dev.frost819.newbv.app.ui.screen.settings.content
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliDialogSurface
+import dev.frost819.newbv.app.ui.component.design.BiliModalDialog
+import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.ui.component.settings.SettingListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
 import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
@@ -35,7 +34,6 @@ import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.SettingsFocusGroup
 import dev.frost819.newbv.app.ui.component.settings.SettingsMenuSelectItem
 import dev.frost819.newbv.app.util.CacheManager
-import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.log.CrashHandler
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -188,14 +186,11 @@ private fun ThresholdOptionDialog(
         modifier = Modifier.padding(vertical = 24.dp),
         onDismissRequest = onDismiss,
     ) {
-        Surface(
+        BiliDialogSurface(
             modifier =
                 Modifier
                     .fillMaxWidth(0.9f)
                     .wrapContentHeight(),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
         ) {
             SettingsFocusGroup(
                 initialFocusKey =
@@ -243,25 +238,12 @@ private fun ConfirmClearDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
-        text = { Text(text = "将释放 ${size / CacheManager.BYTES_PER_MB} MB 空间") },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                modifier = Modifier.touchClickable(onClick = onConfirm),
-            ) {
-                Text(text = "确定")
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                modifier = Modifier.touchClickable(onClick = onDismiss),
-            ) {
-                Text(text = "取消")
-            }
-        },
-    )
+    BiliModalDialog(onDismissRequest = onDismiss) {
+        Text(text = title)
+        Text(text = "将释放 ${size / CacheManager.BYTES_PER_MB} MB 空间")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BiliOutlinedButton(onClick = onDismiss) { Text(text = "取消") }
+            BiliButton(onClick = onConfirm) { Text(text = "确定") }
+        }
+    }
 }

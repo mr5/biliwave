@@ -13,11 +13,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
-import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.data.db.entity.UserEntity
 
 /**
@@ -33,12 +32,11 @@ internal fun UserSelectCard(
     alpha: Float,
     onClick: () -> Unit,
 ) {
-    Button(
+    BiliButton(
         onClick = onClick,
         modifier =
             Modifier
-                .alpha(alpha)
-                .touchClickable(onClick = onClick),
+                .alpha(alpha),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowDropUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.design.BiliModalDialog
 import dev.frost819.newbv.app.ui.component.settings.OptionDialog
 import dev.frost819.newbv.app.ui.component.settings.SettingListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
@@ -240,74 +240,72 @@ private fun UIDensityDialog(
     onDensityChange: (Float) -> Unit,
 ) {
     if (show) {
-        AlertDialog(
+        BiliModalDialog(
             modifier = modifier,
-            onDismissRequest = { onHideDialog() },
-            title = { Text(text = "界面缩放") },
-            text = {
-                val focusRequester = remember { FocusRequester() }
-                val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-                LaunchedEffect(Unit) {
-                    androidx.compose.runtime
-                        .snapshotFlow { windowInfo.isWindowFocused }
-                        .first { it }
-                    var accepted = false
-                    while (!accepted) {
-                        androidx.compose.runtime.withFrameNanos { }
-                        accepted = runCatching { focusRequester.requestFocus() }.getOrDefault(false)
-                    }
+            onDismissRequest = onHideDialog,
+        ) {
+            Text(text = "界面缩放")
+            val focusRequester = remember { FocusRequester() }
+            val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime
+                    .snapshotFlow { windowInfo.isWindowFocused }
+                    .first { it }
+                var accepted = false
+                while (!accepted) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    accepted = runCatching { focusRequester.requestFocus() }.getOrDefault(false)
                 }
-                Column(
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .focusRequester(focusRequester)
+                        .focusable()
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent {
+                            if ((it.key == Key.DirectionUp || it.key == Key.DirectionDown) &&
+                                it.type == KeyEventType.KeyDown
+                            ) {
+                                var newDensity =
+                                    if (it.key == Key.DirectionUp) {
+                                        density + 0.1f
+                                    } else {
+                                        density - 0.1f
+                                    }
+                                newDensity = (newDensity * 10).roundToInt() / 10f
+                                onDensityChange(newDensity.coerceIn(0.5f, 5f))
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
                     modifier =
-                        Modifier
-                            .focusRequester(focusRequester)
-                            .focusable()
-                            .fillMaxWidth()
-                            .onPreviewKeyEvent {
-                                if ((it.key == Key.DirectionUp || it.key == Key.DirectionDown) &&
-                                    it.type == KeyEventType.KeyDown
-                                ) {
-                                    var newDensity =
-                                        if (it.key == Key.DirectionUp) {
-                                            density + 0.1f
-                                        } else {
-                                            density - 0.1f
-                                        }
-                                    newDensity = (newDensity * 10).roundToInt() / 10f
-                                    onDensityChange(newDensity.coerceIn(0.5f, 5f))
-                                    true
-                                } else {
-                                    false
-                                }
-                            },
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        Modifier.clickable {
+                            var newDensity = density + 0.1f
+                            newDensity = (newDensity * 10).roundToInt() / 10f
+                            onDensityChange(newDensity.coerceIn(0.5f, 5f))
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier.clickable {
-                                var newDensity = density + 0.1f
-                                newDensity = (newDensity * 10).roundToInt() / 10f
-                                onDensityChange(newDensity.coerceIn(0.5f, 5f))
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(imageVector = Icons.Rounded.ArrowDropUp, contentDescription = "增加")
-                    }
-                    Text(text = "$density")
-                    Box(
-                        modifier =
-                            Modifier.clickable {
-                                var newDensity = density - 0.1f
-                                newDensity = (newDensity * 10).roundToInt() / 10f
-                                onDensityChange(newDensity.coerceIn(0.5f, 5f))
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(imageVector = Icons.Rounded.ArrowDropDown, contentDescription = "减少")
-                    }
+                    Icon(imageVector = Icons.Rounded.ArrowDropUp, contentDescription = "增加")
                 }
-            },
-            confirmButton = {},
-        )
+                Text(text = "$density")
+                Box(
+                    modifier =
+                        Modifier.clickable {
+                            var newDensity = density - 0.1f
+                            newDensity = (newDensity * 10).roundToInt() / 10f
+                            onDensityChange(newDensity.coerceIn(0.5f, 5f))
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(imageVector = Icons.Rounded.ArrowDropDown, contentDescription = "减少")
+                }
+            }
+        }
     }
 }

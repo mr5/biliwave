@@ -1,0 +1,513 @@
+[
+  {
+    "name": "dev.frost819.newbv.app.ui.navigation.VideoCardDataTest",
+    "tests": "5",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.util.PlaybackSelectionTest",
+    "tests": "16",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.data.AuthDataTest",
+    "tests": "6",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.comment.CommentViewModelTest",
+    "tests": "12",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.user.UserSpaceViewModelTest",
+    "tests": "20",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.component.settings.UpdateStatusTest",
+    "tests": "2",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutsStoreTest",
+    "tests": "12",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.VideoListViewModelTest",
+    "tests": "17",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.pgc.PgcBrowseRoutesTest",
+    "tests": "3",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.live.LivePlayerViewModelTest",
+    "tests": "5",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.detail.DetailAmbientPaletteTest",
+    "tests": "5",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.PlayerViewModelTest",
+    "tests": "134",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.SubtitleAutoSelectionTest",
+    "tests": "4",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutsTest",
+    "tests": "18",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.home.HomeViewModelTest",
+    "tests": "41",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.user.FollowViewModelTest",
+    "tests": "13",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.util.FormatExtTest",
+    "tests": "10",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.main.MainSectionTest",
+    "tests": "7",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.entity.player.VideoAspectRatioTest",
+    "tests": "9",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.settings.SettingsMenuNavItemTest",
+    "tests": "4",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.detail.VideoDetailViewModelTest",
+    "tests": "36",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.settings.SideSettingsOrderTest",
+    "tests": "1",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.PlayerMenuViewModelTest",
+    "tests": "11",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.course.CoursePlaybackRouteTest",
+    "tests": "2",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.entity.player.shortcut.PgcUnsupportedShortcutActionsTest",
+    "tests": "2",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.settings.LogViewerViewModelTest",
+    "tests": "12",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.personal.PersonalViewModelTest",
+    "tests": "44",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.search.SearchSubmissionPolicyTest",
+    "tests": "6",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.live.LiveHomeViewModelTest",
+    "tests": "19",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.network.entity.GithubReleaseTest",
+    "tests": "15",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.DanmakuViewModelTest",
+    "tests": "49",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.state.player.PlayerUiStateTest",
+    "tests": "4",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.personal.AccountCountFormatTest",
+    "tests": "2",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.util.FrameRateFilterTest",
+    "tests": "8",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.user.UserSwitchViewModelTest",
+    "tests": "4",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.pgc.PgcTimelineViewModelTest",
+    "tests": "8",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.login.LoginViewModelTest",
+    "tests": "16",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.di.PlayerModuleTest",
+    "tests": "2",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.live.LiveAreaListViewModelTest",
+    "tests": "3",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.component.comment.FormatCommentRelativeTimeTest",
+    "tests": "3",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.component.settings.EnumDisplayNamesTest",
+    "tests": "18",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.ContinuousPlaybackPolicyTest",
+    "tests": "9",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.course.CourseDetailViewModelTest",
+    "tests": "6",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.user.UserViewModelTest",
+    "tests": "5",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.pgc.SeasonDetailViewModelTest",
+    "tests": "20",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.search.SearchKeywordSyncTest",
+    "tests": "4",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.data.AccountRepositoryImplTest",
+    "tests": "32",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.data.VideoInfoRepositoryTest",
+    "tests": "32",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.SubtitleViewModelTest",
+    "tests": "29",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.util.VideoCapabilityTest",
+    "tests": "11",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.main.MainSectionConfirmationTest",
+    "tests": "3",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.network.HttpServerTest",
+    "tests": "17",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.search.SearchInputViewModelTest",
+    "tests": "16",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.navigation.RoutesTest",
+    "tests": "16",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.search.SearchResultViewModelTest",
+    "tests": "21",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.component.TabDoubleActivationTest",
+    "tests": "6",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.detail.DetailAuthorSubtitleTest",
+    "tests": "3",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModelTest",
+    "tests": "14",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.component.TvGridScrollDistanceTest",
+    "tests": "7",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.component.TvIconsTest",
+    "tests": "4",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.personal.PersonalVipBadgeTest",
+    "tests": "2",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.entity.player.VideoListItemTest",
+    "tests": "8",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.course.MyCoursesViewModelTest",
+    "tests": "9",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.personal.PersonalSectionOrderTest",
+    "tests": "2",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.util.CacheManagerTest",
+    "tests": "13",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.detail.DetailPlaybackHistoryTest",
+    "tests": "6",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.util.PlayerConstantsTest",
+    "tests": "7",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.pgc.PgcViewModelTest",
+    "tests": "19",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutCatalogTest",
+    "tests": "13",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.screen.detail.DetailAmbientBackdropTest",
+    "tests": "5",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.navigation.CarouselNavigationTest",
+    "tests": "7",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.pgc.PgcIndexViewModelTest",
+    "tests": "6",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.ugc.UgcViewModelTest",
+    "tests": "14",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  }
+]

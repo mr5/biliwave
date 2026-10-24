@@ -40,12 +40,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaEntrance
 import dev.frost819.newbv.biliapi.http.entity.live.LiveAreaParent
@@ -153,13 +153,13 @@ internal fun LiveAreaSelector(
                             }
                         recommendedAreas.isEmpty() ->
                             item(key = "recommend_retry") {
-                                Button(
+                                BiliButton(
                                     onClick = onRetryRecommended,
                                     modifier =
                                         Modifier
                                             .testTag(
                                                 "live_recommended_retry",
-                                            ).touchClickable(onRetryRecommended),
+                                            ),
                                 ) { Text(if (recommendedAreasError) "推荐分类加载失败，重试" else "暂无推荐分类，重试") }
                             }
                     }
@@ -174,13 +174,13 @@ internal fun LiveAreaSelector(
                     }
                     if (recommendedAreasError && recommendedAreas.isNotEmpty()) {
                         item(key = "recommend_retry") {
-                            Button(
+                            BiliButton(
                                 onClick = onRetryRecommended,
                                 modifier =
                                     Modifier
                                         .testTag(
                                             "live_recommended_retry",
-                                        ).touchClickable(onRetryRecommended),
+                                        ),
                             ) { Text("推荐分类更新失败，重试") }
                         }
                     }

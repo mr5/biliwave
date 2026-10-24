@@ -1,0 +1,19 @@
+[
+  "dev.frost819.newbv.app.ui.component.design.BiliControlsTest",
+  "dev.frost819.newbv.app.ui.component.FavoriteFolderDialogTest",
+  "dev.frost819.newbv.app.ui.component.player.VideoInteractionDialogTest",
+  "dev.frost819.newbv.app.ui.screen.detail.VideoInfoHeaderTest",
+  "dev.frost819.newbv.app.ui.component.videocard.SmallVideoCardTest",
+  "dev.frost819.newbv.app.ui.screen.search.SearchInputColumnTest",
+  "dev.frost819.newbv.app.ui.screen.personal.FollowingSeasonContentTest",
+  "dev.frost819.newbv.app.ui.screen.settings.AppearanceSettingsTest",
+  "dev.frost819.newbv.app.ui.screen.settings.SettingsBrowserTest",
+  "dev.frost819.newbv.app.ui.screen.settings.SideSettingsBrowserTest",
+  "dev.frost819.newbv.app.ui.screen.settings.PlaybackResetSettingsTest",
+  "dev.frost819.newbv.app.ui.screen.settings.PlaybackSpeedSettingsTest",
+  "dev.frost819.newbv.app.ui.screen.settings.DanmakuSettingsTest",
+  "dev.frost819.newbv.app.ui.component.player.menu.component.MenuListItemTest",
+  "dev.frost819.newbv.app.ui.component.player.menu.component.MenuRemoteFocusTest",
+  "dev.frost819.newbv.app.ui.component.player.menu.MenuControllerPopupTest",
+  "dev.frost819.newbv.app.ui.component.player.menu.LiveMenuControllerTest"
+]

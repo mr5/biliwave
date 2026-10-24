@@ -44,11 +44,11 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliIconButton
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.interaction.InputMethod
 import dev.frost819.newbv.core.interaction.currentInputMethod
@@ -145,24 +145,17 @@ fun SmallVideoCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     onRemoveWatchLater?.let { action ->
-                        IconButton(
+                        BiliIconButton(
                             onClick = {
                                 if (!isTouchMode && !releaseLongPress) {
                                     releaseLongPress = true
-                                    return@IconButton
+                                    return@BiliIconButton
                                 }
                                 action()
                             },
                             modifier =
                                 Modifier
-                                    .focusRequester(firstButtonRequester)
-                                    .touchClickable(onClick = {
-                                        if (!isTouchMode && !releaseLongPress) {
-                                            releaseLongPress = true
-                                        } else {
-                                            action()
-                                        }
-                                    }),
+                                    .focusRequester(firstButtonRequester),
                         ) {
                             Icon(
                                 imageVector = TvIcons.Trash,
@@ -173,11 +166,11 @@ fun SmallVideoCard(
 
                     onAddWatchLater?.let { action ->
                         val addIsFirst = onRemoveWatchLater == null
-                        IconButton(
+                        BiliIconButton(
                             onClick = {
                                 if (!isTouchMode && addIsFirst && !releaseLongPress) {
                                     releaseLongPress = true
-                                    return@IconButton
+                                    return@BiliIconButton
                                 }
                                 action()
                             },
@@ -185,21 +178,8 @@ fun SmallVideoCard(
                                 if (addIsFirst) {
                                     Modifier
                                         .focusRequester(firstButtonRequester)
-                                        .touchClickable(onClick = {
-                                            if (!isTouchMode && addIsFirst && !releaseLongPress) {
-                                                releaseLongPress = true
-                                            } else {
-                                                action()
-                                            }
-                                        })
                                 } else {
-                                    Modifier.touchClickable(onClick = {
-                                        if (!isTouchMode && addIsFirst && !releaseLongPress) {
-                                            releaseLongPress = true
-                                        } else {
-                                            action()
-                                        }
-                                    })
+                                    Modifier
                                 },
                         ) {
                             Icon(
@@ -211,11 +191,11 @@ fun SmallVideoCard(
 
                     onGoToDetailPage?.let { action ->
                         val detailIsFirst = onRemoveWatchLater == null && onAddWatchLater == null
-                        IconButton(
+                        BiliIconButton(
                             onClick = {
                                 if (!isTouchMode && detailIsFirst && !releaseLongPress) {
                                     releaseLongPress = true
-                                    return@IconButton
+                                    return@BiliIconButton
                                 }
                                 action()
                             },
@@ -223,21 +203,8 @@ fun SmallVideoCard(
                                 if (detailIsFirst) {
                                     Modifier
                                         .focusRequester(firstButtonRequester)
-                                        .touchClickable(onClick = {
-                                            if (!isTouchMode && detailIsFirst && !releaseLongPress) {
-                                                releaseLongPress = true
-                                            } else {
-                                                action()
-                                            }
-                                        })
                                 } else {
-                                    Modifier.touchClickable(onClick = {
-                                        if (!isTouchMode && detailIsFirst && !releaseLongPress) {
-                                            releaseLongPress = true
-                                        } else {
-                                            action()
-                                        }
-                                    })
+                                    Modifier
                                 },
                         ) {
                             Icon(
@@ -252,11 +219,11 @@ fun SmallVideoCard(
                             onRemoveWatchLater == null &&
                                 onAddWatchLater == null &&
                                 onGoToDetailPage == null
-                        IconButton(
+                        BiliIconButton(
                             onClick = {
                                 if (!isTouchMode && upIsFirst && !releaseLongPress) {
                                     releaseLongPress = true
-                                    return@IconButton
+                                    return@BiliIconButton
                                 }
                                 action()
                             },
@@ -264,21 +231,8 @@ fun SmallVideoCard(
                                 if (upIsFirst) {
                                     Modifier
                                         .focusRequester(firstButtonRequester)
-                                        .touchClickable(onClick = {
-                                            if (!isTouchMode && upIsFirst && !releaseLongPress) {
-                                                releaseLongPress = true
-                                            } else {
-                                                action()
-                                            }
-                                        })
                                 } else {
-                                    Modifier.touchClickable(onClick = {
-                                        if (!isTouchMode && upIsFirst && !releaseLongPress) {
-                                            releaseLongPress = true
-                                        } else {
-                                            action()
-                                        }
-                                    })
+                                    Modifier
                                 },
                         ) {
                             Icon(

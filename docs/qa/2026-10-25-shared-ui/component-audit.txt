@@ -1,0 +1,11 @@
+app/src/main/kotlin/dev/frost819/newbv/app/ui/component/settings/OptionDialog.kt:64: PLATFORM androidx.compose.material3.BasicAlertDialog
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt:236: INPUT androidx.compose.material3.OutlinedTextField
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/PlaybackResetDialog.kt:55: PLATFORM androidx.compose.material3.BasicAlertDialog
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/PlayerCustomShortcutsDialog.kt:179: PLATFORM androidx.compose.material3.BasicAlertDialog
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/PlayerCustomShortcutsDialog.kt:248: PLATFORM androidx.compose.material3.BasicAlertDialog
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/PlayerCustomShortcutsDialog.kt:298: PLATFORM androidx.compose.material3.BasicAlertDialog
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/PlayerCustomShortcutsDialog.kt:357: PLATFORM androidx.compose.material3.BasicAlertDialog
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/PlayerCustomShortcutsDialog.kt:393: PLATFORM androidx.compose.material3.BasicAlertDialog
+app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/StorageSetting.kt:185: PLATFORM androidx.compose.material3.BasicAlertDialog
+Raw controls/imports: 0; platform inputs: 1; shared-surface window shells: 8.
+Surface/Dialog/Popup and custom focus layouts: review docs/UI_COMPONENTS.md manually.

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,17 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
-import androidx.tv.material3.Button
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.network.GithubApi
 import dev.frost819.newbv.app.network.entity.GithubRelease
 import dev.frost819.newbv.app.network.entity.selectUpdateAsset
 import dev.frost819.newbv.app.network.entity.versionCode
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliModalDialog
+import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.util.CacheManager
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.log.Loggers
@@ -199,7 +198,7 @@ fun UpdateDialog(
     }
 
     if (show) {
-        AlertDialog(
+        UpdateDialogPanel(
             modifier = modifier.width(400.dp),
             onDismissRequest = onHideDialog,
             title = {
@@ -281,7 +280,7 @@ fun UpdateDialog(
                     -> {}
 
                     UpdateStatus.Ready -> {
-                        Button(
+                        BiliButton(
                             onClick = startUpdate,
                             modifier = Modifier.touchClickable(onClick = startUpdate),
                         ) {
@@ -290,7 +289,7 @@ fun UpdateDialog(
                     }
 
                     UpdateStatus.InstallPermissionRequired -> {
-                        Button(
+                        BiliButton(
                             onClick = retryInstall,
                             modifier = Modifier.touchClickable(onClick = retryInstall),
                         ) {
@@ -299,7 +298,7 @@ fun UpdateDialog(
                     }
 
                     UpdateStatus.InstallError, UpdateStatus.DownloadError, UpdateStatus.CheckError -> {
-                        Button(
+                        BiliButton(
                             onClick = checkUpdate,
                             modifier = Modifier.touchClickable(onClick = checkUpdate),
                         ) {
@@ -309,7 +308,7 @@ fun UpdateDialog(
                 }
             },
             dismissButton = {
-                OutlinedButton(
+                BiliOutlinedButton(
                     enabled =
                         updateStatus !in
                             setOf(
@@ -343,7 +342,6 @@ fun UpdateDialog(
                     )
                 }
             },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
         )
     }
 }
@@ -404,7 +402,7 @@ private fun PrivateReleaseDialog(
                 context.startActivity(Intent(Intent.ACTION_VIEW, GithubApi.releasesUrl.toUri()))
             }.isFailure
     }
-    AlertDialog(
+    UpdateDialogPanel(
         modifier = modifier.width(480.dp),
         onDismissRequest = onHideDialog,
         title = { Text("GitHub Releases") },
@@ -430,14 +428,34 @@ private fun PrivateReleaseDialog(
             }
         },
         confirmButton = {
-            Button(onClick = openReleases, modifier = Modifier.touchClickable(onClick = openReleases)) {
+            BiliButton(onClick = openReleases, modifier = Modifier.touchClickable(onClick = openReleases)) {
                 Text("打开发布页面")
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onHideDialog, modifier = Modifier.touchClickable(onClick = onHideDialog)) {
+            BiliOutlinedButton(onClick = onHideDialog, modifier = Modifier.touchClickable(onClick = onHideDialog)) {
                 Text("关闭")
             }
         },
     )
+}
+
+/** 保留更新状态与安装操作的内容槽，统一使用应用的模态面板与按钮间距。 */
+@Composable
+private fun UpdateDialogPanel(
+    modifier: Modifier = Modifier,
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+) {
+    BiliModalDialog(onDismissRequest = onDismissRequest, modifier = modifier) {
+        title()
+        text()
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            dismissButton()
+            confirmButton()
+        }
+    }
 }

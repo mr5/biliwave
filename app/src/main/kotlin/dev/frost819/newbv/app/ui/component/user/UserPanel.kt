@@ -23,15 +23,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.R
 import dev.frost819.newbv.app.data.AccountUiState
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.viewmodel.user.UserViewModel
-import dev.frost819.newbv.core.focus.touchClickable
 
 /**
  * 用户信息面板。
@@ -143,9 +142,8 @@ private fun UserPanelContent(
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(
+                BiliButton(
                     onClick = onToggleIncognito,
-                    modifier = Modifier.touchClickable(onClick = onToggleIncognito),
                 ) {
                     Text(
                         text =
@@ -153,16 +151,14 @@ private fun UserPanelContent(
                                 if (uiState.incognitoMode) "：开" else "：关",
                     )
                 }
-                Button(
+                BiliButton(
                     onClick = onGoUserSwitch,
-                    modifier = Modifier.touchClickable(onClick = onGoUserSwitch),
                 ) {
                     Text(text = stringResource(R.string.user_panel_account))
                 }
                 if (uiState.isLogin) {
-                    Button(
+                    BiliButton(
                         onClick = onGoFollowList,
-                        modifier = Modifier.touchClickable(onClick = onGoFollowList),
                     ) {
                         Text(text = "关注列表")
                     }

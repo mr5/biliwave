@@ -1,0 +1,4 @@
+interface:
+  display_name: "BiliWave UI 组件规范"
+  short_description: "统一 BiliWave TV 组件、焦点状态与代码审计，迁移遗留 UI"
+  default_prompt: "使用 $biliwave-ui 按项目规范实现或审查本次 UI 改动。"

@@ -26,6 +26,7 @@ import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
+import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videocard.SmallVideoCard
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
@@ -35,8 +36,6 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
-import dev.frost819.newbv.core.focus.focusInvertedColors
-import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -103,41 +102,15 @@ fun FavoriteScreen(
             ) {
                 items(state.favoriteFolders.size) { index ->
                     val folder = state.favoriteFolders[index]
-                    androidx.tv.material3.Surface(
+                    BiliChoiceChip(
+                        selected = state.currentFolderId == folder.id,
                         onClick = {
                             refreshRegistry?.cancel()
                             viewModel.loadFavoriteItems(folder.id, forceRefresh = true)
                         },
-                        modifier =
-                            Modifier.touchClickable(onClick = {
-                                refreshRegistry?.cancel()
-                                viewModel.loadFavoriteItems(folder.id, forceRefresh = true)
-                            }),
-                        shape =
-                            androidx.tv.material3.ClickableSurfaceDefaults.shape(
-                                shape =
-                                    androidx.compose.foundation.shape
-                                        .RoundedCornerShape(50),
-                            ),
-                        colors =
-                            focusInvertedColors(
-                                containerColor =
-                                    if (state.currentFolderId == folder.id) {
-                                        androidx.tv.material3.MaterialTheme.colorScheme.primary
-                                    } else {
-                                        androidx.tv.material3.MaterialTheme.colorScheme.surface
-                                    },
-                                contentColor =
-                                    if (state.currentFolderId == folder.id) {
-                                        androidx.tv.material3.MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        androidx.tv.material3.MaterialTheme.colorScheme.onSurface
-                                    },
-                            ),
                     ) {
                         androidx.tv.material3.Text(
                             text = "${folder.title} (${folder.mediaCount})",
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             style = androidx.tv.material3.MaterialTheme.typography.labelLarge,
                         )
                     }

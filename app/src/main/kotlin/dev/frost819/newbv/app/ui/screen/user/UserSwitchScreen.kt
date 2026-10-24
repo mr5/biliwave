@@ -31,18 +31,18 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Button
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
-import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.R
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliIconButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.viewmodel.user.UserSwitchViewModel
+import dev.frost819.newbv.core.focus.focusInvertedColors
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.data.db.entity.UserEntity
 
@@ -107,12 +107,11 @@ fun UserSwitchScreen(
                             style = MaterialTheme.typography.headlineMedium,
                         )
                         Spacer(modifier = Modifier.height(24.dp))
-                        Button(
+                        BiliButton(
                             onClick = onNavigateLogin,
                             modifier =
                                 Modifier
-                                    .focusSaverItem(focusSaver, "add_user_empty")
-                                    .touchClickable(onClick = onNavigateLogin),
+                                    .focusSaverItem(focusSaver, "add_user_empty"),
                         ) {
                             Text(text = stringResource(R.string.user_switch_add))
                         }
@@ -179,19 +178,9 @@ private fun UserListItem(
                     .touchClickable(onClick = onClick),
             onClick = onClick,
             colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor =
-                        if (isCurrentUser) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                    contentColor =
-                        if (isCurrentUser) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                focusInvertedColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
         ) {
             Row(
@@ -236,16 +225,15 @@ private fun UserListItem(
                         Text(
                             text = stringResource(R.string.user_switch_current),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
             }
         }
 
-        IconButton(
+        BiliIconButton(
             onClick = onDelete,
-            modifier = Modifier.touchClickable(onClick = onDelete),
+            modifier = Modifier,
         ) {
             Icon(
                 imageVector = Icons.Default.Delete,
@@ -263,9 +251,9 @@ private fun AddUserButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Button(
+    BiliButton(
         onClick = onClick,
-        modifier = modifier.touchClickable(onClick = onClick),
+        modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

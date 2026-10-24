@@ -68,10 +68,12 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
 import dev.frost819.newbv.app.viewmodel.player.VideoPlayerMenuNavItem
 import dev.frost819.newbv.biliapi.repositories.LivePlayLine
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 import dev.frost819.newbv.danmaku.config.DanmakuState
 import kotlinx.coroutines.flow.first
 
@@ -304,15 +306,18 @@ fun LiveMenuController(
                         Modifier
                             .width(220.dp)
                             .testTag("live_settings_popup")
-                            .shadow(18.dp, RoundedCornerShape(26.dp))
-                            .clip(RoundedCornerShape(26.dp))
+                            .shadow(18.dp, RoundedCornerShape(BiliWaveDesign.PanelRadius))
+                            .clip(RoundedCornerShape(BiliWaveDesign.PanelRadius))
                             .background(Color(0xFF737373).copy(alpha = 0.72f))
                             .background(
                                 Brush.verticalGradient(
                                     listOf(Color.White.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.08f)),
                                 ),
-                            ).border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp))
-                            .padding(7.dp)
+                            ).border(
+                                0.5.dp,
+                                Color.White.copy(alpha = 0.18f),
+                                RoundedCornerShape(BiliWaveDesign.PanelRadius),
+                            ).padding(7.dp)
                             .onPreviewKeyEvent { event ->
                                 when (event.key) {
                                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> onPlaybackKeyEvent(event)
@@ -420,15 +425,9 @@ private fun LiveMenuRow(
                         else -> false
                     }
                 }.touchClickable(option.onClick),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
-                contentColor = Color.White,
-                focusedContainerColor = Color.White,
-                focusedContentColor = Color(0xFF171717),
-            ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
+        colors = BiliControlDefaults.colors(),
+        scale = BiliControlDefaults.focusScale(),
     ) {
         Row(
             Modifier.height(34.dp).padding(horizontal = 12.dp),

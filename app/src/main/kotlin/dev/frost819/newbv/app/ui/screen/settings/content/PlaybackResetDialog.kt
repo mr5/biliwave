@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,12 +27,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliDialogSurface
 import dev.frost819.newbv.app.ui.component.settings.SettingsFocusGroup
 import dev.frost819.newbv.app.ui.component.settings.settingsFocusItem
-import dev.frost819.newbv.core.focus.touchClickable
-import androidx.tv.material3.Surface as TvSurface
 
 /** 本页恢复确认窗口：初次取消优先，已提交等待期间保留模态隔离，失败可重试。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,10 +57,8 @@ internal fun PlaybackResetDialog(
         onDismissRequest = { if (!pending) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !pending, dismissOnClickOutside = !pending),
     ) {
-        Surface(
+        BiliDialogSurface(
             modifier = Modifier.fillMaxWidth(0.9f),
-            shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF373534),
         ) {
             SettingsFocusGroup(
                 initialFocusKey = "取消",
@@ -139,30 +134,11 @@ private fun PlaybackResetButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    TvSurface(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .testTag(tag)
-                .settingsFocusItem(label)
-                .then(if (enabled) Modifier.touchClickable(onClick = onClick) else Modifier),
+    BiliButton(
+        modifier = Modifier.fillMaxWidth().testTag(tag).settingsFocusItem(label),
         enabled = enabled,
-        onClick = { if (enabled) onClick() },
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = Color.White.copy(alpha = 0.12f),
-                contentColor = Color.White.copy(alpha = 0.92f),
-                focusedContainerColor = Color.White,
-                focusedContentColor = Color.Black,
-            ),
+        onClick = onClick,
     ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-        )
+        Text(label)
     }
 }

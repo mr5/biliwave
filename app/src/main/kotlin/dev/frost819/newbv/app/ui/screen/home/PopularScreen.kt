@@ -36,12 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videocard.SmallVideoCard
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
@@ -54,7 +54,6 @@ import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.home.HomeViewModel
 import dev.frost819.newbv.biliapi.entity.rank.PopularSource
 import dev.frost819.newbv.biliapi.entity.rank.PopularSourceGroup
-import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -280,20 +279,18 @@ private fun PopularVideoGrid(
                 ListFooterTip(isLoading, isError, hasMore, items.isEmpty())
                 when {
                     isError && !isLoading ->
-                        Button(
+                        BiliButton(
                             modifier =
-                                (if (items.isEmpty()) Modifier.focusRequester(visibleCardRequester) else Modifier)
-                                    .touchClickable(onClick = onLoadMore),
+                                (if (items.isEmpty()) Modifier.focusRequester(visibleCardRequester) else Modifier),
                             onClick = onLoadMore,
                         ) { Text("重试") }
                     items.isEmpty() && !isLoading -> {
                         if (!hasMore) Text("暂无内容")
                         // 服务端页可能仅含过滤卡；还有游标时保留真实继续加载入口。
-                        Button(
+                        BiliButton(
                             modifier =
                                 Modifier
-                                    .focusRequester(visibleCardRequester)
-                                    .touchClickable(onClick = if (hasMore) onLoadMore else onRefresh),
+                                    .focusRequester(visibleCardRequester),
                             onClick = if (hasMore) onLoadMore else onRefresh,
                         ) { Text(if (hasMore) "继续加载" else "刷新") }
                     }
