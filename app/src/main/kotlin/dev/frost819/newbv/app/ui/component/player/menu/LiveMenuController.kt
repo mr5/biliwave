@@ -426,8 +426,8 @@ private fun LiveMenuRow(
                     }
                 }.touchClickable(option.onClick),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
-        colors = BiliControlDefaults.colors(),
-        scale = BiliControlDefaults.focusScale(),
+        colors = BiliControlDefaults.overlayColors(),
+        scale = BiliControlDefaults.overlayScale(),
     ) {
         Row(
             Modifier.height(34.dp).padding(horizontal = 12.dp),

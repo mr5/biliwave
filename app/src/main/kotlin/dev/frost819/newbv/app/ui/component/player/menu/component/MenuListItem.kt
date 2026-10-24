@@ -79,8 +79,8 @@ fun MenuListItem(
                 .touchClickable(onClick = onClick),
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
-        scale = BiliControlDefaults.focusScale(),
-        colors = BiliControlDefaults.colors(selected = selected),
+        scale = BiliControlDefaults.overlayScale(),
+        colors = BiliControlDefaults.overlayColors(selected = selected),
     ) {
         Box {
             Row(

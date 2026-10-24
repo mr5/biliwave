@@ -90,6 +90,28 @@ object BiliControlDefaults {
     fun focusScale(): ClickableSurfaceScale =
         ClickableSurfaceDefaults.scale(focusedScale = if (LocalReduceMotion.current) 1f else BiliWaveDesign.FocusScale)
 
+    /**
+     * 播放器透明胶囊：未聚焦不额外铺底，白色焦点独立于当前值的勾选标记。
+     * selected 只供旧多列菜单的当前栏目保留轻量底色，普通浮层行不传入该值。
+     */
+    @Composable
+    fun overlayColors(selected: Boolean = false): ClickableSurfaceColors =
+        ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color(0xFF171717),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color.White.copy(alpha = BiliWaveDesign.DisabledAlpha),
+        )
+
+    /** 紧凑菜单使用更小的放大范围，减少动画时保持尺寸不变。 */
+    @Composable
+    fun overlayScale(): ClickableSurfaceScale =
+        ClickableSurfaceDefaults.scale(
+            focusedScale = if (LocalReduceMotion.current) 1f else BiliWaveDesign.OverlayFocusScale,
+        )
+
     /** 深浅主题一致的面板底色。 */
     @Composable
     fun panelColor(): Color = if (isDark()) Color(0xFF373534) else Color(0xFFF4F1ED)

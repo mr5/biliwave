@@ -636,8 +636,8 @@ private fun PopupMenuRow(
                     }
                 }.touchClickable(option.onClick),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
-        colors = BiliControlDefaults.colors(),
-        scale = BiliControlDefaults.focusScale(),
+        colors = BiliControlDefaults.overlayColors(),
+        scale = BiliControlDefaults.overlayScale(),
     ) {
         Column {
             Row(

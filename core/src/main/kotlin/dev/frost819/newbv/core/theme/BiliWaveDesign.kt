@@ -48,6 +48,9 @@ object BiliWaveDesign {
     /** 获得焦点时的轻微放大。 */
     const val FocusScale = 1.025f
 
+    /** 紧凑播放器浮层的焦点放大，避免影响相邻选项。 */
+    const val OverlayFocusScale = 1.015f
+
     /** 禁用文字与图标透明度。 */
     const val DisabledAlpha = 0.38f
 

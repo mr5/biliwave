@@ -3,16 +3,20 @@ package dev.frost819.newbv.app.ui.component.player.menu
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -108,6 +113,27 @@ class MenuControllerPopupTest {
         composeRule.waitForIdle()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun unfocusedOptionsKeepTransparentCapsulesInsteadOfIndividualFilledBackgrounds() {
+        setMenu()
+        composeRule.onNodeWithText("启用弹幕").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        val row =
+            composeRule
+                .onNodeWithText("样式")
+                .assertIsNotFocused()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val panel = composeRule.onNodeWithTag("player_settings_popup")
+        val bounds = panel.fetchSemanticsNode().boundsInRoot
+        val pixels = panel.captureToImage().toPixelMap()
+        val y = (row.center.y - bounds.top).toInt()
+        val outside = pixels[(row.left - bounds.left - 4).toInt(), y]
+        val inside = pixels[(row.left - bounds.left + 8).toInt(), y]
+        for ((a, b) in listOf(outside.red to inside.red, outside.green to inside.green, outside.blue to inside.blue)) {
+            assertThat(kotlin.math.abs(a - b)).isLessThan(0.02f)
         }
     }
 
