@@ -1,0 +1,30 @@
+[
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.live.LivePlayerViewModelTest",
+    "tests": "5",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.player.PlayerViewModelTest",
+    "tests": "127",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.viewmodel.detail.VideoDetailViewModelTest",
+    "tests": "33",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  {
+    "name": "dev.frost819.newbv.app.ui.component.TvIconsTest",
+    "tests": "4",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  }
+]

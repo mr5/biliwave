@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.data.VideoInfoRepository
 import dev.frost819.newbv.app.data.VideoSharedState
+import dev.frost819.newbv.app.ui.state.VideoInteractionAction
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
 import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.Dimension
@@ -28,10 +29,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -128,6 +132,128 @@ class VideoDetailViewModelTest {
             userActions = UserActions(),
             history = VideoDetail.History(0, 0),
         )
+
+    @Test
+    fun `like exposes progress suppresses repeated input and confirms success`() =
+        runTest(testDispatcher) {
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            coEvery { likeRepository.updateVideoLiked(any(), any(), any(), any()) } coAnswers {
+                delay(500)
+                Unit
+            }
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.uiEffect.test {
+                viewModel.toggleLike(true)
+                assertThat(
+                    viewModel.uiState.value.pendingInteraction
+                        ?.action,
+                ).isEqualTo(VideoInteractionAction.Like)
+                viewModel.toggleLike(true)
+                runCurrent()
+                coVerify(exactly = 1) { likeRepository.updateVideoLiked(any(), any(), any(), any()) }
+                expectNoEvents()
+                advanceTimeBy(500)
+                runCurrent()
+                assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("已点赞")
+                assertThat(viewModel.uiState.value.pendingInteraction).isNull()
+            }
+        }
+
+    @Test
+    fun `coin exposes progress suppresses repeated input and confirms success`() =
+        runTest(testDispatcher) {
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            coEvery { coinRepository.sendVideoCoin(any(), any(), any(), any()) } coAnswers {
+                delay(500)
+                Unit
+            }
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.uiEffect.test {
+                viewModel.sendCoin()
+                assertThat(
+                    viewModel.uiState.value.pendingInteraction
+                        ?.action,
+                ).isEqualTo(VideoInteractionAction.Coin)
+                viewModel.sendCoin()
+                runCurrent()
+                coVerify(exactly = 1) { coinRepository.sendVideoCoin(any(), any(), any(), any()) }
+                expectNoEvents()
+                advanceTimeBy(500)
+                runCurrent()
+                assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("投币成功")
+                assertThat(viewModel.uiState.value.pendingInteraction).isNull()
+            }
+        }
+
+    @Test
+    fun `favorite exposes progress suppresses repeated input and confirms success`() =
+        runTest(testDispatcher) {
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } coAnswers
+                {
+                    delay(500)
+                    Unit
+                }
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.uiEffect.test {
+                viewModel.updateFavorite(listOf(1L))
+                assertThat(
+                    viewModel.uiState.value.pendingInteraction
+                        ?.action,
+                ).isEqualTo(VideoInteractionAction.Favorite)
+                viewModel.updateFavorite(listOf(1L))
+                runCurrent()
+                coVerify(exactly = 1) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+                expectNoEvents()
+                advanceTimeBy(500)
+                runCurrent()
+                assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("已收藏")
+                assertThat(viewModel.uiState.value.pendingInteraction).isNull()
+            }
+        }
+
+    @Test
+    fun `timeout clears coin progress reports failure and allows retry`() =
+        runTest(testDispatcher) {
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            coEvery { coinRepository.sendVideoCoin(any(), any(), any(), any()) } coAnswers {
+                delay(20_000)
+                Unit
+            }
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.uiEffect.test {
+                viewModel.sendCoin()
+                advanceUntilIdle()
+                assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).contains("投币失败")
+                assertThat(viewModel.uiState.value.pendingInteraction).isNull()
+                assertThat(viewModel.uiState.value.isCoined).isFalse()
+                coEvery { coinRepository.sendVideoCoin(any(), any(), any(), any()) } returns Unit
+                viewModel.sendCoin()
+                advanceUntilIdle()
+                assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("投币成功")
+                assertThat(viewModel.uiState.value.isCoined).isTrue()
+            }
+        }
+
+    @Test
+    fun `cancelling a like confirms cancellation and restores outline state`() =
+        runTest(testDispatcher) {
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns
+                fakeVideoDetail().copy(userActions = UserActions(like = true))
+            coEvery { likeRepository.updateVideoLiked(any(), any(), any(), any()) } returns Unit
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.uiEffect.test {
+                viewModel.toggleLike(false)
+                advanceUntilIdle()
+                assertThat((awaitItem() as VideoDetailUiEffect.ShowToast).message).isEqualTo("已取消点赞")
+                assertThat(viewModel.uiState.value.isLiked).isFalse()
+            }
+        }
 
     @Test
     fun `cached details ignore another videos shared history and keep their own playback CID`() =

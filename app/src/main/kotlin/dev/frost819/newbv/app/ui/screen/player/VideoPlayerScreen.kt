@@ -388,6 +388,7 @@ fun VideoPlayerScreen(
     if (showInteractionDialog) {
         VideoInteractionDialog(
             actionState = sharedState?.takeIf { it.aid == uiState.aid },
+            pendingAction = uiState.pendingInteraction?.takeIf { it.aid == uiState.aid }?.action,
             onLike = { playerViewModel.toggleVideoLike() },
             onCoin = { playerViewModel.sendVideoCoin() },
             onFavorite = { playerViewModel.toggleVideoFavorite() },

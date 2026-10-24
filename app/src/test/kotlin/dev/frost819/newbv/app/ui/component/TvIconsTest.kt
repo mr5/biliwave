@@ -82,4 +82,23 @@ class TvIconsTest {
         assertThat(TvIcons.Account).isSameInstanceAs(TvIcons.Personal)
         assertThat(TvIcons.Up).isSameInstanceAs(TvIcons.Personal)
     }
+
+    @Test
+    fun `active interaction icons have real filled paths with matching viewports`() {
+        listOf(
+            TvIcons.Like to TvIcons.LikeFilled,
+            TvIcons.Coin to TvIcons.CoinFilled,
+            TvIcons.Favorite to TvIcons.FavoriteFilled,
+        ).forEach { (outline, filled) ->
+            assertThat(filled.defaultWidth).isEqualTo(outline.defaultWidth)
+            assertThat(filled.defaultHeight).isEqualTo(outline.defaultHeight)
+            filled.root.forEach { node ->
+                val path = node as VectorPath
+                assertThat(path.fill).isNotNull()
+                assertThat(path.stroke).isNull()
+                assertThat(path.pathData).isNotEmpty()
+            }
+            assertThat((outline.root[0] as VectorPath).fill).isNull()
+        }
+    }
 }

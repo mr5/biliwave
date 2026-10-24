@@ -4,9 +4,11 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -15,7 +17,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -38,6 +42,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.ui.component.FocusSaver
+import dev.frost819.newbv.app.ui.state.VideoInteractionAction
 import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.Dimension
 import dev.frost819.newbv.biliapi.entity.video.Tag
@@ -100,6 +105,8 @@ class VideoInfoHeaderTest {
         lastPlayedCid: Long = 0L,
         lastPlayedTime: Int = 0,
         withLowerFocusTarget: Boolean = false,
+        actionFlags: State<Triple<Boolean, Boolean, Boolean>>? = null,
+        pendingAction: VideoInteractionAction? = null,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -107,9 +114,10 @@ class VideoInfoHeaderTest {
                     focusSaver.RestoreFocus()
                     VideoInfoHeader(
                         detail = videoDetail,
-                        isLiked = false,
-                        isCoined = false,
-                        isFavorite = false,
+                        isLiked = actionFlags?.value?.first ?: false,
+                        isCoined = actionFlags?.value?.second ?: false,
+                        isFavorite = actionFlags?.value?.third ?: false,
+                        pendingAction = pendingAction,
                         isFollowing = false,
                         onToggleLike = { likeCount++ },
                         onSendCoin = {},
@@ -144,6 +152,49 @@ class VideoInfoHeaderTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun activeActionIconsReallyChangePixelsWithoutLosingFocus() {
+        val flags = mutableStateOf(Triple(false, false, false))
+        setContent(actionFlags = flags)
+        for (label in listOf("点赞", "投币", "收藏")) {
+            composeRule.runOnIdle { flags.value = Triple(false, false, false) }
+            val button = composeRule.onNodeWithTag("detail_action_$label")
+            button.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            button.assertIsFocused().assertIsNotSelected()
+            val before =
+                composeRule
+                    .onNodeWithTag(
+                        "detail_action_icon_$label",
+                        useUnmergedTree = true,
+                    ).captureToImage()
+                    .toPixelMap()
+            composeRule.runOnIdle { flags.value = Triple(true, true, true) }
+            button.assertIsSelected().assertIsFocused()
+            val after =
+                composeRule
+                    .onNodeWithTag(
+                        "detail_action_icon_$label",
+                        useUnmergedTree = true,
+                    ).captureToImage()
+                    .toPixelMap()
+            assertThat(after.width).isEqualTo(before.width)
+            assertThat(
+                (0 until after.width).any { x ->
+                    (0 until after.height).any { y -> after[x, y] != before[x, y] }
+                },
+            ).isTrue()
+        }
+    }
+
+    @Test
+    fun pendingCoinShowsFeedbackAndBlocksFurtherMutations() {
+        setContent(pendingAction = VideoInteractionAction.Coin)
+        composeRule.onNodeWithTag("detail_action_progress_投币", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("处理中…").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_action_点赞").performClick()
+        assertThat(likeCount).isEqualTo(0)
     }
 
     @Test

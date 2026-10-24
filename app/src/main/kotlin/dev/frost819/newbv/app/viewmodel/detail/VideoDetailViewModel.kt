@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.data.VideoInfoRepository
 import dev.frost819.newbv.app.entity.player.VideoListItem
+import dev.frost819.newbv.app.ui.state.VideoInteractionAction
+import dev.frost819.newbv.app.ui.state.VideoInteractionProgress
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
@@ -50,6 +52,8 @@ private const val LOAD_TIMEOUT_MS = 15_000L
  * @property historyLastPlayedTime 播放器返回后的历史进度时间（秒）。
  */
 data class VideoDetailUiState(
+    /** 当前互动请求；仅在 aid 与页面一致时显示进度。 */
+    val pendingInteraction: VideoInteractionProgress? = null,
     val detail: VideoDetail? = null,
     val loading: Boolean = false,
     val error: Boolean = false,
@@ -291,6 +295,26 @@ class VideoDetailViewModel
             }
         }
 
+        // 同一视频的互动串行处理；在启动协程前锁定，连按不能重复投币或覆盖结果。
+        private fun launchInteraction(
+            action: VideoInteractionAction,
+            aid: Long,
+            block: suspend () -> Unit,
+        ) {
+            if (_uiState.value.pendingInteraction?.aid == aid) return
+            val progress = VideoInteractionProgress(aid, action)
+            _uiState.update { it.copy(pendingInteraction = progress) }
+            viewModelScope.launch {
+                try {
+                    block()
+                } finally {
+                    _uiState.update {
+                        if (it.pendingInteraction === progress) it.copy(pendingInteraction = null) else it
+                    }
+                }
+            }
+        }
+
         /**
          * 切换视频点赞状态。
          *
@@ -298,18 +322,24 @@ class VideoDetailViewModel
          */
         fun toggleLike(like: Boolean) {
             val currentDetail = _uiState.value.detail ?: return
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Like, currentDetail.aid) {
                 runCatching {
-                    likeRepository.updateVideoLiked(
-                        aid = currentDetail.aid,
-                        bvid = currentDetail.bvid,
-                        like = like,
-                        preferApiType = prefApiType(),
-                    )
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        likeRepository.updateVideoLiked(
+                            aid = currentDetail.aid,
+                            bvid = currentDetail.bvid,
+                            like = like,
+                            preferApiType = prefApiType(),
+                        )
+                    }
                 }.onSuccess {
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     _uiState.update { it.copy(isLiked = like) }
                     videoInfoRepository.updateVideoActionState(aid = currentDetail.aid, liked = like)
+                    _uiEffect.emit(VideoDetailUiEffect.ShowToast(if (like) "已点赞" else "已取消点赞"))
                 }.onFailure { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     logger.error(error) { "Failed to toggle like" }
                     _uiEffect.emit(
                         VideoDetailUiEffect.ShowToast("点赞失败: ${error.message ?: "未知错误"}"),
@@ -328,17 +358,23 @@ class VideoDetailViewModel
                     return
                 }
             logger.info { "Sending coin: aid=${currentDetail.aid}, bvid=${currentDetail.bvid}" }
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Coin, currentDetail.aid) {
                 runCatching {
-                    coinRepository.sendVideoCoin(
-                        aid = currentDetail.aid,
-                        bvid = currentDetail.bvid,
-                        preferApiType = prefApiType(),
-                    )
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        coinRepository.sendVideoCoin(
+                            aid = currentDetail.aid,
+                            bvid = currentDetail.bvid,
+                            preferApiType = prefApiType(),
+                        )
+                    }
                 }.onSuccess {
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     _uiState.update { it.copy(isCoined = true) }
                     videoInfoRepository.updateVideoActionState(aid = currentDetail.aid, coined = true)
+                    _uiEffect.emit(VideoDetailUiEffect.ShowToast("投币成功"))
                 }.onFailure { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     logger.error(error) { "Failed to send coin" }
                     _uiEffect.emit(
                         VideoDetailUiEffect.ShowToast("投币失败: ${error.message ?: "未知错误"}"),
@@ -355,15 +391,18 @@ class VideoDetailViewModel
         fun updateFavorite(folderIds: List<Long>) {
             val currentDetail = _uiState.value.detail ?: return
             val currentFolders = _uiState.value.favoriteFolders
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Favorite, currentDetail.aid) {
                 runCatching {
-                    favoriteRepository.updateVideoToFavoriteFolder(
-                        aid = currentDetail.aid,
-                        addMediaIds = folderIds,
-                        delMediaIds = currentFolders.map { it.id } - folderIds.toSet(),
-                        preferApiType = prefApiType(),
-                    )
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        favoriteRepository.updateVideoToFavoriteFolder(
+                            aid = currentDetail.aid,
+                            addMediaIds = folderIds,
+                            delMediaIds = currentFolders.map { it.id } - folderIds.toSet(),
+                            preferApiType = prefApiType(),
+                        )
+                    }
                 }.onSuccess {
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     videoInfoRepository.updateVideoActionState(
                         aid = currentDetail.aid,
                         favorited = folderIds.isNotEmpty(),
@@ -374,7 +413,10 @@ class VideoDetailViewModel
                             videoFavoriteFolderIds = folderIds.toSet(),
                         )
                     }
+                    _uiEffect.emit(VideoDetailUiEffect.ShowToast(if (folderIds.isNotEmpty()) "已收藏" else "已取消收藏"))
                 }.onFailure { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     logger.error(error) { "Failed to update favorite" }
                     _uiEffect.emit(
                         VideoDetailUiEffect.ShowToast("收藏失败: ${error.message ?: "未知错误"}"),
@@ -416,14 +458,17 @@ class VideoDetailViewModel
          */
         fun oneClickTripleAction() {
             val currentDetail = _uiState.value.detail ?: return
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Triple, currentDetail.aid) {
                 runCatching {
-                    oneClickTripleActionRepository.sendVideoOneClickTripleAction(
-                        aid = currentDetail.aid,
-                        bvid = currentDetail.bvid,
-                        preferApiType = prefApiType(),
-                    )
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        oneClickTripleActionRepository.sendVideoOneClickTripleAction(
+                            aid = currentDetail.aid,
+                            bvid = currentDetail.bvid,
+                            preferApiType = prefApiType(),
+                        )
+                    }
                 }.onSuccess { data ->
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     if (data != null) {
                         val defaultFolderId =
                             _uiState.value.favoriteFolders
@@ -449,6 +494,8 @@ class VideoDetailViewModel
                         _uiEffect.emit(VideoDetailUiEffect.ShowToast("一键三连"))
                     }
                 }.onFailure { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
                     logger.error(error) { "Failed to one-click triple action" }
                     _uiEffect.emit(
                         VideoDetailUiEffect.ShowToast("一键三连失败: ${error.message ?: "未知错误"}"),

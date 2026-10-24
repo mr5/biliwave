@@ -11,6 +11,7 @@ import dev.frost819.newbv.app.data.VideoSharedState
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.action.player.MediaProfileSettingAction
+import dev.frost819.newbv.app.ui.state.VideoInteractionAction
 import dev.frost819.newbv.app.ui.state.player.MediaProfileState
 import dev.frost819.newbv.app.ui.state.player.PlaybackSource
 import dev.frost819.newbv.app.ui.state.player.PlayerState
@@ -176,6 +177,121 @@ class PlayerViewModelTest {
         unmockkObject(Prefs)
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun `player like shows progress ignores repeated input and emits success`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10L) }
+            every { authRepository.mid } returns 1L
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(
+                    dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata(
+                        id = 1L,
+                        fid = 1L,
+                        mid = 1L,
+                        title = "默认收藏夹",
+                        cover = null,
+                        videoInThisFav = false,
+                        mediaCount = 0,
+                    ),
+                )
+            coEvery { likeRepository.updateVideoLiked(any(), any(), any(), any()) } coAnswers {
+                delay(500)
+                Unit
+            }
+            viewModel.uiEffect.test {
+                viewModel.toggleVideoLike()
+                assertThat(
+                    viewModel.uiState.value.pendingInteraction
+                        ?.action,
+                ).isEqualTo(VideoInteractionAction.Like)
+                viewModel.toggleVideoLike()
+                runCurrent()
+                coVerify(exactly = 1) { likeRepository.updateVideoLiked(any(), any(), any(), any()) }
+                expectNoEvents()
+                advanceTimeBy(500)
+                runCurrent()
+                assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).isEqualTo("已点赞")
+                assertThat(viewModel.uiState.value.pendingInteraction).isNull()
+            }
+        }
+
+    @Test
+    fun `player coin shows progress ignores repeated input and emits success`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10L) }
+            every { authRepository.mid } returns 1L
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(
+                    dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata(
+                        id = 1L,
+                        fid = 1L,
+                        mid = 1L,
+                        title = "默认收藏夹",
+                        cover = null,
+                        videoInThisFav = false,
+                        mediaCount = 0,
+                    ),
+                )
+            coEvery { coinRepository.sendVideoCoin(any(), any(), any(), any()) } coAnswers {
+                delay(500)
+                Unit
+            }
+            viewModel.uiEffect.test {
+                viewModel.sendVideoCoin()
+                assertThat(
+                    viewModel.uiState.value.pendingInteraction
+                        ?.action,
+                ).isEqualTo(VideoInteractionAction.Coin)
+                viewModel.sendVideoCoin()
+                runCurrent()
+                coVerify(exactly = 1) { coinRepository.sendVideoCoin(any(), any(), any(), any()) }
+                expectNoEvents()
+                advanceTimeBy(500)
+                runCurrent()
+                assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).isEqualTo("投币成功")
+                assertThat(viewModel.uiState.value.pendingInteraction).isNull()
+            }
+        }
+
+    @Test
+    fun `player favorite shows progress ignores repeated input and emits success`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10L) }
+            every { authRepository.mid } returns 1L
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(
+                    dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata(
+                        id = 1L,
+                        fid = 1L,
+                        mid = 1L,
+                        title = "默认收藏夹",
+                        cover = null,
+                        videoInThisFav = false,
+                        mediaCount = 0,
+                    ),
+                )
+            coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } coAnswers
+                {
+                    delay(500)
+                    Unit
+                }
+            viewModel.uiEffect.test {
+                viewModel.toggleVideoFavorite()
+                assertThat(
+                    viewModel.uiState.value.pendingInteraction
+                        ?.action,
+                ).isEqualTo(VideoInteractionAction.Favorite)
+                viewModel.toggleVideoFavorite()
+                runCurrent()
+                coVerify(exactly = 1) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+                expectNoEvents()
+                advanceTimeBy(500)
+                runCurrent()
+                assertThat((awaitItem() as PlayerUiEffect.ShowToast).message).isEqualTo("已收藏")
+                assertThat(viewModel.uiState.value.pendingInteraction).isNull()
+            }
+        }
 
     @Test
     fun `favorite without default folder reports failure without mutation or shared success`() =

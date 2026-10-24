@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.ui.component
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -257,6 +258,31 @@ internal object TvIcons {
         }
     }
 
+    /** Like 已激活的实心版本，与轮廓版本保持相同几何形状。 */
+    val LikeFilled: ImageVector by lazy {
+        filledIcon("LikeFilled") {
+            moveTo(8.5f, 10f)
+            lineTo(11.1f, 6.3f)
+            lineTo(11.8f, 3.1f)
+            curveTo(11.9f, 2.5f, 13.6f, 2.5f, 13.9f, 3.8f)
+            curveTo(14.3f, 5.4f, 13.5f, 7.7f, 13.4f, 9f)
+            horizontalLineTo(18.6f)
+            curveTo(20.4f, 9f, 21f, 10.2f, 20.6f, 11.9f)
+            lineTo(19.3f, 18.1f)
+            curveTo(19f, 19.6f, 18.1f, 20.4f, 16.6f, 20.4f)
+            horizontalLineTo(11.8f)
+            curveTo(10.4f, 20.4f, 9.4f, 19.9f, 8.5f, 19.2f)
+            close()
+            moveTo(4.1f, 10f)
+            horizontalLineTo(8.5f)
+            verticalLineTo(19.2f)
+            horizontalLineTo(4.1f)
+            curveTo(3f, 19.2f, 2.5f, 17.9f, 2.5f, 14.7f)
+            curveTo(2.5f, 11.5f, 3f, 10f, 4.1f, 10f)
+            close()
+        }
+    }
+
     /** 投币：圆形硬币和双横币记号。 */
     val Coin: ImageVector by lazy {
         outlineIcon("Coin") {
@@ -277,9 +303,41 @@ internal object TvIcons {
         }
     }
 
+    /** 已投币：实心圆币，B 字样镂空，聚焦反色时仍清晰。 */
+    val CoinFilled: ImageVector by lazy {
+        filledIcon("CoinFilled") {
+            circle(12f, 12f, 9f)
+            moveTo(9f, 6f)
+            lineTo(13.4f, 6f)
+            curveTo(17.5f, 6f, 18f, 10.5f, 15.2f, 11.5f)
+            curveTo(18.5f, 12.5f, 18f, 18f, 13.4f, 18f)
+            lineTo(9f, 18f)
+            close()
+            roundedRectangle(11f, 8f, 14.7f, 10.5f, 1f)
+            roundedRectangle(11f, 12.5f, 15f, 16f, 1f)
+        }
+    }
+
     /** 收藏：五角星轮廓。 */
     val Favorite: ImageVector by lazy {
         outlineIcon("Favorite") {
+            moveTo(12f, 2.6f)
+            lineTo(14.8f, 8.9f)
+            lineTo(21.6f, 9.5f)
+            lineTo(16.4f, 14f)
+            lineTo(18f, 20.7f)
+            lineTo(12f, 17.2f)
+            lineTo(6f, 20.7f)
+            lineTo(7.6f, 14f)
+            lineTo(2.4f, 9.5f)
+            lineTo(9.2f, 8.9f)
+            close()
+        }
+    }
+
+    /** Favorite 已激活的实心版本，与轮廓版本保持相同几何形状。 */
+    val FavoriteFilled: ImageVector by lazy {
+        filledIcon("FavoriteFilled") {
             moveTo(12f, 2.6f)
             lineTo(14.8f, 8.9f)
             lineTo(21.6f, 9.5f)
@@ -549,6 +607,20 @@ internal object TvIcons {
         }
     }
 }
+
+private fun filledIcon(
+    name: String,
+    draw: PathBuilder.() -> Unit,
+): ImageVector =
+    ImageVector
+        .Builder(
+            name = "Tv$name",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply { path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd, pathBuilder = draw) }
+        .build()
 
 private fun outlineIcon(
     name: String,

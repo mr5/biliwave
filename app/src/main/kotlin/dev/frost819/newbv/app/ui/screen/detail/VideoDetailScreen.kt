@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,6 +127,7 @@ import dev.frost819.newbv.app.ui.navigation.UserSpaceRoute
 import dev.frost819.newbv.app.ui.navigation.VideoDetailRoute
 import dev.frost819.newbv.app.ui.navigation.VideoPlayerRoute
 import dev.frost819.newbv.app.ui.navigation.navigateFromVideoCard
+import dev.frost819.newbv.app.ui.state.VideoInteractionAction
 import dev.frost819.newbv.app.util.ToastUtils
 import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
@@ -517,6 +520,7 @@ private fun VideoDetailContent(
             detail = detail,
             isLiked = state.isLiked,
             isCoined = state.isCoined,
+            pendingAction = state.pendingInteraction?.takeIf { it.aid == detail.aid }?.action,
             isFavorite = state.isFavorite,
             isFollowing = state.isFollowing,
             onToggleLike = { viewModel.toggleLike(!state.isLiked) },
@@ -826,6 +830,7 @@ internal fun VideoInfoHeader(
     focusSaver: FocusSaver,
     lastPlayedCid: Long = 0L,
     lastPlayedTime: Int = 0,
+    pendingAction: VideoInteractionAction? = null,
 ) {
     val dateFormat = remember { SimpleDateFormat("yyyy/M/d HH:mm", Locale.getDefault()) }
     val initialFocusKey = remember { focusSaver.savedKeyValue() }
@@ -1043,8 +1048,12 @@ internal fun VideoInfoHeader(
                     )
                     ActionButton(
                         text = detail.stat.like.toWanString(),
-                        icon = TvIcons.Like,
+                        icon = if (isLiked) TvIcons.LikeFilled else TvIcons.Like,
                         highlighted = isLiked,
+                        pending =
+                            pendingAction == VideoInteractionAction.Like ||
+                                pendingAction == VideoInteractionAction.Triple,
+                        blocked = pendingAction != null,
                         onClick = onToggleLike,
                         onLongClick = onOneClickTriple,
                         modifier = Modifier.focusSaverItem(focusSaver, "like"),
@@ -1052,16 +1061,24 @@ internal fun VideoInfoHeader(
                     )
                     ActionButton(
                         text = detail.stat.coin.toWanString(),
-                        icon = TvIcons.Coin,
+                        icon = if (isCoined) TvIcons.CoinFilled else TvIcons.Coin,
                         highlighted = isCoined,
+                        pending =
+                            pendingAction == VideoInteractionAction.Coin ||
+                                pendingAction == VideoInteractionAction.Triple,
+                        blocked = pendingAction != null,
                         onClick = onSendCoin,
                         modifier = Modifier.focusSaverItem(focusSaver, "coin"),
                         accessibilityLabel = "投币",
                     )
                     ActionButton(
                         text = detail.stat.favorite.toWanString(),
-                        icon = TvIcons.Favorite,
+                        icon = if (isFavorite) TvIcons.FavoriteFilled else TvIcons.Favorite,
                         highlighted = isFavorite,
+                        pending =
+                            pendingAction == VideoInteractionAction.Favorite ||
+                                pendingAction == VideoInteractionAction.Triple,
+                        blocked = pendingAction != null,
                         onClick = onToggleFavorite,
                         modifier = Modifier.focusSaverItem(focusSaver, "favorite"),
                         accessibilityLabel = "收藏",
@@ -1351,19 +1368,33 @@ private fun ActionButton(
     modifier: Modifier = Modifier,
     iconOnly: Boolean = false,
     accessibilityLabel: String = text,
+    pending: Boolean = false,
+    blocked: Boolean = false,
 ) {
     val accent = detailAmbientPaletteLocal.current.accent
     var isFocused by remember { mutableStateOf(false) }
+    val click = { if (!blocked) onClick() }
+    val longClick: (() -> Unit)? = onLongClick?.let { action -> { if (!blocked) action() } }
     Surface(
         modifier =
             modifier
                 .onFocusChanged { isFocused = it.isFocused }
-                .testTag("detail_action_$accessibilityLabel")
+                .semantics {
+                    selected = highlighted
+                    stateDescription =
+                        if (pending) {
+                            "处理中"
+                        } else if (highlighted) {
+                            "已$accessibilityLabel"
+                        } else {
+                            "未$accessibilityLabel"
+                        }
+                }.testTag("detail_action_$accessibilityLabel")
                 .height(32.dp)
                 .widthIn(min = if (iconOnly) 46.dp else 64.dp)
-                .touchClickable(onClick = onClick, onLongClick = onLongClick),
-        onClick = onClick,
-        onLongClick = onLongClick,
+                .touchClickable(onClick = click, onLongClick = longClick),
+        onClick = click,
+        onLongClick = longClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
         border =
@@ -1392,9 +1423,16 @@ private fun ActionButton(
                 contentDescription = accessibilityLabel,
                 modifier = Modifier.size(18.dp).testTag("detail_action_icon_$accessibilityLabel"),
             )
+            if (pending) {
+                CircularProgressIndicator(
+                    Modifier.size(14.dp).testTag("detail_action_progress_$accessibilityLabel"),
+                    color = LocalContentColor.current,
+                    strokeWidth = 2.dp,
+                )
+            }
             if (!iconOnly) {
                 Text(
-                    text = text,
+                    text = if (pending) "处理中…" else text,
                     fontSize = 14.sp,
                     lineHeight = 18.sp,
                     color =

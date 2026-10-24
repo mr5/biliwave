@@ -12,6 +12,8 @@ import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.action.player.MediaProfileSettingAction
 import dev.frost819.newbv.app.ui.component.settings.displayName
+import dev.frost819.newbv.app.ui.state.VideoInteractionAction
+import dev.frost819.newbv.app.ui.state.VideoInteractionProgress
 import dev.frost819.newbv.app.ui.state.player.MediaProfileState
 import dev.frost819.newbv.app.ui.state.player.PlaybackSource
 import dev.frost819.newbv.app.ui.state.player.PlayerState
@@ -686,6 +688,26 @@ class PlayerViewModel
             }
         }
 
+        // 同一视频的互动串行处理；在启动协程前锁定，连按不能重复投币或覆盖结果。
+        private fun launchInteraction(
+            action: VideoInteractionAction,
+            aid: Long,
+            block: suspend () -> Unit,
+        ) {
+            if (_uiState.value.pendingInteraction?.aid == aid) return
+            val progress = VideoInteractionProgress(aid, action)
+            _uiState.update { it.copy(pendingInteraction = progress) }
+            viewModelScope.launch {
+                try {
+                    block()
+                } finally {
+                    _uiState.update {
+                        if (it.pendingInteraction === progress) it.copy(pendingInteraction = null) else it
+                    }
+                }
+            }
+        }
+
         /** 切换当前视频点赞状态，并同步详情页。 */
         fun toggleVideoLike() {
             if (_uiState.value.isCourse) return
@@ -694,15 +716,18 @@ class PlayerViewModel
                 videoInfoRepository.videoSharedState.value
                     ?.takeIf { it.aid == aid }
                     ?.liked ?: false
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Like, aid) {
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         likeRepository.updateVideoLiked(aid = aid, like = !current, preferApiType = getApiType())
                     }
                 }.onSuccess {
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     videoInfoRepository.updateVideoActionState(aid = aid, liked = !current)
+                    _uiEffect.emit(PlayerUiEffect.ShowToast(if (!current) "已点赞" else "已取消点赞"))
                 }.onFailure { error ->
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     logger.error(error) { "Failed to toggle video like: aid=$aid" }
                     _uiEffect.emit(PlayerUiEffect.ShowToast("点赞失败: ${error.message ?: "未知错误"}"))
                 }
@@ -713,15 +738,18 @@ class PlayerViewModel
         fun sendVideoCoin() {
             if (_uiState.value.isCourse) return
             val aid = _uiState.value.aid.takeIf { it > 0L } ?: return
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Coin, aid) {
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         coinRepository.sendVideoCoin(aid = aid, preferApiType = getApiType())
                     }
                 }.onSuccess {
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     videoInfoRepository.updateVideoActionState(aid = aid, coined = true)
+                    _uiEffect.emit(PlayerUiEffect.ShowToast("投币成功"))
                 }.onFailure { error ->
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     logger.error(error) { "Failed to send video coin: aid=$aid" }
                     _uiEffect.emit(PlayerUiEffect.ShowToast("投币失败: ${error.message ?: "未知错误"}"))
                 }
@@ -736,7 +764,7 @@ class PlayerViewModel
                 videoInfoRepository.videoSharedState.value
                     ?.takeIf { it.aid == aid }
                     ?.favorited ?: false
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Favorite, aid) {
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         val folders =
@@ -764,9 +792,12 @@ class PlayerViewModel
                         }
                     }
                 }.onSuccess {
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     videoInfoRepository.updateVideoActionState(aid = aid, favorited = !current)
+                    _uiEffect.emit(PlayerUiEffect.ShowToast(if (!current) "已收藏" else "已取消收藏"))
                 }.onFailure { error ->
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     logger.error(error) { "Failed to toggle video favorite: aid=$aid" }
                     _uiEffect.emit(PlayerUiEffect.ShowToast("收藏失败: ${error.message ?: "未知错误"}"))
                 }
@@ -778,7 +809,7 @@ class PlayerViewModel
             if (_uiState.value.isCourse) return
             val aid = _uiState.value.aid.takeIf { it > 0L } ?: return
             val bvid = videoInfoRepository.videoDetail.value?.bvid
-            viewModelScope.launch {
+            launchInteraction(VideoInteractionAction.Triple, aid) {
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         oneClickTripleActionRepository.sendVideoOneClickTripleAction(
@@ -788,6 +819,7 @@ class PlayerViewModel
                         )
                     }
                 }.onSuccess { result ->
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     if (result != null) {
                         videoInfoRepository.updateVideoActionState(
                             aid = aid,
@@ -799,6 +831,7 @@ class PlayerViewModel
                     _uiEffect.emit(PlayerUiEffect.ShowToast("一键三连"))
                 }.onFailure { error ->
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (_uiState.value.aid != aid) return@launchInteraction
                     logger.error(error) { "Failed to send one-click triple action: aid=$aid" }
                     _uiEffect.emit(PlayerUiEffect.ShowToast("一键三连失败: ${error.message ?: "未知错误"}"))
                 }

@@ -3,6 +3,7 @@ package dev.frost819.newbv.app.ui.state.player
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
+import dev.frost819.newbv.app.ui.state.VideoInteractionProgress
 import dev.frost819.newbv.biliapi.entity.danmaku.DanmakuMask
 import dev.frost819.newbv.biliapi.entity.video.Subtitle
 import dev.frost819.newbv.biliapi.entity.video.VideoShot
@@ -22,6 +23,8 @@ import dev.frost819.newbv.data.datastore.VideoCodec
  * @see PlayerState
  */
 data class PlayerUiState(
+    /** 当前互动请求；仅在 aid 与页面一致时显示进度。 */
+    val pendingInteraction: VideoInteractionProgress? = null,
     // 视频信息
     val aid: Long = 0,
     val cid: Long = 0,
