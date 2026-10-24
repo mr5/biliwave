@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -37,10 +39,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.tv.material3.MaterialTheme
+import dev.frost819.newbv.app.ui.component.LocalRootBackToTopActive
+import dev.frost819.newbv.app.ui.component.LocalRootBackToTopRegistry
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RootBackToTopRegistry
 import dev.frost819.newbv.app.ui.component.rememberDoublePressExit
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.component.rememberTabRefreshRegistry
@@ -108,6 +116,28 @@ fun MainScreen(
     val contentFocusRequesters = remember { LeftNaviItem.entries.associateWith { FocusRequester() } }
     val homeFocusRequester = contentFocusRequesters.getValue(selectedSection.page)
     val focusSaver = rememberFocusSaver()
+    val rootBackScope = rememberCoroutineScope()
+    val rootBack =
+        remember(rootBackScope) {
+            RootBackToTopRegistry(rootBackScope) {
+                enterSideContent = false
+                focusSaver.clearFocusedKey()
+                runCatching { navigationFocusRequester.requestFocus() }
+            }
+        }
+    SideEffect { rootBack.activate(selectedSection.page) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(rootBack, lifecycle) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) rootBack.cancel()
+            }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            rootBack.cancel()
+        }
+    }
 
     LaunchedEffect(navigationSections) {
         if (storedSection !in navigationSections) {
@@ -129,6 +159,8 @@ fun MainScreen(
         rememberDoublePressExit(
             onExit = { (context as? android.app.Activity)?.finish() },
             message = "再按一次退出",
+            resetKey = { selectedSection to rootBack.identity },
+            consumeBack = { rootBack.consumeBack(selectedSection.page) },
         )
 
     // 已挂载的内容入口优先接收向下操作；入口被回收时交给系统方向搜索。
@@ -178,7 +210,10 @@ fun MainScreen(
         enterSideContent = true
     }
 
-    CompositionLocalProvider(LocalTabRefreshRegistry provides tabRefresh) {
+    CompositionLocalProvider(
+        LocalTabRefreshRegistry provides tabRefresh,
+        LocalRootBackToTopRegistry provides rootBack,
+    ) {
         Box(
             modifier =
                 modifier
@@ -298,64 +333,66 @@ fun MainScreen(
                             }
                         },
                     ) { screen ->
-                        pageStateHolder.SaveableStateProvider(screen) {
-                            when (screen) {
-                                LeftNaviItem.Home ->
-                                    HomeContent(
-                                        navFocusRequester = contentFocusRequesters.getValue(screen),
-                                        navController = navController,
-                                        focusSaver = focusSaver,
-                                        selectedHomeTab = selectedSection.homeTab,
-                                        showTopNavigation = false,
-                                        onRefreshFocus = { navigationFocusRequester.requestFocus() },
-                                    )
-                                LeftNaviItem.Search -> {
-                                    val searchInputViewModel:
-                                        dev.frost819.newbv.app.viewmodel.search.SearchInputViewModel =
-                                        androidx.hilt.navigation.compose
-                                            .hiltViewModel()
-                                    dev.frost819.newbv.app.ui.screen.search.SearchInputContent(
-                                        viewModel = searchInputViewModel,
-                                        focusRequester = contentFocusRequesters.getValue(screen),
-                                        focusSaver = focusSaver,
-                                        onSearch = { keyword ->
-                                            searchInputViewModel.commitSearch(keyword) {
-                                                navController.navigate(
-                                                    dev.frost819.newbv.app.ui.navigation
-                                                        .SearchResultRoute(keyword = keyword),
-                                                )
-                                            }
-                                        },
-                                    )
+                        CompositionLocalProvider(LocalRootBackToTopActive provides (screen == selectedSection.page)) {
+                            pageStateHolder.SaveableStateProvider(screen) {
+                                when (screen) {
+                                    LeftNaviItem.Home ->
+                                        HomeContent(
+                                            navFocusRequester = contentFocusRequesters.getValue(screen),
+                                            navController = navController,
+                                            focusSaver = focusSaver,
+                                            selectedHomeTab = selectedSection.homeTab,
+                                            showTopNavigation = false,
+                                            onRefreshFocus = { navigationFocusRequester.requestFocus() },
+                                        )
+                                    LeftNaviItem.Search -> {
+                                        val searchInputViewModel:
+                                            dev.frost819.newbv.app.viewmodel.search.SearchInputViewModel =
+                                            androidx.hilt.navigation.compose
+                                                .hiltViewModel()
+                                        dev.frost819.newbv.app.ui.screen.search.SearchInputContent(
+                                            viewModel = searchInputViewModel,
+                                            focusRequester = contentFocusRequesters.getValue(screen),
+                                            focusSaver = focusSaver,
+                                            onSearch = { keyword ->
+                                                searchInputViewModel.commitSearch(keyword) {
+                                                    navController.navigate(
+                                                        dev.frost819.newbv.app.ui.navigation
+                                                            .SearchResultRoute(keyword = keyword),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                    LeftNaviItem.Personal ->
+                                        dev.frost819.newbv.app.ui.screen.personal.PersonalContent(
+                                            navFocusRequester = contentFocusRequesters.getValue(screen),
+                                            navController = navController,
+                                            focusSaver = focusSaver,
+                                            requestedTab = selectedSection.personalTab,
+                                            requestSerial = entryRequestSerial,
+                                        )
+                                    LeftNaviItem.UGC ->
+                                        dev.frost819.newbv.app.ui.screen.ugc.UgcContent(
+                                            navFocusRequester = contentFocusRequesters.getValue(screen),
+                                            navController = navController,
+                                            focusSaver = focusSaver,
+                                        )
+                                    LeftNaviItem.PGC ->
+                                        dev.frost819.newbv.app.ui.screen.pgc.PgcContent(
+                                            navFocusRequester = contentFocusRequesters.getValue(screen),
+                                            navController = navController,
+                                            focusSaver = focusSaver,
+                                            requestedType = selectedSection.pgcType,
+                                            requestSerial = entryRequestSerial,
+                                        )
+                                    LeftNaviItem.Live ->
+                                        dev.frost819.newbv.app.ui.screen.live.LiveContent(
+                                            navFocusRequester = contentFocusRequesters.getValue(screen),
+                                            navController = navController,
+                                            focusSaver = focusSaver,
+                                        )
                                 }
-                                LeftNaviItem.Personal ->
-                                    dev.frost819.newbv.app.ui.screen.personal.PersonalContent(
-                                        navFocusRequester = contentFocusRequesters.getValue(screen),
-                                        navController = navController,
-                                        focusSaver = focusSaver,
-                                        requestedTab = selectedSection.personalTab,
-                                        requestSerial = entryRequestSerial,
-                                    )
-                                LeftNaviItem.UGC ->
-                                    dev.frost819.newbv.app.ui.screen.ugc.UgcContent(
-                                        navFocusRequester = contentFocusRequesters.getValue(screen),
-                                        navController = navController,
-                                        focusSaver = focusSaver,
-                                    )
-                                LeftNaviItem.PGC ->
-                                    dev.frost819.newbv.app.ui.screen.pgc.PgcContent(
-                                        navFocusRequester = contentFocusRequesters.getValue(screen),
-                                        navController = navController,
-                                        focusSaver = focusSaver,
-                                        requestedType = selectedSection.pgcType,
-                                        requestSerial = entryRequestSerial,
-                                    )
-                                LeftNaviItem.Live ->
-                                    dev.frost819.newbv.app.ui.screen.live.LiveContent(
-                                        navFocusRequester = contentFocusRequesters.getValue(screen),
-                                        navController = navController,
-                                        focusSaver = focusSaver,
-                                    )
                             }
                         }
                     }

@@ -14,7 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -33,6 +33,7 @@ import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TopNav
 import dev.frost819.newbv.app.ui.component.TopNavItem
@@ -43,12 +44,13 @@ import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
 import dev.frost819.newbv.app.ui.navigation.navigateFromVideoCard
 import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.util.toWanString
+import dev.frost819.newbv.app.viewmodel.ugc.UgcUiState
 import dev.frost819.newbv.app.viewmodel.ugc.UgcViewModel
 import dev.frost819.newbv.biliapi.entity.ugc.UgcTypeV2
 import dev.frost819.newbv.data.datastore.LeftNaviItem
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Scaffold as Material3Scaffold
 
@@ -98,7 +100,9 @@ fun UgcContent(
     focusSaver: FocusSaver,
     viewModel: UgcViewModel = hiltViewModel(),
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(UgcTabItem.Douga) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val selectedTab = UgcTabItem.entries.first { it.ugcTypeV2 == state.type }
+    val tabs = remember { UgcTabItem.entries.toList() }
     var focusOnContent by remember { mutableStateOf(false) }
     val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
     val refreshRegistry = LocalTabRefreshRegistry.current
@@ -121,13 +125,12 @@ fun UgcContent(
         topBar = {
             TopNav(
                 modifier = Modifier.focusRequester(navFocusRequester),
-                items = UgcTabItem.entries.toList(),
+                items = tabs,
                 selectedIndex = UgcTabItem.entries.indexOf(selectedTab),
                 isLargePadding = !focusOnContent,
                 onSelectedChanged = { nav ->
                     val tab = nav as UgcTabItem
                     if (tab != selectedTab) {
-                        selectedTab = tab
                         viewModel.switchType(tab.ugcTypeV2)
                     }
                 },
@@ -154,6 +157,8 @@ fun UgcContent(
                     },
         ) {
             UgcGrid(
+                state = state,
+                contentKey = contentKey,
                 viewModel = viewModel,
                 navController = navController,
                 focusSaver = focusSaver,
@@ -169,24 +174,50 @@ fun UgcContent(
  */
 @Composable
 private fun UgcGrid(
+    state: UgcUiState,
+    contentKey: Any,
     viewModel: UgcViewModel,
     navController: NavController,
     focusSaver: FocusSaver,
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
+    val latestState by rememberUpdatedState(state)
+    var previousType by remember { mutableStateOf(state.type) }
+    RegisterRootBackToTop(
+        owner = LeftNaviItem.UGC,
+        contentKey = contentKey,
+        canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+        scrollToTop = { gridState.scrollToItem(0) },
+    )
+    LaunchedEffect(state.type) {
+        if (previousType != state.type) {
+            // 分类切换从顶部开始；不重建 grid 或播放滚动动画，详情返回仍保留当前位置。
+            gridState.scrollToItem(0)
+            previousType = state.type
+        }
+    }
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, state.type) {
         snapshotFlow {
-            gridState.layoutInfo.visibleItemsInfo
-                .lastOrNull()
-                ?.index
-        }.distinctUntilChanged()
-            .filter { index ->
-                index != null && index >= state.items.size - 20
-            }.collect {
-                viewModel.loadMore()
+            val current = latestState
+            val lastVisible =
+                gridState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index
+            val canLoadMore = !current.loading && !current.error && current.hasMore
+            if (
+                current.items.isNotEmpty() &&
+                canLoadMore &&
+                lastVisible != null &&
+                lastVisible >= current.items.size - 20
+            ) {
+                current.items.size
+            } else {
+                null
             }
+        }.distinctUntilChanged()
+            .filterNotNull()
+            .collect { viewModel.loadMore() }
     }
 
     TvLazyVerticalGrid(
@@ -198,7 +229,7 @@ private fun UgcGrid(
     ) {
         itemsIndexed(
             items = state.items,
-            key = { index, _ -> index },
+            key = { index, item -> "${state.type.name}_${item.aid}_$index" },
         ) { index, item ->
             val cardData =
                 remember(item) {
@@ -215,7 +246,7 @@ private fun UgcGrid(
                     )
                 }
             SmallVideoCard(
-                modifier = Modifier.focusSaverItem(focusSaver, "ugc_$index"),
+                modifier = Modifier.focusSaverItem(focusSaver, "ugc_${state.type.name}_$index"),
                 data = cardData,
                 onClick = {
                     navController.navigateFromVideoCard(cardData)

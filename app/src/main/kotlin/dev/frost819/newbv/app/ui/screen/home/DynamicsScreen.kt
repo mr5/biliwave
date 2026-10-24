@@ -22,6 +22,7 @@ import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
@@ -37,6 +38,7 @@ import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.home.HomeUiState
 import dev.frost819.newbv.app.viewmodel.home.HomeViewModel
 import dev.frost819.newbv.biliapi.entity.user.DynamicUpdatedAuthor
+import dev.frost819.newbv.data.datastore.LeftNaviItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -96,6 +98,11 @@ internal fun DynamicsContent(
     modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
+    RegisterRootBackToTop(
+        owner = LeftNaviItem.Home,
+        contentKey = "dynamics",
+        canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+    ) { gridState.scrollToItem(0) }
     val latestState by rememberUpdatedState(state)
     val latestLoadMore by rememberUpdatedState(onLoadMore)
     val authors = state.dynamicUpdatedAuthors.filter { it.hasUpdate && it.mid > 0 && it.name.isNotBlank() }

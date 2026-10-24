@@ -1,0 +1,1 @@
+Outcome: passed; full runner output must be captured separately.

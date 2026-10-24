@@ -14,12 +14,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 
 private val keyboardKeys =
     listOf(
@@ -34,14 +36,14 @@ private val keyboardKeys =
 /**
  * TV 软键盘。
  *
- * 6×6 字母数字网格 + 清除/删除/搜索按钮。
- * D-Pad 焦点导航，首个按键可绑定 [firstButtonFocusRequester]。
+ * 上下两排清除/删除/空格/搜索操作 + 6×6 字母数字网格。
+ * D-Pad 焦点导航，内容区入口绑定顶部搜索键 [firstButtonFocusRequester]，避免误触清除。
  *
- * @param firstButtonFocusRequester 首个按键的焦点请求器
+ * @param firstButtonFocusRequester 内容区入口搜索键的焦点请求器
  * @param searchButtonModifier 搜索按钮的额外 modifier（用于焦点恢复）
  * @param onClick 字符键点击回调
  * @param onClear 清除全部
- * @param onDelete 删除最后一个字符
+ * @param onDelete 删除选区或光标前的完整字符
  * @param onSearch 执行搜索
  */
 @Composable
@@ -55,82 +57,70 @@ fun SoftKeyboard(
     onSearch: () -> Unit,
 ) {
     Column(
-        modifier = modifier.width(258.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier =
+            modifier
+                .width(BiliWaveDesign.ControlHeight * 6 + BiliWaveDesign.ControlGap * 5)
+                .testTag("search_keyboard"),
+        verticalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap),
     ) {
-        keyboardKeys.forEachIndexed { rowIndex, rowKeys ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                rowKeys.forEachIndexed { index, key ->
-                    val keyModifier =
-                        if (rowIndex == 0 && index == 0) {
-                            Modifier.focusRequester(firstButtonFocusRequester)
-                        } else {
-                            Modifier
-                        }
-                    SoftKeyboardKey(
-                        modifier = keyModifier,
+        SoftKeyboardActions(
+            searchModifier = Modifier.focusRequester(firstButtonFocusRequester).then(searchButtonModifier),
+            onClick = onClick,
+            onClear = onClear,
+            onDelete = onDelete,
+            onSearch = onSearch,
+        )
+        keyboardKeys.forEach { rowKeys ->
+            Row(horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap)) {
+                rowKeys.forEach { key ->
+                    SoftKeyboardButton(
+                        modifier = Modifier.size(BiliWaveDesign.ControlHeight).testTag("keyboard_key_$key"),
                         key = key,
                         onClick = { onClick(key) },
                     )
                 }
             }
         }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SoftKeyboardButton(
-                modifier = Modifier.weight(1f),
-                key = "清除",
-                onClick = onClear,
-            )
-            SoftKeyboardButton(
-                modifier = Modifier.weight(1f),
-                key = "删除",
-                onClick = onDelete,
-            )
-            SoftKeyboardButton(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .then(searchButtonModifier),
-                key = "搜索",
-                onClick = onSearch,
-            )
-        }
+        SoftKeyboardActions(
+            tagPrefix = "keyboard_bottom",
+            onClick = onClick,
+            onClear = onClear,
+            onDelete = onDelete,
+            onSearch = onSearch,
+        )
     }
 }
 
 @Composable
-private fun SoftKeyboardKey(
-    modifier: Modifier = Modifier,
-    key: String,
-    onClick: () -> Unit,
+private fun SoftKeyboardActions(
+    searchModifier: Modifier = Modifier,
+    tagPrefix: String = "keyboard",
+    onClick: (String) -> Unit,
+    onClear: () -> Unit,
+    onDelete: () -> Unit,
+    onSearch: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.touchClickable(onClick = onClick),
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            ),
-    ) {
-        Box(
-            modifier = Modifier.size(38.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = key,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap)) {
+        SoftKeyboardButton(
+            modifier = Modifier.weight(1f).testTag("${tagPrefix}_clear"),
+            key = "清除",
+            onClick = onClear,
+        )
+        SoftKeyboardButton(
+            modifier = Modifier.weight(1f).testTag("${tagPrefix}_delete"),
+            key = "删除",
+            onClick = onDelete,
+        )
+        SoftKeyboardButton(
+            modifier = Modifier.weight(1f).testTag("${tagPrefix}_space"),
+            key = "空格",
+            onClick = { onClick(" ") },
+        )
+        SoftKeyboardButton(
+            modifier = Modifier.weight(1f).then(searchModifier).testTag("${tagPrefix}_search"),
+            key = "搜索",
+            onClick = onSearch,
+        )
     }
 }
 
@@ -141,18 +131,11 @@ private fun SoftKeyboardButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.height(38.dp).touchClickable(onClick = onClick),
+        modifier = modifier.height(BiliWaveDesign.ControlHeight).touchClickable(onClick = onClick),
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-            ),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(BiliWaveDesign.RowRadius)),
+        colors = BiliControlDefaults.colors(),
+        scale = BiliControlDefaults.focusScale(),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -160,7 +143,7 @@ private fun SoftKeyboardButton(
         ) {
             Text(
                 text = key,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }

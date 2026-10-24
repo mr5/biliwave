@@ -38,6 +38,7 @@ import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.PgcCarousel
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TopNav
 import dev.frost819.newbv.app.ui.component.TopNavItem
@@ -180,6 +181,11 @@ private fun PgcGrid(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
+    RegisterRootBackToTop(
+        owner = LeftNaviItem.PGC,
+        contentKey = state.type,
+        canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+    ) { gridState.scrollToItem(0) }
 
     LaunchedEffect(gridState, state.items.size, state.loading, state.error, state.hasMore) {
         snapshotFlow {

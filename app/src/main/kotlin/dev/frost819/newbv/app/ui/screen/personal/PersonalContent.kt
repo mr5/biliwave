@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
+import dev.frost819.newbv.app.ui.component.LocalRootBackToTopActive
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
@@ -162,46 +164,50 @@ fun PersonalContent(
                 label = "personal-animated-content",
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
             ) { screen ->
-                if (!account.isLogin) {
-                    LoginRequiredPrompt(
-                        focusSaver = focusSaver,
-                        focusKey = "personal_${screen.name}_login",
-                        onLogin = navController::openLogin,
-                    )
-                } else {
-                    when (screen) {
-                        PersonalTopNavItem.Courses ->
-                            MyCoursesScreen(
-                                ownerUid = if (account.isLogin) account.uid else 0L,
-                                viewModel = coursesViewModel,
-                                navController = navController,
-                                focusSaver = focusSaver,
-                            )
-                        PersonalTopNavItem.ToView ->
-                            ToViewScreen(
-                                viewModel = viewModel,
-                                navController = navController,
-                                focusSaver = focusSaver,
-                            )
-                        PersonalTopNavItem.History ->
-                            HistoryScreen(
-                                viewModel = viewModel,
-                                navController = navController,
-                                focusSaver = focusSaver,
-                            )
-                        PersonalTopNavItem.Favorite ->
-                            FavoriteScreen(
-                                viewModel = viewModel,
-                                navController = navController,
-                                focusSaver = focusSaver,
-                            )
-                        PersonalTopNavItem.FollowingSeason, PersonalTopNavItem.FollowingCinema ->
-                            FollowingSeasonScreen(
-                                entryType = screen.followingEntryType ?: FollowingSeasonType.Bangumi,
-                                viewModel = viewModel,
-                                navController = navController,
-                                focusSaver = focusSaver,
-                            )
+                CompositionLocalProvider(
+                    LocalRootBackToTopActive provides (LocalRootBackToTopActive.current && screen == selectedTab),
+                ) {
+                    if (!account.isLogin) {
+                        LoginRequiredPrompt(
+                            focusSaver = focusSaver,
+                            focusKey = "personal_${screen.name}_login",
+                            onLogin = navController::openLogin,
+                        )
+                    } else {
+                        when (screen) {
+                            PersonalTopNavItem.Courses ->
+                                MyCoursesScreen(
+                                    ownerUid = if (account.isLogin) account.uid else 0L,
+                                    viewModel = coursesViewModel,
+                                    navController = navController,
+                                    focusSaver = focusSaver,
+                                )
+                            PersonalTopNavItem.ToView ->
+                                ToViewScreen(
+                                    viewModel = viewModel,
+                                    navController = navController,
+                                    focusSaver = focusSaver,
+                                )
+                            PersonalTopNavItem.History ->
+                                HistoryScreen(
+                                    viewModel = viewModel,
+                                    navController = navController,
+                                    focusSaver = focusSaver,
+                                )
+                            PersonalTopNavItem.Favorite ->
+                                FavoriteScreen(
+                                    viewModel = viewModel,
+                                    navController = navController,
+                                    focusSaver = focusSaver,
+                                )
+                            PersonalTopNavItem.FollowingSeason, PersonalTopNavItem.FollowingCinema ->
+                                FollowingSeasonScreen(
+                                    entryType = screen.followingEntryType ?: FollowingSeasonType.Bangumi,
+                                    viewModel = viewModel,
+                                    navController = navController,
+                                    focusSaver = focusSaver,
+                                )
+                        }
                     }
                 }
             }

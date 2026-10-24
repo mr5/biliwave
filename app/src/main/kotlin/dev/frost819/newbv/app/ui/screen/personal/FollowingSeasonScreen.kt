@@ -39,6 +39,7 @@ import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
@@ -51,6 +52,7 @@ import dev.frost819.newbv.app.viewmodel.personal.PersonalUiState
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
 import dev.frost819.newbv.biliapi.entity.season.FollowingSeasonStatus
 import dev.frost819.newbv.biliapi.entity.season.FollowingSeasonType
+import dev.frost819.newbv.data.datastore.LeftNaviItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -103,6 +105,11 @@ internal fun FollowingSeasonContent(
     modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
+    RegisterRootBackToTop(
+        owner = LeftNaviItem.Personal,
+        contentKey = Triple(state.followingSection, state.followingType, state.followingStatus),
+        canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+    ) { gridState.scrollToItem(0) }
     var showFilter by remember { mutableStateOf(false) }
 
     LaunchedEffect(

@@ -25,6 +25,7 @@ import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
 import dev.frost819.newbv.app.ui.component.focusSaverItem
@@ -36,6 +37,7 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
+import dev.frost819.newbv.data.datastore.LeftNaviItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -59,6 +61,11 @@ fun FavoriteScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val refreshRegistry = LocalTabRefreshRegistry.current
     val gridState = rememberLazyGridState()
+    RegisterRootBackToTop(
+        owner = LeftNaviItem.Personal,
+        contentKey = state.currentFolderId,
+        canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+    ) { gridState.scrollToItem(0) }
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
 
     CollectWatchLaterEffects(watchLaterViewModel)

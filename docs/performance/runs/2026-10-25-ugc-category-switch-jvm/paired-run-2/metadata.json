@@ -1,0 +1,21 @@
+{
+  "startedUtc": "2026-10-24T17:33:54.027266Z",
+  "baselineCommit": "aaa7db9",
+  "baselineOriginalSha256": "c572bf9180607ca7cf2312dcb846c7e6147c1a032d4548ce7c4ba761b3f61c79",
+  "baselineFixtureSha256": "4c9555b5f7f4ce1d8ff06b70367248a85c054002336a84ee35234dd96f1c0db0",
+  "productionSha256": "476e5137be91b749de773f110b4d575d623c6272a75fd8568b6ba5e697e9117a",
+  "benchmarkSha256": "28d21bb7cd7c532f25e2a33a7859a85c4ca9e7535573a18ef120713dbcf9d681",
+  "javaVersion": "17.0.20.1",
+  "osName": "Mac OS X",
+  "osArch": "aarch64",
+  "clock": "kotlinx-coroutines-test virtual milliseconds; no wall-clock measurements",
+  "mockDelayMs": 250,
+  "itemsPerCategory": 24,
+  "switchesPerRound": 10,
+  "warmupRoundsPerVariant": 1,
+  "sampledRoundsPerVariant": 3,
+  "precondition": "fresh VM; await Douga, Game, Douga before measured alternating switches",
+  "deviceApkFramesCpuMemory": "not measured; JVM logic experiment only",
+  "gitHead": "aaa7db9c0ff78906f20c13fa2c9758a653f941c1",
+  "workingTree": "same production VM as paired-run-1; benchmark uses portable JVM temp directory"
+}

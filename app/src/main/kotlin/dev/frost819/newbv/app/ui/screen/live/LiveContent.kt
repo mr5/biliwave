@@ -54,6 +54,7 @@ import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
@@ -146,6 +147,11 @@ internal fun LiveHomeContent(
     modifier: Modifier = Modifier,
     gridState: LazyGridState = rememberLazyGridState(),
 ) {
+    RegisterRootBackToTop(
+        owner = LeftNaviItem.Live,
+        contentKey = state.selectedParentAreaId to state.selectedAreaId,
+        canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+    ) { gridState.scrollToItem(0) }
     var categoriesHaveFocus by remember { mutableStateOf(false) }
     val currentState by rememberUpdatedState(state)
     val currentLoadMore by rememberUpdatedState(onLoadMore)

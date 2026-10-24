@@ -1,6 +1,9 @@
 package dev.frost819.newbv.app.ui.screen.search
 
 import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
@@ -23,10 +26,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -40,7 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 验证 Android 系统输入法与遥控器键盘不会同时显示，且 IME 搜索正确提交。 */
+/** 验证固定遥控器键盘与系统输入法共存，保持编辑与提交语义。 */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class SearchInputColumnTest {
@@ -48,7 +53,7 @@ class SearchInputColumnTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun systemIme_hidesRemoteKeyboard_andRestoresItAfterDismissal() {
+    fun reportedImeVisibility_neverHidesRemoteKeyboardOrStealsFocus() {
         val imeVisible = mutableStateOf(false)
         composeRule.setContent {
             MaterialTheme {
@@ -67,11 +72,110 @@ class SearchInputColumnTest {
         composeRule.onNodeWithText("A").assertIsDisplayed()
 
         composeRule.runOnIdle { imeVisible.value = true }
-        composeRule.onNodeWithText("A").assertDoesNotExist()
+        composeRule.onNodeWithText("A").assertIsDisplayed()
+        composeRule.onNodeWithTag("keyboard_space").assertIsDisplayed()
         composeRule.onNodeWithTag("search_input").assertIsDisplayed()
 
         composeRule.runOnIdle { imeVisible.value = false }
-        composeRule.onNodeWithText("A").assertIsDisplayed().assertIsFocused()
+        composeRule.onNodeWithText("A").assertIsDisplayed()
+    }
+
+    @Test
+    fun permanentImeInsetDismissesEditorOnce_thenAllowsRootBack() {
+        var dispatcher: OnBackPressedDispatcher? = null
+        var rootBacks = 0
+        composeRule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            BackHandler { rootBacks++ }
+            MaterialTheme {
+                SearchInputColumn(
+                    focusRequester = remember { FocusRequester() },
+                    searchButtonModifier = Modifier,
+                    imeVisible = true,
+                    keyword = "中文",
+                    onKeywordChange = { 0L },
+                    onSearch = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        composeRule.onNodeWithTag("search_input").assertIsFocused()
+        composeRule.runOnIdle { checkNotNull(dispatcher).onBackPressed() }
+        composeRule.runOnIdle { assertThat(rootBacks).isEqualTo(0) }
+        composeRule.onNodeWithTag("search_input").assertIsNotFocused()
+        composeRule.onNodeWithTag("keyboard_search").assertIsFocused()
+        // The firmware keeps reporting true after hide(); the second Back must escape.
+        composeRule.runOnIdle { checkNotNull(dispatcher).onBackPressed() }
+        composeRule.runOnIdle { assertThat(rootBacks).isEqualTo(1) }
+        composeRule.onNodeWithTag("search_keyboard").assertIsDisplayed()
+    }
+
+    @Test
+    fun topAndBottomActionsHaveStableOrder_andEntryFocusUsesTopSearch() {
+        val entryFocus = FocusRequester()
+        composeRule.setContent {
+            MaterialTheme {
+                SearchInputColumn(
+                    focusRequester = entryFocus,
+                    searchButtonModifier = Modifier,
+                    imeVisible = true,
+                    keyword = "中文",
+                    onKeywordChange = { 0L },
+                    onSearch = {},
+                )
+            }
+        }
+        val clear = composeRule.onNodeWithTag("keyboard_clear").fetchSemanticsNode().boundsInRoot
+        val delete = composeRule.onNodeWithTag("keyboard_delete").fetchSemanticsNode().boundsInRoot
+        val space = composeRule.onNodeWithTag("keyboard_space").fetchSemanticsNode().boundsInRoot
+        val search = composeRule.onNodeWithTag("keyboard_search").fetchSemanticsNode().boundsInRoot
+        val letter = composeRule.onNodeWithTag("keyboard_key_A").fetchSemanticsNode().boundsInRoot
+        assertThat(clear.left).isLessThan(delete.left)
+        assertThat(delete.left).isLessThan(space.left)
+        assertThat(space.left).isLessThan(search.left)
+        assertThat(search.bottom).isAtMost(letter.top)
+        val lastLetter = composeRule.onNodeWithTag("keyboard_key_0").fetchSemanticsNode().boundsInRoot
+        val bottomClear = composeRule.onNodeWithTag("keyboard_bottom_clear").fetchSemanticsNode().boundsInRoot
+        val bottomDelete = composeRule.onNodeWithTag("keyboard_bottom_delete").fetchSemanticsNode().boundsInRoot
+        val bottomSpace = composeRule.onNodeWithTag("keyboard_bottom_space").fetchSemanticsNode().boundsInRoot
+        val bottomSearch = composeRule.onNodeWithTag("keyboard_bottom_search").fetchSemanticsNode().boundsInRoot
+        assertThat(lastLetter.bottom).isAtMost(bottomSearch.top)
+        assertThat(bottomClear.left).isLessThan(bottomDelete.left)
+        assertThat(bottomDelete.left).isLessThan(bottomSpace.left)
+        assertThat(bottomSpace.left).isLessThan(bottomSearch.left)
+        composeRule.runOnIdle { entryFocus.requestFocus() }
+        composeRule.onNodeWithTag("keyboard_search").assertIsFocused()
+    }
+
+    @Test
+    fun remoteActionsEditTheSelection_thenClearAndSearchRemainStable() {
+        val submissions = mutableListOf<String>()
+        var revision = 0L
+        composeRule.setContent {
+            MaterialTheme {
+                SearchInputColumn(
+                    focusRequester = remember { FocusRequester() },
+                    searchButtonModifier = Modifier,
+                    imeVisible = true,
+                    keyword = "中文电视",
+                    onKeywordChange = { ++revision },
+                    onSearch = { submissions += it },
+                    initialEditingValue = TextFieldValue("中文电视", selection = TextRange(1, 3)),
+                )
+            }
+        }
+        composeRule.onNodeWithTag("keyboard_space").performClick()
+        composeRule.onNodeWithTag("search_input").assertTextEquals("中 视")
+        composeRule.onNodeWithTag("keyboard_key_A").performClick()
+        composeRule.onNodeWithTag("search_input").assertTextEquals("中 A视")
+        composeRule.onNodeWithTag("keyboard_bottom_delete").performClick()
+        composeRule.onNodeWithTag("search_input").assertTextEquals("中 视")
+        composeRule.onNodeWithTag("keyboard_bottom_clear").performClick()
+        composeRule.onNodeWithTag("keyboard_search").performClick()
+        composeRule.runOnIdle { assertThat(submissions).isEmpty() }
+        composeRule.onNodeWithTag("keyboard_key_B").performClick()
+        composeRule.onNodeWithTag("keyboard_search").performClick()
+        composeRule.runOnIdle { assertThat(submissions).containsExactly("B") }
     }
 
     @Test
@@ -274,7 +378,7 @@ class SearchInputColumnTest {
 
     @Test
     fun imeSearchFinishesCompositionAndSubmitsTheCompleteQueryOnce() {
-        val query = "BV1qW4y1a7fU"
+        val query = "中文电视搜索"
         val submissions = mutableListOf<String>()
         var revision = 0L
         composeRule.setContent {

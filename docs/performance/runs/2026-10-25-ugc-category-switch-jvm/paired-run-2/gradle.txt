@@ -1,0 +1,189 @@
+> Task :buildSrc:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :buildSrc:compileKotlin UP-TO-DATE
+> Task :buildSrc:compileJava NO-SOURCE
+> Task :buildSrc:compileGroovy NO-SOURCE
+> Task :buildSrc:pluginDescriptors UP-TO-DATE
+> Task :buildSrc:processResources NO-SOURCE
+> Task :buildSrc:classes UP-TO-DATE
+> Task :buildSrc:jar UP-TO-DATE
+> Task :danmaku:preBuild UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :data:preBuild UP-TO-DATE
+> Task :player:preBuild UP-TO-DATE
+> Task :danmaku-engine:preBuild UP-TO-DATE
+> Task :bili-api:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :danmaku-engine:preDebugBuild UP-TO-DATE
+> Task :bili-api-grpc:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:preBuild UP-TO-DATE
+> Task :bili-subtitle:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:preDebugBuild UP-TO-DATE
+> Task :danmaku:preDebugBuild UP-TO-DATE
+> Task :data:preDebugBuild UP-TO-DATE
+> Task :danmaku:processDebugNavigationResources UP-TO-DATE
+> Task :player:preDebugBuild UP-TO-DATE
+> Task :bili-api-grpc:protobufDummy UP-TO-DATE
+> Task :core:processDebugNavigationResources UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :data:processDebugNavigationResources UP-TO-DATE
+> Task :core:generateDebugBuildConfig UP-TO-DATE
+> Task :danmaku-engine:processDebugNavigationResources UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :core:generateDebugResources UP-TO-DATE
+> Task :data:generateDebugResources UP-TO-DATE
+> Task :bili-api:processResources NO-SOURCE
+> Task :player:processDebugNavigationResources UP-TO-DATE
+> Task :danmaku:generateDebugResources UP-TO-DATE
+> Task :danmaku-engine:generateDebugBuildConfig UP-TO-DATE
+> Task :player:generateDebugBuildConfig UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :danmaku-engine:generateDebugResources UP-TO-DATE
+> Task :danmaku:packageDebugResources UP-TO-DATE
+> Task :core:packageDebugResources UP-TO-DATE
+> Task :player:generateDebugResources UP-TO-DATE
+> Task :data:packageDebugResources UP-TO-DATE
+> Task :danmaku-engine:packageDebugResources UP-TO-DATE
+> Task :player:packageDebugResources UP-TO-DATE
+> Task :core:parseDebugLocalResources UP-TO-DATE
+> Task :data:parseDebugLocalResources UP-TO-DATE
+> Task :player:parseDebugLocalResources UP-TO-DATE
+> Task :core:generateDebugRFile UP-TO-DATE
+> Task :data:generateDebugRFile UP-TO-DATE
+> Task :player:generateDebugRFile UP-TO-DATE
+> Task :danmaku:parseDebugLocalResources UP-TO-DATE
+> Task :danmaku-engine:parseDebugLocalResources UP-TO-DATE
+> Task :player:javaPreCompileDebug UP-TO-DATE
+> Task :data:generateDebugBuildConfig UP-TO-DATE
+> Task :player:writeDebugAarMetadata UP-TO-DATE
+> Task :danmaku-engine:generateDebugRFile UP-TO-DATE
+> Task :danmaku:generateDebugRFile UP-TO-DATE
+> Task :player:extractDeepLinksDebug UP-TO-DATE
+> Task :danmaku:javaPreCompileDebug UP-TO-DATE
+> Task :danmaku:writeDebugAarMetadata UP-TO-DATE
+> Task :player:processDebugManifest UP-TO-DATE
+> Task :danmaku:extractDeepLinksDebug UP-TO-DATE
+> Task :danmaku:processDebugManifest UP-TO-DATE
+> Task :player:mapDebugSourceSetPaths UP-TO-DATE
+> Task :player:compileDebugLibraryResources UP-TO-DATE
+> Task :danmaku:mapDebugSourceSetPaths UP-TO-DATE
+> Task :danmaku:compileDebugLibraryResources UP-TO-DATE
+> Task :bili-subtitle:compileKotlin UP-TO-DATE
+> Task :bili-subtitle:compileJava NO-SOURCE
+> Task :bili-subtitle:processResources NO-SOURCE
+> Task :bili-subtitle:classes UP-TO-DATE
+> Task :bili-subtitle:jar UP-TO-DATE
+> Task :bili-api-grpc:extractIncludeProto UP-TO-DATE
+> Task :bili-api-grpc:extractProto UP-TO-DATE
+> Task :bili-api-grpc:generateProto UP-TO-DATE
+> Task :data:javaPreCompileDebug UP-TO-DATE
+> Task :data:writeDebugAarMetadata UP-TO-DATE
+> Task :data:extractDeepLinksDebug UP-TO-DATE
+> Task :data:processDebugManifest UP-TO-DATE
+> Task :data:mapDebugSourceSetPaths UP-TO-DATE
+> Task :data:compileDebugLibraryResources UP-TO-DATE
+> Task :danmaku-engine:compileDebugKotlin UP-TO-DATE
+> Task :danmaku-engine:javaPreCompileDebug UP-TO-DATE
+> Task :bili-api-grpc:compileKotlin UP-TO-DATE
+> Task :danmaku-engine:compileDebugJavaWithJavac UP-TO-DATE
+> Task :danmaku-engine:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :danmaku-engine:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :danmaku-engine:writeDebugAarMetadata UP-TO-DATE
+> Task :danmaku-engine:extractDeepLinksDebug UP-TO-DATE
+> Task :bili-api-grpc:compileJava UP-TO-DATE
+> Task :danmaku-engine:processDebugManifest UP-TO-DATE
+> Task :danmaku-engine:mapDebugSourceSetPaths UP-TO-DATE
+> Task :bili-api-grpc:processResources UP-TO-DATE
+> Task :bili-api-grpc:classes UP-TO-DATE
+> Task :danmaku-engine:compileDebugLibraryResources UP-TO-DATE
+> Task :bili-api-grpc:jar UP-TO-DATE
+> Task :danmaku-engine:processDebugJavaRes UP-TO-DATE
+> Task :core:compileDebugKotlin UP-TO-DATE
+> Task :core:javaPreCompileDebug UP-TO-DATE
+> Task :core:compileDebugJavaWithJavac UP-TO-DATE
+> Task :core:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :core:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :core:writeDebugAarMetadata UP-TO-DATE
+> Task :core:extractDeepLinksDebug UP-TO-DATE
+> Task :core:processDebugManifest UP-TO-DATE
+> Task :core:mapDebugSourceSetPaths UP-TO-DATE
+> Task :core:compileDebugLibraryResources UP-TO-DATE
+> Task :core:processDebugJavaRes UP-TO-DATE
+> Task :bili-api:compileKotlin UP-TO-DATE
+> Task :bili-api:compileJava NO-SOURCE
+> Task :bili-api:classes UP-TO-DATE
+> Task :bili-api:jar UP-TO-DATE
+> Task :data:kspDebugKotlin UP-TO-DATE
+> Task :danmaku:compileDebugKotlin UP-TO-DATE
+> Task :danmaku:compileDebugJavaWithJavac NO-SOURCE
+> Task :danmaku:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :danmaku:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :danmaku:processDebugJavaRes UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :data:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :data:compileDebugJavaWithJavac UP-TO-DATE
+> Task :player:compileDebugKotlin UP-TO-DATE
+> Task :player:compileDebugJavaWithJavac UP-TO-DATE
+> Task :player:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :player:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :player:processDebugJavaRes UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :data:transformDebugClassesWithAsm UP-TO-DATE
+> Task :data:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :data:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :data:processDebugJavaRes UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:kspDebugKotlin UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:hiltCollectClassesDebug UP-TO-DATE
+> Task :app:hiltAggregateDepsDebug UP-TO-DATE
+> Task :app:hiltJavaCompileDebug UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:transformDebugClassesWithAsm UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:kspDebugUnitTestKotlin
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:72:25 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:94:29 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:131:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:133:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:135:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:141:49 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:147:21 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:148:51 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:171:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+
+> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:hiltCollectClassesDebugUnitTest
+> Task :app:hiltAggregateDepsDebugUnitTest UP-TO-DATE
+> Task :app:hiltJavaCompileDebugUnitTest NO-SOURCE
+> Task :app:transformDebugUnitTestClassesWithAsm
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+> Task :app:testDebugUnitTest
+
+[Incubating] Problems report is available at: file:///Users/devin/opt/private/biliwave/newBV/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 4s
+132 actionable tasks: 5 executed, 127 up-to-date

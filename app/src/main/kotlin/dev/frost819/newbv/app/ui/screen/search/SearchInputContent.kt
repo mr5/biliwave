@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +43,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -60,6 +63,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.design.BiliIconButton
@@ -96,6 +100,27 @@ fun SearchInputContent(
     val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
     val refreshRegistry = LocalTabRefreshRegistry.current
     val refreshScope = rememberCoroutineScope()
+    val hotwordListState = rememberLazyListState()
+    val suggestListState = rememberLazyListState()
+    val historyListState = rememberLazyListState()
+    var showHotword by remember { mutableStateOf(Prefs.showHotword) }
+    RegisterRootBackToTop(
+        owner = LeftNaviItem.Search,
+        contentKey = ownerUid,
+        canScrollBack = {
+            val inputList = if (uiState.keyword.isEmpty()) hotwordListState else suggestListState
+            val inputListVisible = uiState.keyword.isNotEmpty() || showHotword
+            (inputListVisible && inputList.canScrollBackward) || historyListState.canScrollBackward
+        },
+        scrollToTop = {
+            if (uiState.keyword.isEmpty()) {
+                if (showHotword) hotwordListState.scrollToItem(0)
+            } else {
+                suggestListState.scrollToItem(0)
+            }
+            historyListState.scrollToItem(0)
+        },
+    )
     RegisterTabRefresh(owner = LeftNaviItem.Search, contentKey = ownerUid) {
         viewModel.refreshForUser()
     }
@@ -135,12 +160,19 @@ fun SearchInputContent(
         if (uiState.keyword.isEmpty()) {
             SearchHotwordsColumn(
                 hotwords = uiState.hotwords,
+                listState = hotwordListState,
+                showHotword = showHotword,
+                onToggleHotword = {
+                    showHotword = !showHotword
+                    Prefs.showHotword = showHotword
+                },
                 onSearch = onSearch,
                 focusSaver = focusSaver,
             )
         } else {
             SearchSuggestsColumn(
                 suggests = uiState.suggests,
+                listState = suggestListState,
                 onSearch = onSearch,
                 focusSaver = focusSaver,
             )
@@ -149,6 +181,7 @@ fun SearchInputContent(
         // 列 3：搜索历史
         SearchHistoryColumn(
             histories = uiState.histories,
+            listState = historyListState,
             onSearch = onSearch,
             onDelete = { viewModel.deleteHistory(it) },
             onDeleteAll = { viewModel.clearAllHistories() },
@@ -160,8 +193,8 @@ fun SearchInputContent(
 /**
  * Android 搜索编辑区，保留输入法的候选词、选区和 composing 状态。
  *
- * 系统输入法显示时收起遥控器键盘，关闭后将焦点交还首个遥控器按键。
- * [imeVisible] 由窗口 inset 提供，也允许 UI 测试验证两种输入模式。
+ * 遥控器键盘始终显示，避免电视设备误报 IME inset 导致键盘消失。
+ * [imeVisible] 仅辅助系统输入法返回和候选确认，不控制遥控器键盘的可见性。
  * [onKeywordChange] 同步返回编辑修订号，避免滞后回显覆盖更晚的输入。
  * [initialEditingValue] 可恢复尚未提交的输入法编辑状态。
  */
@@ -185,6 +218,8 @@ internal fun SearchInputColumn(
     val focusManager = LocalFocusManager.current
     val submissionPolicy = remember { SearchSubmissionPolicy() }
     var imeWasVisible by remember { mutableStateOf(false) }
+    var inputFocused by remember { mutableStateOf(false) }
+    var imeDismissRequested by remember { mutableStateOf(false) }
 
     // InputConnection can deliver more edits between a state emission and this effect.
     // Only an acknowledgement of the latest edit, or a newer external edit, is authoritative.
@@ -193,16 +228,22 @@ internal fun SearchInputColumn(
     }
 
     LaunchedEffect(imeVisible) {
-        if (imeWasVisible && !imeVisible) {
+        if (imeWasVisible && !imeVisible && inputFocused) {
             withFrameNanos { }
             focusRequester.requestFocus()
         }
+        if (!imeVisible) imeDismissRequested = false
         imeWasVisible = imeVisible
     }
 
-    BackHandler(enabled = imeVisible) {
+    // Some TV firmwares report IME visible permanently. Only consume one dismissal
+    // while the editor owns focus, then allow the root back navigation to run.
+    BackHandler(enabled = imeVisible && inputFocused && !imeDismissRequested) {
+        imeDismissRequested = true
         keyboardController?.hide()
-        focusManager.clearFocus()
+        // TV focus search can immediately choose this first editor again after clearFocus().
+        // Move to a mounted remote key instead, so the next Back reaches the root handler.
+        focusRequester.requestFocus()
     }
 
     fun submitSearch(finishComposition: Boolean = false) {
@@ -238,7 +279,10 @@ internal fun SearchInputColumn(
                     inputModifier
                         .width(258.dp)
                         .testTag("search_input")
-                        .onPreviewKeyEvent { event ->
+                        .onFocusChanged {
+                            if (it.isFocused && !inputFocused) imeDismissRequested = false
+                            inputFocused = it.isFocused
+                        }.onPreviewKeyEvent { event ->
                             val submits =
                                 event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Search
                             when {
@@ -277,33 +321,29 @@ internal fun SearchInputColumn(
                     ),
                 placeholder = { Text("搜索视频、UP 主") },
             )
-            if (!imeVisible) {
-                Text(
-                    text = "遥控器输入 · 选中搜索框可使用系统输入法",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(258.dp),
-                )
-                SoftKeyboard(
-                    firstButtonFocusRequester = focusRequester,
-                    searchButtonModifier = searchButtonModifier,
-                    onClick = {
-                        val updated = fieldValue.text + it
-                        fieldValue = TextFieldValue(updated, TextRange(updated.length))
-                        latestLocalRevision = onKeywordChange(updated)
-                    },
-                    onClear = {
-                        fieldValue = TextFieldValue("")
-                        latestLocalRevision = onKeywordChange("")
-                    },
-                    onDelete = {
-                        val updated = deleteLastSearchCharacter(fieldValue.text)
-                        fieldValue = TextFieldValue(updated, TextRange(updated.length))
-                        latestLocalRevision = onKeywordChange(updated)
-                    },
-                    onSearch = { submitSearch(finishComposition = true) },
-                )
-            }
+            Text(
+                text = "遥控器输入 · 选中搜索框可使用系统输入法",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(258.dp),
+            )
+            SoftKeyboard(
+                firstButtonFocusRequester = focusRequester,
+                searchButtonModifier = searchButtonModifier,
+                onClick = {
+                    fieldValue = insertSearchText(fieldValue, it)
+                    latestLocalRevision = onKeywordChange(fieldValue.text)
+                },
+                onClear = {
+                    fieldValue = TextFieldValue("")
+                    latestLocalRevision = onKeywordChange("")
+                },
+                onDelete = {
+                    fieldValue = deleteSearchText(fieldValue)
+                    latestLocalRevision = onKeywordChange(fieldValue.text)
+                },
+                onSearch = { submitSearch(finishComposition = true) },
+            )
         }
     }
 }
@@ -311,11 +351,12 @@ internal fun SearchInputColumn(
 @Composable
 private fun SearchHotwordsColumn(
     hotwords: List<dev.frost819.newbv.biliapi.entity.search.Hotword>,
+    listState: LazyListState,
+    showHotword: Boolean,
+    onToggleHotword: () -> Unit,
     onSearch: (String) -> Unit,
     focusSaver: FocusSaver,
 ) {
-    var showHotword by remember { mutableStateOf(Prefs.showHotword) }
-
     Column(
         modifier =
             Modifier
@@ -334,10 +375,7 @@ private fun SearchHotwordsColumn(
                 style = MaterialTheme.typography.titleLarge,
             )
             BiliIconButton(
-                onClick = {
-                    showHotword = !showHotword
-                    Prefs.showHotword = showHotword
-                },
+                onClick = onToggleHotword,
             ) {
                 if (showHotword) {
                     Icon(
@@ -358,6 +396,7 @@ private fun SearchHotwordsColumn(
             exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
         ) {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 itemsIndexed(hotwords) { _, hotword ->
@@ -375,6 +414,7 @@ private fun SearchHotwordsColumn(
 @Composable
 private fun SearchSuggestsColumn(
     suggests: List<String>,
+    listState: LazyListState,
     onSearch: (String) -> Unit,
     focusSaver: FocusSaver,
 ) {
@@ -391,6 +431,7 @@ private fun SearchSuggestsColumn(
             style = MaterialTheme.typography.titleLarge,
         )
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
             itemsIndexed(suggests) { _, suggest ->
@@ -407,6 +448,7 @@ private fun SearchSuggestsColumn(
 @Composable
 private fun SearchHistoryColumn(
     histories: List<dev.frost819.newbv.data.db.entity.SearchHistoryEntity>,
+    listState: LazyListState,
     onSearch: (String) -> Unit,
     onDelete: (String) -> Unit,
     onDeleteAll: () -> Unit,
@@ -461,6 +503,7 @@ private fun SearchHistoryColumn(
         }
 
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
             itemsIndexed(histories) { _, history ->

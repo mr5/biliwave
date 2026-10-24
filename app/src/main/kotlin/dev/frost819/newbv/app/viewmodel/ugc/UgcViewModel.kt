@@ -23,10 +23,12 @@ import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
 private const val LOAD_TIMEOUT_MS = 10_000L
+private const val MAX_INACTIVE_REGIONS = 2
 
 /**
  * UGC 分区 UI 状态。
  *
+ * @property type 当前立即选中的分区，与 items 的归属一致。
  * @property items 当前分区的视频列表。
  * @property loading 是否正在加载。
  * @property hasMore 是否还有更多数据。
@@ -37,13 +39,14 @@ data class UgcUiState(
     val loading: Boolean = false,
     val hasMore: Boolean = true,
     val error: Boolean = false,
+    val type: UgcTypeV2 = UgcTypeV2.Douga,
 )
 
 /**
  * UGC 分区 ViewModel。
  *
  * 管理分区顶部导航切换和数据加载。每个分区独立维护分页状态，
- * 切换 Tab 时保留已加载数据（不重新请求）。
+ * 最近三个分区保留真实数据与分页游标，切换时同步发布选中状态，网络加载独立进行。
  *
  * @property ugcRepository UGC 分区数据仓库。
  */
@@ -66,6 +69,14 @@ class UgcViewModel
         private var generation = 0L
         private var loadJob: Deferred<Boolean>? = null
 
+        private data class RegionSnapshot(
+            val state: UgcUiState,
+            val nextPage: UgcFeedPage,
+        )
+
+        // 只保留最近两个非当前分区，避免浏览所有分类后无界持有分页列表。
+        private val inactiveRegions = linkedMapOf<UgcTypeV2, RegionSnapshot>()
+
         init {
             loadMore()
         }
@@ -73,13 +84,27 @@ class UgcViewModel
         /**
          * 切换到指定分区。
          *
-         * 如果该分区已有数据则不重新加载，否则触发首次加载。
+         * 立即展示该分区缓存或空的加载态，不等待请求，也不会展示其他分区的数据。
+         * 重复聚焦当前分区不会取消正在进行的请求；重试使用显式刷新。
          *
          * @param type 目标分区。
          */
         fun switchType(type: UgcTypeV2) {
-            if (type == currentType && _uiState.value.items.isNotEmpty()) return
-            startLoad(reset = true, type = type)
+            if (type == currentType) return
+            val previous = _uiState.value
+            if (previous.items.isNotEmpty() || (!previous.loading && !previous.error && !previous.hasMore)) {
+                inactiveRegions[currentType] = RegionSnapshot(previous.copy(loading = false), nextPage)
+            }
+            val cached = inactiveRegions.remove(type)
+            while (inactiveRegions.size > MAX_INACTIVE_REGIONS) {
+                inactiveRegions.remove(inactiveRegions.keys.first())
+            }
+            generation++
+            loadJob?.cancel()
+            currentType = type
+            nextPage = cached?.nextPage ?: UgcFeedPage()
+            _uiState.value = cached?.state ?: UgcUiState(type = type)
+            if (cached == null) loadMore()
         }
 
         /**
@@ -100,7 +125,8 @@ class UgcViewModel
                 loadJob?.cancel()
                 currentType = type
                 nextPage = UgcFeedPage()
-                _uiState.value = UgcUiState()
+                inactiveRegions.remove(type)
+                _uiState.value = UgcUiState(type = type)
             }
             val current = _uiState.value
             if (current.loading || !current.hasMore) return null

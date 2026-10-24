@@ -44,6 +44,7 @@ import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LoadingTip
 import dev.frost819.newbv.app.ui.component.LoginRequiredPrompt
+import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.openLogin
@@ -53,6 +54,7 @@ import dev.frost819.newbv.app.viewmodel.course.MyCoursesViewModel
 import dev.frost819.newbv.biliapi.entity.course.CourseSummary
 import dev.frost819.newbv.core.focus.focusInvertedColors
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.data.datastore.LeftNaviItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 个人侧栏中的已购课程，复用当前登录会话并通过独立详情路由进入课程。 */
@@ -114,6 +116,11 @@ internal fun MyCoursesContent(
                     .takeIf { it >= 0 }
                     ?.plus(1) ?: 0
             val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialIndex)
+            RegisterRootBackToTop(
+                owner = LeftNaviItem.Personal,
+                contentKey = "courses",
+                canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
+            ) { gridState.scrollToItem(0) }
             LaunchedEffect(gridState, state.hasMore, state.loadingMore, state.loadMoreError, state.courses.size) {
                 snapshotFlow {
                     gridState.layoutInfo.visibleItemsInfo

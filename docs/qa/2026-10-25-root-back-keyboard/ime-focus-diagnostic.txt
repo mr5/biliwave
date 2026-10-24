@@ -1,0 +1,51 @@
+
+dev.frost819.newbv.app.ui.screen.search.SearchInputColumnTest:
+Error in permanentImeInsetDismissesEditorOnce_thenAllowsRootBack(dev.frost819.newbv.app.ui.screen.search.SearchInputColumnTest):
+java.lang.AssertionError: Failed to assert the following: (Focused = 'false')
+Semantics of the node:
+Node #4 at (l=22.0, t=0.0, r=538.0, b=112.0)px, Tag: 'search_input'
+ContentDataType = 'AndroidContentDataType(androidAutofillType=1)'
+EditableText = '中文'
+Focused = 'true'
+ImeAction = 'Search'
+InputText = '中文'
+IsEditable = 'true'
+TextSelectionRange = 'TextRange(2, 2)'
+Actions = [GetTextLayoutResult, InsertTextAtCursor, MagnifierPositionInRoot, OnAutofillText, OnClick, OnLongClick, PasteText, PerformImeAction, RequestFocus, SetSelection, SetText]
+MergeDescendants = 'true'
+Has 2 siblings
+Selector used: (TestTag = 'search_input')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:260)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:250)
+	at androidx.compose.ui.test.AssertionsKt.assertIsNotFocused(Assertions.kt:120)
+	at dev.frost819.newbv.app.ui.screen.search.SearchInputColumnTest.permanentImeInsetDismissesEditorOnce_thenAllowsRootBack(SearchInputColumnTest.kt:105)
+
+
+Time: 1.762
+There was 1 failure:
+1) permanentImeInsetDismissesEditorOnce_thenAllowsRootBack(dev.frost819.newbv.app.ui.screen.search.SearchInputColumnTest)
+java.lang.AssertionError: Failed to assert the following: (Focused = 'false')
+Semantics of the node:
+Node #4 at (l=22.0, t=0.0, r=538.0, b=112.0)px, Tag: 'search_input'
+ContentDataType = 'AndroidContentDataType(androidAutofillType=1)'
+EditableText = '中文'
+Focused = 'true'
+ImeAction = 'Search'
+InputText = '中文'
+IsEditable = 'true'
+TextSelectionRange = 'TextRange(2, 2)'
+Actions = [GetTextLayoutResult, InsertTextAtCursor, MagnifierPositionInRoot, OnAutofillText, OnClick, OnLongClick, PasteText, PerformImeAction, RequestFocus, SetSelection, SetText]
+MergeDescendants = 'true'
+Has 2 siblings
+Selector used: (TestTag = 'search_input')
+
+	at androidx.compose.ui.test.AssertionsKt.assert(Assertions.kt:260)
+	at androidx.compose.ui.test.AssertionsKt.assert$default(Assertions.kt:250)
+	at androidx.compose.ui.test.AssertionsKt.assertIsNotFocused(Assertions.kt:120)
+	at dev.frost819.newbv.app.ui.screen.search.SearchInputColumnTest.permanentImeInsetDismissesEditorOnce_thenAllowsRootBack(SearchInputColumnTest.kt:105)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+

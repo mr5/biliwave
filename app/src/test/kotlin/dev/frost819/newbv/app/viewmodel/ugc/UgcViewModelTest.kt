@@ -365,4 +365,119 @@ class UgcViewModelTest {
             assertThat(viewModel.uiState.value.loading).isFalse()
             assertThat(viewModel.uiState.value.error).isFalse()
         }
+
+    @Test
+    fun `switch publishes selected region and clears old items before request starts`() =
+        runTest(testDispatcher) {
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, any()) } returns
+                fakeFeedData(listOf(fakeUgcItem(1)), false, 2)
+            val music = CompletableDeferred<UgcFeedData>()
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) } coAnswers { music.await() }
+            viewModel = UgcViewModel(ugcRepository)
+            runCurrent()
+
+            viewModel.switchType(UgcTypeV2.Music)
+
+            // No scheduler advance or response is needed for the visual selection.
+            assertThat(viewModel.uiState.value.type).isEqualTo(UgcTypeV2.Music)
+            assertThat(viewModel.uiState.value.items).isEmpty()
+            assertThat(viewModel.uiState.value.loading).isTrue()
+            coVerify(exactly = 0) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) }
+            runCurrent()
+            viewModel.switchType(UgcTypeV2.Music)
+            runCurrent()
+            coVerify(exactly = 1) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) }
+            music.complete(fakeFeedData(listOf(fakeUgcItem(100)), false, 2))
+            advanceUntilIdle()
+            assertThat(
+                viewModel.uiState.value.items
+                    .map { it.aid },
+            ).containsExactly(100L)
+        }
+
+    @Test
+    fun `return to cached region restores its own items and next page without first page request`() =
+        runTest(testDispatcher) {
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, UgcFeedPage()) } returns
+                fakeFeedData(listOf(fakeUgcItem(1)), true, 7)
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, UgcFeedPage(7)) } returns
+                fakeFeedData(listOf(fakeUgcItem(2)), false, 8)
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Game, any()) } returns
+                fakeFeedData(listOf(fakeUgcItem(100)), false, 2)
+            viewModel = UgcViewModel(ugcRepository)
+            advanceUntilIdle()
+            viewModel.switchType(UgcTypeV2.Game)
+            advanceUntilIdle()
+
+            viewModel.switchType(UgcTypeV2.Douga)
+
+            assertThat(viewModel.uiState.value.type).isEqualTo(UgcTypeV2.Douga)
+            assertThat(
+                viewModel.uiState.value.items
+                    .map { it.aid },
+            ).containsExactly(1L)
+            assertThat(viewModel.uiState.value.loading).isFalse()
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertThat(
+                viewModel.uiState.value.items
+                    .map { it.aid },
+            ).containsExactly(1L, 2L).inOrder()
+            coVerify(exactly = 1) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, UgcFeedPage()) }
+            coVerify(exactly = 1) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, UgcFeedPage(7)) }
+        }
+
+    @Test
+    fun `category cache evicts oldest inactive region and retains empty successful region`() =
+        runTest(testDispatcher) {
+            coEvery { ugcRepository.getRegionFeedRcmd(any(), any()) } returns fakeFeedData(emptyList(), false, 2)
+            viewModel = UgcViewModel(ugcRepository)
+            advanceUntilIdle()
+            listOf(UgcTypeV2.Game, UgcTypeV2.Music, UgcTypeV2.Dance).forEach {
+                viewModel.switchType(it)
+                advanceUntilIdle()
+            }
+
+            viewModel.switchType(UgcTypeV2.Music)
+            assertThat(viewModel.uiState.value.loading).isFalse()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) }
+            viewModel.switchType(UgcTypeV2.Douga)
+            assertThat(viewModel.uiState.value.loading).isTrue()
+            advanceUntilIdle()
+            coVerify(exactly = 2) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, UgcFeedPage()) }
+        }
+
+    @Test
+    fun `rapid region switches reject uncancellable response and preserve cached current data`() =
+        runTest(testDispatcher) {
+            val obsolete = CompletableDeferred<UgcFeedData>()
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, any()) } returns
+                fakeFeedData(listOf(fakeUgcItem(1)), false, 2)
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Game, any()) } coAnswers {
+                withContext(NonCancellable) { obsolete.await() }
+            }
+            coEvery { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Music, any()) } returns
+                fakeFeedData(listOf(fakeUgcItem(100)), false, 2)
+            viewModel = UgcViewModel(ugcRepository)
+            advanceUntilIdle()
+            try {
+                viewModel.switchType(UgcTypeV2.Game)
+                runCurrent()
+                viewModel.switchType(UgcTypeV2.Music)
+                runCurrent()
+                viewModel.switchType(UgcTypeV2.Douga)
+                obsolete.complete(fakeFeedData(listOf(fakeUgcItem(999)), true, 99))
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value.type).isEqualTo(UgcTypeV2.Douga)
+                assertThat(
+                    viewModel.uiState.value.items
+                        .map { it.aid },
+                ).containsExactly(1L)
+                assertThat(viewModel.uiState.value.loading).isFalse()
+                coVerify(exactly = 1) { ugcRepository.getRegionFeedRcmd(UgcTypeV2.Douga, any()) }
+            } finally {
+                obsolete.complete(fakeFeedData(emptyList(), false, 2))
+            }
+        }
 }
