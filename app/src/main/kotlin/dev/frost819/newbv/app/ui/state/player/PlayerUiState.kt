@@ -4,6 +4,7 @@ import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
 import dev.frost819.newbv.app.ui.state.VideoInteractionProgress
+import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
 import dev.frost819.newbv.biliapi.entity.danmaku.DanmakuMask
 import dev.frost819.newbv.biliapi.entity.video.Subtitle
 import dev.frost819.newbv.biliapi.entity.video.VideoShot
@@ -25,6 +26,16 @@ import dev.frost819.newbv.data.datastore.VideoCodec
 data class PlayerUiState(
     /** 当前互动请求；仅在 aid 与页面一致时显示进度。 */
     val pendingInteraction: VideoInteractionProgress? = null,
+    /** 当前账号可选收藏夹。 */
+    val favoriteFolders: List<FavoriteFolderMetadata> = emptyList(),
+    /** 服务端已确认的归属，不包含面板草稿。 */
+    val videoFavoriteFolderIds: Set<Long> = emptySet(),
+    /** 收藏夹加载状态。 */
+    val favoriteFoldersLoading: Boolean = false,
+    /** 收藏夹加载或提交失败原因。 */
+    val favoriteFoldersError: String? = null,
+    /** 提交成功或确认无修改时递增，供面板关闭。 */
+    val favoriteSaveGeneration: Int = 0,
     // 视频信息
     val aid: Long = 0,
     val cid: Long = 0,

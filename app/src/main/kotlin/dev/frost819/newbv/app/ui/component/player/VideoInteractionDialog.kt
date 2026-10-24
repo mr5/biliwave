@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +32,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.data.VideoSharedState
+import dev.frost819.newbv.app.ui.component.CoinConfirmationDialog
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.state.VideoInteractionAction
 import dev.frost819.newbv.core.focus.touchClickable
@@ -53,6 +58,17 @@ fun VideoInteractionDialog(
     onDismiss: () -> Unit,
     pendingAction: VideoInteractionAction? = null,
 ) {
+    var showCoinConfirmation by remember { mutableStateOf(false) }
+    if (showCoinConfirmation) {
+        CoinConfirmationDialog(
+            alreadyCoined = actionState?.coined == true,
+            onDismiss = { showCoinConfirmation = false },
+            onConfirm = {
+                showCoinConfirmation = false
+                onCoin()
+            },
+        )
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -117,7 +133,7 @@ fun VideoInteractionDialog(
                                 } else {
                                     TvIcons.Coin
                                 },
-                            onClick = onCoin,
+                            onClick = { showCoinConfirmation = true },
                         )
 
                         InteractionAction(

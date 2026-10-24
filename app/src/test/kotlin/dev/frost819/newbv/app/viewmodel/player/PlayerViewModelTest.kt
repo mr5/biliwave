@@ -343,6 +343,134 @@ class PlayerViewModelTest {
             verify(exactly = 0) { videoInfoRepository.updateVideoActionState(aid = 10L, favorited = any()) }
         }
 
+    private fun favoriteFolder(
+        id: Long,
+        selected: Boolean = false,
+    ) = dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata(
+        id = id,
+        fid = id,
+        mid = 1L,
+        title = "收藏夹 $id",
+        cover = null,
+        videoInThisFav = selected,
+        mediaCount = 0,
+    )
+
+    private fun prepareFavoriteFolders(selected: Boolean = false) {
+        updateUiState { it.copy(aid = 10L) }
+        every { authRepository.mid } returns 1L
+        coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+            listOf(favoriteFolder(1L, selected), favoriteFolder(2L), favoriteFolder(3L))
+        viewModel.loadVideoFavoriteFolders()
+    }
+
+    @Test
+    fun `favorite picker loads actual membership without writing on cancel`() =
+        runPlayerTest {
+            prepareFavoriteFolders(selected = true)
+            runCurrent()
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(1L)
+            coVerify { favoriteRepository.getAllFavoriteFolderMetadataList(mid = 1L, rid = 10L, preferApiType = any()) }
+            coVerify(exactly = 0) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `favorite picker selects non default and multiple folders by difference`() =
+        runPlayerTest {
+            prepareFavoriteFolders(selected = true)
+            runCurrent()
+            viewModel.updateVideoFavoriteFolders(listOf(2L, 3L))
+            runCurrent()
+            coVerify { favoriteRepository.updateVideoToFavoriteFolder(10L, listOf(2L, 3L), listOf(1L), any()) }
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(2L, 3L)
+            assertThat(viewModel.uiState.value.favoriteSaveGeneration).isEqualTo(1)
+            verify { videoInfoRepository.updateVideoActionState(aid = 10L, favorited = true) }
+        }
+
+    @Test
+    fun `favorite picker removes all folders when selection is empty`() =
+        runPlayerTest {
+            prepareFavoriteFolders(selected = true)
+            runCurrent()
+            viewModel.updateVideoFavoriteFolders(emptyList())
+            runCurrent()
+            coVerify { favoriteRepository.updateVideoToFavoriteFolder(10L, emptyList(), listOf(1L), any()) }
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).isEmpty()
+            verify { videoInfoRepository.updateVideoActionState(aid = 10L, favorited = false) }
+        }
+
+    @Test
+    fun `favorite picker unchanged selection closes without writing`() =
+        runPlayerTest {
+            prepareFavoriteFolders(selected = true)
+            runCurrent()
+            viewModel.updateVideoFavoriteFolders(listOf(1L))
+            runCurrent()
+            assertThat(viewModel.uiState.value.favoriteSaveGeneration).isEqualTo(1)
+            coVerify(exactly = 0) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `favorite picker failed save preserves confirmed membership and panel`() =
+        runPlayerTest {
+            prepareFavoriteFolders(selected = true)
+            runCurrent()
+            coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } throws
+                IOException("offline")
+            viewModel.updateVideoFavoriteFolders(listOf(2L))
+            runCurrent()
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(1L)
+            assertThat(viewModel.uiState.value.favoriteSaveGeneration).isEqualTo(0)
+            assertThat(viewModel.uiState.value.favoriteFoldersError).isNull()
+            verify(exactly = 0) { videoInfoRepository.updateVideoActionState(aid = 10L, favorited = any()) }
+        }
+
+    @Test
+    fun `favorite picker stale load does not overwrite new video folders`() =
+        runPlayerTest {
+            updateUiState { it.copy(aid = 10L) }
+            every { authRepository.mid } returns 1L
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } coAnswers {
+                if (thirdArg<Long?>() == 10L) {
+                    delay(500)
+                    listOf(favoriteFolder(1L, true))
+                } else {
+                    listOf(favoriteFolder(2L, true))
+                }
+            }
+            viewModel.loadVideoFavoriteFolders()
+            runCurrent()
+            updateUiState { it.copy(aid = 20L) }
+            viewModel.loadVideoFavoriteFolders()
+            runCurrent()
+            advanceTimeBy(500)
+            runCurrent()
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(2L)
+            assertThat(
+                viewModel.uiState.value.favoriteFolders
+                    .map { it.id },
+            ).containsExactly(2L)
+        }
+
+    @Test
+    fun `favorite picker stale save does not change new video state`() =
+        runPlayerTest {
+            prepareFavoriteFolders(selected = true)
+            runCurrent()
+            coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } coAnswers
+                { delay(500) }
+            viewModel.updateVideoFavoriteFolders(listOf(2L))
+            runCurrent()
+            updateUiState { it.copy(aid = 20L) }
+            viewModel.loadVideoFavoriteFolders()
+            runCurrent()
+            advanceTimeBy(500)
+            runCurrent()
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(1L)
+            assertThat(viewModel.uiState.value.favoriteSaveGeneration).isEqualTo(0)
+            verify(exactly = 0) { videoInfoRepository.updateVideoActionState(aid = 10L, favorited = any()) }
+        }
+
     // ── Helpers ──────────────────────────────────────────────
 
     // 在 runTest 自己等待协程结束之前清理 VM；JUnit AfterEach 对断言失败后的无限轮询来得太晚。

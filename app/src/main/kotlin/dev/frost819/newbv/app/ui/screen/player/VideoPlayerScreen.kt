@@ -22,6 +22,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.entity.player.VideoListItem
+import dev.frost819.newbv.app.ui.component.FavoriteFolderDialog
 import dev.frost819.newbv.app.ui.component.comment.CommentDialogMode
 import dev.frost819.newbv.app.ui.component.comment.CommentsDialog
 import dev.frost819.newbv.app.ui.component.player.VideoInteractionDialog
@@ -87,6 +88,7 @@ fun VideoPlayerScreen(
     val maskFinder = remember { DanmakuMaskFinder() }
     var currentDanmakuMaskFrame by remember { mutableStateOf<DanmakuMaskFrame?>(null) }
     var showInteractionDialog by remember { mutableStateOf(false) }
+    var showFavoriteDialog by remember(uiState.aid) { mutableStateOf(false) }
     var showCommentsDialog by remember { mutableStateOf(false) }
     var resumeAfterComments by remember { mutableStateOf(false) }
     var resumeAfterInteraction by remember { mutableStateOf(false) }
@@ -391,10 +393,47 @@ fun VideoPlayerScreen(
             pendingAction = uiState.pendingInteraction?.takeIf { it.aid == uiState.aid }?.action,
             onLike = { playerViewModel.toggleVideoLike() },
             onCoin = { playerViewModel.sendVideoCoin() },
-            onFavorite = { playerViewModel.toggleVideoFavorite() },
+            onFavorite = {
+                showInteractionDialog = false
+                showFavoriteDialog = true
+                playerViewModel.loadVideoFavoriteFolders()
+            },
             onOneClickTriple = { playerViewModel.oneClickTripleAction() },
             onDismiss = {
                 showInteractionDialog = false
+                if (resumeAfterInteraction) {
+                    playerViewModel.resumePlayback()
+                    danmakuViewModel.play()
+                }
+                resumeAfterInteraction = false
+            },
+        )
+    }
+
+    LaunchedEffect(uiState.favoriteSaveGeneration) {
+        if (showFavoriteDialog) {
+            showFavoriteDialog = false
+            if (resumeAfterInteraction) {
+                playerViewModel.resumePlayback()
+                danmakuViewModel.play()
+            }
+            resumeAfterInteraction = false
+        }
+    }
+
+    if (showFavoriteDialog) {
+        FavoriteFolderDialog(
+            folders = uiState.favoriteFolders,
+            selectedFolderIds = uiState.videoFavoriteFolderIds,
+            loading = uiState.favoriteFoldersLoading,
+            error = uiState.favoriteFoldersError,
+            submitting =
+                uiState.pendingInteraction?.takeIf { it.aid == uiState.aid }?.action ==
+                    dev.frost819.newbv.app.ui.state.VideoInteractionAction.Favorite,
+            onRetry = { playerViewModel.loadVideoFavoriteFolders() },
+            onConfirm = { playerViewModel.updateVideoFavoriteFolders(it) },
+            onDismiss = {
+                showFavoriteDialog = false
                 if (resumeAfterInteraction) {
                     playerViewModel.resumePlayback()
                     danmakuViewModel.play()

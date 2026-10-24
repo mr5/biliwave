@@ -63,6 +63,12 @@ data class VideoDetailUiState(
     val isFavorite: Boolean = false,
     val isFollowing: Boolean = false,
     val favoriteFolders: List<FavoriteFolderMetadata> = emptyList(),
+    /** 收藏夹加载中；此时不可提交旧选择。 */
+    val favoriteFoldersLoading: Boolean = false,
+    /** 仅表示列表加载失败，保存失败通过 Toast 提示并保留草稿。 */
+    val favoriteFoldersError: String? = null,
+    /** 成功保存次数，供面板仅在成功后关闭。 */
+    val favoriteSaveGeneration: Int = 0,
     val videoFavoriteFolderIds: Set<Long> = emptySet(),
     val historyLastPlayedCid: Long = 0L,
     val historyLastPlayedTime: Int = 0,
@@ -110,6 +116,8 @@ class VideoDetailViewModel
         savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
         private val logger = Loggers.get("VideoDetailViewModel")
+
+        private var favoriteRequestGeneration = 0L
 
         private val routeAid: Long = savedStateHandle.get<Long>("aid") ?: 0L
         val aid: Long = routeAid
@@ -238,23 +246,50 @@ class VideoDetailViewModel
          * 获取用户收藏夹列表及视频已收藏状态。
          */
         private suspend fun fetchFavoriteFolders() {
-            runCatching {
-                favoriteRepository.getAllFavoriteFolderMetadataList(
-                    mid = Prefs.uid,
-                    rid = aid,
-                    preferApiType = prefApiType(),
-                )
-            }.onSuccess { folders ->
+            val targetAid = _uiState.value.detail?.aid ?: aid
+            val generation = ++favoriteRequestGeneration
+            _uiState.update { it.copy(favoriteFoldersLoading = true, favoriteFoldersError = null) }
+            try {
+                check(Prefs.isLogin) { "请先登录" }
+                val folders =
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        favoriteRepository.getAllFavoriteFolderMetadataList(
+                            mid = Prefs.uid,
+                            rid = targetAid,
+                            preferApiType = prefApiType(),
+                        )
+                    }
+                if (generation != favoriteRequestGeneration || _uiState.value.detail?.aid != targetAid) return
                 val folderIds = folders.filter { it.videoInThisFav }.map { it.id }.toSet()
                 _uiState.update {
                     it.copy(
                         favoriteFolders = folders,
                         videoFavoriteFolderIds = folderIds,
+                        isFavorite = folderIds.isNotEmpty(),
                     )
                 }
-            }.onFailure { error ->
-                logger.error(error) { "Failed to fetch favorite folders" }
+                videoInfoRepository.updateVideoActionState(targetAid, favorited = folderIds.isNotEmpty())
+            } catch (error: TimeoutCancellationException) {
+                if (generation == favoriteRequestGeneration) {
+                    _uiState.update { it.copy(favoriteFoldersError = "收藏夹加载超时，请重试") }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation == favoriteRequestGeneration) {
+                    _uiState.update { it.copy(favoriteFoldersError = error.message ?: "收藏夹加载失败") }
+                }
+            } finally {
+                if (generation == favoriteRequestGeneration) {
+                    _uiState.update { it.copy(favoriteFoldersLoading = false) }
+                }
             }
+        }
+
+        /** 打开或重试收藏夹面板时刷新真实收藏位置；加载期间禁止提交。 */
+        fun loadFavoriteFolders() {
+            _uiState.update { it.copy(favoriteFoldersLoading = true, favoriteFoldersError = null) }
+            viewModelScope.launch { fetchFavoriteFolders() }
         }
 
         /**
@@ -398,14 +433,15 @@ class VideoDetailViewModel
          */
         fun updateFavorite(folderIds: List<Long>) {
             val currentDetail = _uiState.value.detail ?: return
-            val currentFolders = _uiState.value.favoriteFolders
+            val currentFolderIds = _uiState.value.videoFavoriteFolderIds
+            val targetFolderIds = folderIds.toSet()
             launchInteraction(VideoInteractionAction.Favorite, currentDetail.aid) {
                 runCatching {
                     withTimeout(LOAD_TIMEOUT_MS) {
                         favoriteRepository.updateVideoToFavoriteFolder(
                             aid = currentDetail.aid,
-                            addMediaIds = folderIds,
-                            delMediaIds = currentFolders.map { it.id } - folderIds.toSet(),
+                            addMediaIds = (targetFolderIds - currentFolderIds).toList(),
+                            delMediaIds = (currentFolderIds - targetFolderIds).toList(),
                             preferApiType = prefApiType(),
                         )
                     }
@@ -419,7 +455,8 @@ class VideoDetailViewModel
                     _uiState.update {
                         it.copy(
                             isFavorite = folderIds.isNotEmpty(),
-                            videoFavoriteFolderIds = folderIds.toSet(),
+                            videoFavoriteFolderIds = targetFolderIds,
+                            favoriteSaveGeneration = it.favoriteSaveGeneration + 1,
                         )
                     }
                     _uiEffect.emit(VideoDetailUiEffect.ShowToast(if (folderIds.isNotEmpty()) "已收藏" else "已取消收藏"))
@@ -438,7 +475,7 @@ class VideoDetailViewModel
          * 切换收藏状态（快速收藏/取消收藏到默认收藏夹）。
          *
          * 已收藏时取消所有收藏夹；未收藏时添加到默认收藏夹。
-         * TODO(后续实现收藏夹选择弹窗)。
+         * 兼容旧调用的快速操作；详情页正常入口使用收藏夹选择面板。
          */
         fun toggleFavorite() {
             val isFav = _uiState.value.isFavorite

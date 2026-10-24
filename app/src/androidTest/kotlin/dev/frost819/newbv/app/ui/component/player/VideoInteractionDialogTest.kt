@@ -85,6 +85,8 @@ class VideoInteractionDialogTest {
         coin.assertIsFocused()
         composeRule.runOnIdle { pending.value = null }
         coin.assertIsFocused().performClick()
+        assertThat(calls).isEqualTo(0)
+        composeRule.onNodeWithTag("coin_confirm").performClick()
         assertThat(calls).isEqualTo(1)
     }
 }

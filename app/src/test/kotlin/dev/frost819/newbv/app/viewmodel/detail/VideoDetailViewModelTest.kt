@@ -878,4 +878,57 @@ class VideoDetailViewModelTest {
                     ?.stat,
             ).isEqualTo(stats)
         }
+
+    @Test
+    fun `favorite picker reads actual membership and only confirms the selected differences`() =
+        runTest(testDispatcher) {
+            val folders =
+                listOf(
+                    FavoriteFolderMetadata(1, 1, 1L, "默认收藏夹", null, false, 0),
+                    FavoriteFolderMetadata(2, 2, 1L, "学习", null, true, 1),
+                    FavoriteFolderMetadata(3, 3, 1L, "音乐", null, false, 0),
+                )
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            coEvery { Prefs.isLogin } returns true
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns folders
+            coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } returns Unit
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.loadFavoriteFolders()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(2L)
+            coVerify(exactly = 0) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+            viewModel.updateFavorite(listOf(3L))
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                favoriteRepository.updateVideoToFavoriteFolder(1L, listOf(3L), listOf(2L), any())
+            }
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(3L)
+            assertThat(viewModel.uiState.value.favoriteSaveGeneration).isEqualTo(1)
+            viewModel.updateFavorite(emptyList())
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                favoriteRepository.updateVideoToFavoriteFolder(1L, emptyList(), listOf(3L), any())
+            }
+            assertThat(viewModel.uiState.value.isFavorite).isFalse()
+        }
+
+    @Test
+    fun `favorite failed save keeps original selection and does not close picker`() =
+        runTest(testDispatcher) {
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            coEvery { Prefs.isLogin } returns true
+            coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+                listOf(FavoriteFolderMetadata(2, 2, 1L, "学习", null, true, 1))
+            coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } throws
+                IllegalStateException("offline")
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.updateFavorite(emptyList())
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.videoFavoriteFolderIds).containsExactly(2L)
+            assertThat(viewModel.uiState.value.isFavorite).isTrue()
+            assertThat(viewModel.uiState.value.favoriteSaveGeneration).isEqualTo(0)
+            assertThat(viewModel.uiState.value.favoriteFoldersError).isNull()
+        }
 }
