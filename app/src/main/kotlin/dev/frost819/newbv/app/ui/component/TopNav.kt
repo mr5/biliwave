@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Tab
 import androidx.tv.material3.TabRow
+import androidx.tv.material3.TabRowDefaults
 import androidx.tv.material3.TabRowScope
 import androidx.tv.material3.Text
 import dev.frost819.newbv.core.focus.touchClickable
@@ -54,6 +55,7 @@ import dev.frost819.newbv.core.theme.LocalReduceMotion
  * @param isLargePadding 内容区未获焦点时使用较大内边距。
  * @param onSelectedChanged Tab 焦点切换回调。
  * @param onClick Tab 点击回调。
+ * @param animateTransitions 是否保留滑动胶囊与间距动画；关闭时由各 Tab 即时绘制背景。
  */
 @Composable
 fun TopNav(
@@ -65,6 +67,7 @@ fun TopNav(
     onClick: (TopNavItem) -> Unit = {},
     onDoubleClick: (TopNavItem) -> Unit = {},
     refreshingItem: TopNavItem? = null,
+    animateTransitions: Boolean = true,
 ) {
     val focusRequester = remember { FocusRequester() }
     val doubleActivation =
@@ -75,9 +78,10 @@ fun TopNav(
     LaunchedEffect(selectedIndex) {
         selectedTabIndex = selectedIndex
     }
+    val animate = animateTransitions && !LocalReduceMotion.current
     val targetPadding = if (isLargePadding) 12.dp else 6.dp
     val verticalPadding =
-        if (LocalReduceMotion.current) {
+        if (!animate) {
             targetPadding
         } else {
             animateDpAsState(targetValue = targetPadding, label = "top-nav-padding").value
@@ -96,6 +100,15 @@ fun TopNav(
                     .focusRestorer(focusRequester),
             selectedTabIndex = selectedTabIndex,
             separator = { Spacer(modifier = Modifier.width(12.dp)) },
+            indicator = { positions, hasFocus ->
+                // The default indicator animates its offset/width even when the individual
+                // tabs already draw their own capsule. Omit it entirely for instant switching.
+                if (animate) {
+                    positions.getOrNull(selectedTabIndex)?.let { position ->
+                        TabRowDefaults.PillIndicator(currentTabPosition = position, doesTabRowHaveFocus = hasFocus)
+                    }
+                }
+            },
         ) {
             items.forEachIndexed { index, tab ->
                 NavItemTab(

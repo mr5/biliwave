@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,11 +22,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -62,6 +65,33 @@ class TabRefreshTest {
     private data class TestTab(
         override val displayName: String,
     ) : TopNavItem
+
+    @Test
+    fun instantCategoryFocusHasNoSlidingCapsuleAfterTheFirstFrame() {
+        rule.setContent {
+            BVTheme(density = 2f, reduceMotion = false) {
+                TopNav(
+                    items = listOf(TestTab("动画"), TestTab("游戏"), TestTab("音乐")),
+                    isLargePadding = true,
+                    animateTransitions = false,
+                )
+            }
+        }
+        rule.onNodeWithText("动画").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("游戏").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            rule.mainClock.advanceTimeByFrame()
+            rule.onNodeWithText("游戏").assertIsFocused().assertIsSelected()
+            val firstFrame = rule.onRoot().captureToImage().asAndroidBitmap()
+            rule.mainClock.advanceTimeBy(500)
+            val settled = rule.onRoot().captureToImage().asAndroidBitmap()
+            assertThat(firstFrame.sameAs(settled)).isTrue()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
 
     @Test
     fun remoteDoubleConfirmRefreshesOnceShowsLoadingAndConfirmsOnlyAfterSuccess() {

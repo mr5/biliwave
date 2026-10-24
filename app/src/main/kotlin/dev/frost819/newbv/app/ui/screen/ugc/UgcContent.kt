@@ -128,6 +128,7 @@ fun UgcContent(
                 items = tabs,
                 selectedIndex = UgcTabItem.entries.indexOf(selectedTab),
                 isLargePadding = !focusOnContent,
+                animateTransitions = false,
                 onSelectedChanged = { nav ->
                     val tab = nav as UgcTabItem
                     if (tab != selectedTab) {

@@ -91,3 +91,5 @@ python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
 播放器浮层的菜单行使用“透明背景胶囊”变体：`BiliControlDefaults.overlayColors()` 与 `overlayScale()`。未聚焦行透明，聚焦行白底深色字，当前值用勾选标记显示；保留浮层自身背景、菜单行高度、锚点和多级返回。页面按钮的常态填充色不用于此处。旧多列菜单可显式传 selected 轻量区分当前栏目。
 
 透明播放器菜单的焦点缩放由 `BiliWaveDesign.OverlayFocusScale`（1.015）定义，与普通页面控件的 `FocusScale`（1.025）分别维护，减少动画偏好对两者均生效。
+
+发现页分类使用 `TopNav(animateTransitions = false)`：关闭默认滑动胶囊指示器和间距动画，既有分类背景即时切换；减少动画偏好同样关闭这两类动画。
