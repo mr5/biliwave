@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -76,7 +76,7 @@ fun NavGraphBuilder.pgcBrowseScreens(navController: NavController) {
     composable<PgcIndexRoute> { entry ->
         val route = entry.toRoute<PgcIndexRoute>()
         val viewModel: PgcIndexViewModel = hiltViewModel()
-        val state by viewModel.uiState.collectAsState()
+        val state by viewModel.uiState.collectAsStateWithLifecycle()
         LaunchedEffect(route.type) { viewModel.load(pgcTypeFromRoute(route.type)) }
         PgcIndexContent(
             state = state,
@@ -91,7 +91,7 @@ fun NavGraphBuilder.pgcBrowseScreens(navController: NavController) {
     composable<PgcRankRoute> { entry ->
         val type = pgcTypeFromRoute(entry.toRoute<PgcRankRoute>().type)
         val viewModel: PgcViewModel = hiltViewModel()
-        val state by viewModel.uiState.collectAsState()
+        val state by viewModel.uiState.collectAsStateWithLifecycle()
         LaunchedEffect(type) { viewModel.switchType(type) }
         PgcRankContent(
             state = if (state.type == type) state else PgcUiState(type = type, loading = true),

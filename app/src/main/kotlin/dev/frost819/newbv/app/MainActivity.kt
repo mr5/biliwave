@@ -8,10 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.frost819.newbv.app.ui.navigation.AppNavHost
 import dev.frost819.newbv.app.ui.navigation.HomeRoute
@@ -47,9 +47,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            val themeMode by Prefs.themeModeFlow.collectAsState(initial = ThemeMode.Dark)
-            val density by Prefs.densityFlow.collectAsState(initial = 2.0f)
-            val appearance by Prefs.appearanceFlow.collectAsState()
+            val themeMode by Prefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = ThemeMode.Dark)
+            val density by Prefs.densityFlow.collectAsStateWithLifecycle(initialValue = 2.0f)
+            val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
 
             val coreThemeMode =
                 when (themeMode) {

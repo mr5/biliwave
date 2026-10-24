@@ -5,11 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.player.LivePlayerController
 import dev.frost819.newbv.app.ui.component.rememberDoublePressExit
@@ -36,9 +36,9 @@ fun LivePlayerScreen(
     viewModel: LivePlayerViewModel,
     danmakuViewModel: DanmakuViewModel,
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val danmakuState by danmakuViewModel.danmakuState.collectAsState()
-    val debugInfo by viewModel.debugInfo.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val danmakuState by danmakuViewModel.danmakuState.collectAsStateWithLifecycle()
+    val debugInfo by viewModel.debugInfo.collectAsStateWithLifecycle()
     val videoPlayer = viewModel.videoPlayer
     val danmakuPlayer = danmakuViewModel.danmakuPlayer
 

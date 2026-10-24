@@ -1,9 +1,9 @@
 package dev.frost819.newbv.core.interaction
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * CompositionLocal，提供当前 [InteractionTracker]。
@@ -29,7 +29,7 @@ val LocalInteractionTracker =
 @Composable
 fun currentInputMethod(): InputMethod {
     val tracker = LocalInteractionTracker.current ?: return InputMethod.DPad
-    val state by tracker.inputMethod.collectAsState()
+    val state by tracker.inputMethod.collectAsStateWithLifecycle()
     return state
 }
 

@@ -43,10 +43,7 @@ fun TvLazyVerticalGrid(
                     offset: Float,
                     size: Float,
                     containerSize: Float,
-                ): Float {
-                    val targetPosition = containerSize * pivotFraction
-                    return offset - targetPosition
-                }
+                ): Float = tvGridScrollDistance(offset, size, containerSize, pivotFraction)
             }
         }
 
@@ -63,4 +60,17 @@ fun TvLazyVerticalGrid(
             content = content,
         )
     }
+}
+
+/** 优先保持定轴；较高的卡片下调停靠点，超高项对齐顶部，避免焦点内容被底边截断。 */
+internal fun tvGridScrollDistance(
+    offset: Float,
+    size: Float,
+    containerSize: Float,
+    pivotFraction: Float,
+): Float {
+    val targetPosition =
+        (containerSize * pivotFraction.coerceIn(0f, 1f))
+            .coerceAtMost((containerSize - size).coerceAtLeast(0f))
+    return offset - targetPosition
 }

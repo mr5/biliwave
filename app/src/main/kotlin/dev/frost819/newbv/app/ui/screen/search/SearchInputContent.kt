@@ -30,7 +30,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
@@ -93,9 +93,9 @@ fun SearchInputContent(
     focusSaver: FocusSaver,
     onSearch: (String) -> Unit,
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val imeVisible = WindowInsets.isImeVisible
-    val ownerUid by Prefs.uidFlow.collectAsState()
+    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
     val refreshRegistry = LocalTabRefreshRegistry.current
     val refreshScope = rememberCoroutineScope()
     RegisterTabRefresh(owner = LeftNaviItem.Search, contentKey = ownerUid) {

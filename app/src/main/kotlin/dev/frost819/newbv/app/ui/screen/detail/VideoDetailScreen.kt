@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -182,7 +182,7 @@ private fun VideoDetailScreen(
     aid: Long,
 ) {
     val viewModel: VideoDetailViewModel = hiltViewModel()
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -496,7 +496,7 @@ private fun VideoDetailContent(
     val validHistoryCid = lastPlayedCid.takeIf { it == playbackCid } ?: 0L
     val focusSaver = rememberFocusSaver()
     focusSaver.RestoreFocus()
-    val commentState by commentViewModel.uiState.collectAsState()
+    val commentState by commentViewModel.uiState.collectAsStateWithLifecycle()
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
     CollectWatchLaterEffects(watchLaterViewModel)
 

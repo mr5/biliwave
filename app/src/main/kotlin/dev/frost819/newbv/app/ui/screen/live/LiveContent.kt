@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +44,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -85,8 +85,8 @@ fun LiveContent(
     focusSaver: FocusSaver,
     viewModel: LiveHomeViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val ownerUid by Prefs.uidFlow.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
     val refreshRegistry = LocalTabRefreshRegistry.current
     val refreshScope = rememberCoroutineScope()
     RegisterTabRefresh(owner = LeftNaviItem.Live, contentKey = ownerUid) { viewModel.refreshForUser() }

@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.tv.material3.MaterialTheme
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
@@ -75,8 +75,8 @@ fun MainScreen(
     navController: NavController,
     userViewModel: UserViewModel = hiltViewModel(),
 ) {
-    val userUiState by userViewModel.uiState.collectAsState()
-    val appearance by Prefs.appearanceFlow.collectAsState()
+    val userUiState by userViewModel.uiState.collectAsStateWithLifecycle()
+    val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
     val reduceMotion = LocalReduceMotion.current
     val context = LocalContext.current
     var showUserPanel by remember { mutableStateOf(false) }
@@ -86,8 +86,8 @@ fun MainScreen(
     var storedSection by rememberSaveable {
         mutableStateOf(MainSection.fromPreferences(Prefs.homeLeftNavItem, Prefs.firstHomeTopNavItem))
     }
-    val navigationPreferences by Prefs.navigationTabsFlow.collectAsState()
-    val ownerUid by Prefs.uidFlow.collectAsState()
+    val navigationPreferences by Prefs.navigationTabsFlow.collectAsStateWithLifecycle()
+    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
     val navigationSections =
         remember(navigationPreferences) {
             navigationSectionsForPreferences(navigationPreferences.configuration, navigationPreferences.homePin)

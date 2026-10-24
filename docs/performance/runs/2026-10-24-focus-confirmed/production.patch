@@ -1,0 +1,1343 @@
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/MainActivity.kt b/app/src/main/kotlin/dev/frost819/newbv/app/MainActivity.kt
+index bf4ca4f..4626c6f 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/MainActivity.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/MainActivity.kt
+@@ -8,10 +8,10 @@ import androidx.activity.compose.setContent
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.material3.Surface
+ import androidx.compose.runtime.CompositionLocalProvider
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Modifier
+ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import dagger.hilt.android.AndroidEntryPoint
+ import dev.frost819.newbv.app.ui.navigation.AppNavHost
+ import dev.frost819.newbv.app.ui.navigation.HomeRoute
+@@ -47,9 +47,9 @@ class MainActivity : ComponentActivity() {
+         super.onCreate(savedInstanceState)
+ 
+         setContent {
+-            val themeMode by Prefs.themeModeFlow.collectAsState(initial = ThemeMode.Dark)
+-            val density by Prefs.densityFlow.collectAsState(initial = 2.0f)
+-            val appearance by Prefs.appearanceFlow.collectAsState()
++            val themeMode by Prefs.themeModeFlow.collectAsStateWithLifecycle(initialValue = ThemeMode.Dark)
++            val density by Prefs.densityFlow.collectAsStateWithLifecycle(initialValue = 2.0f)
++            val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
+ 
+             val coreThemeMode =
+                 when (themeMode) {
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/TvLazyVerticalGrid.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/TvLazyVerticalGrid.kt
+index 3bd8885..46cc37a 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/TvLazyVerticalGrid.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/TvLazyVerticalGrid.kt
+@@ -43,10 +43,7 @@ fun TvLazyVerticalGrid(
+                     offset: Float,
+                     size: Float,
+                     containerSize: Float,
+-                ): Float {
+-                    val targetPosition = containerSize * pivotFraction
+-                    return offset - targetPosition
+-                }
++                ): Float = tvGridScrollDistance(offset, size, containerSize, pivotFraction)
+             }
+         }
+ 
+@@ -64,3 +61,16 @@ fun TvLazyVerticalGrid(
+         )
+     }
+ }
++
++/** 优先保持定轴；较高的卡片下调停靠点，超高项对齐顶部，避免焦点内容被底边截断。 */
++internal fun tvGridScrollDistance(
++    offset: Float,
++    size: Float,
++    containerSize: Float,
++    pivotFraction: Float,
++): Float {
++    val targetPosition =
++        (containerSize * pivotFraction.coerceIn(0f, 1f))
++            .coerceAtMost((containerSize - size).coerceAtLeast(0f))
++    return offset - targetPosition
++}
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/comment/CommentsDialog.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/comment/CommentsDialog.kt
+index 451b4c9..cd1bb52 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/comment/CommentsDialog.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/comment/CommentsDialog.kt
+@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.ThumbUp
+ import androidx.compose.material.icons.rounded.ThumbUp
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateMapOf
+@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.Border
+ import androidx.tv.material3.ClickableSurfaceDefaults
+ import androidx.tv.material3.Icon
+@@ -184,7 +184,7 @@ fun CommentsDialog(
+     onDismiss: () -> Unit,
+     backgroundCover: String? = null,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val context = LocalContext.current
+     var imageViewerPictures by remember { mutableStateOf<List<String>?>(null) }
+     var imageViewerIndex by remember { mutableIntStateOf(0) }
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/user/UserPanel.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/user/UserPanel.kt
+index 05f9464..dcc662b 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/user/UserPanel.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/component/user/UserPanel.kt
+@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.material3.LinearProgressIndicator
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -23,6 +22,7 @@ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.tooling.preview.Preview
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.Button
+ import androidx.tv.material3.MaterialTheme
+ import androidx.tv.material3.Surface
+@@ -56,7 +56,7 @@ fun UserPanel(
+     onGoUserSwitch: () -> Unit = {},
+     onGoFollowList: () -> Unit = {},
+ ) {
+-    val uiState by viewModel.uiState.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+ 
+     UserPanelContent(
+         modifier = modifier,
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/CourseDetailScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/CourseDetailScreen.kt
+index 4963dff..50066a7 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/CourseDetailScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/CourseDetailScreen.kt
+@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.hilt.navigation.compose.hiltViewModel
+ import androidx.lifecycle.compose.LifecycleResumeEffect
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -61,7 +61,7 @@ import dev.frost819.newbv.core.focus.touchClickable
+ fun NavGraphBuilder.courseDetailScreen(navController: NavController) {
+     composable<CourseDetailRoute> {
+         val model: CourseDetailViewModel = hiltViewModel()
+-        val state by model.uiState.collectAsState()
++        val state by model.uiState.collectAsStateWithLifecycle()
+         val context = LocalContext.current
+         val focusSaver = rememberFocusSaver()
+         LifecycleResumeEffect(model) {
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/MyCoursesScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/MyCoursesScreen.kt
+index 19261f8..61b6a19 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/MyCoursesScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/course/MyCoursesScreen.kt
+@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.ui.Alignment
+@@ -33,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.lifecycle.compose.LifecycleResumeEffect
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.tv.material3.Card
+ import androidx.tv.material3.CardDefaults
+@@ -63,7 +63,7 @@ fun MyCoursesScreen(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     LifecycleResumeEffect(ownerUid) {
+         if (viewModel.uiState.value.loginRequired) viewModel.refresh(ownerUid) else viewModel.load(ownerUid)
+         onPauseOrDispose {}
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt
+index 13a84cb..d610f92 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt
+@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableStateOf
+@@ -88,6 +87,7 @@ import androidx.compose.ui.unit.sp
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -182,7 +182,7 @@ private fun VideoDetailScreen(
+     aid: Long,
+ ) {
+     val viewModel: VideoDetailViewModel = hiltViewModel()
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val context = LocalContext.current
+ 
+     LaunchedEffect(Unit) {
+@@ -496,7 +496,7 @@ private fun VideoDetailContent(
+     val validHistoryCid = lastPlayedCid.takeIf { it == playbackCid } ?: 0L
+     val focusSaver = rememberFocusSaver()
+     focusSaver.RestoreFocus()
+-    val commentState by commentViewModel.uiState.collectAsState()
++    val commentState by commentViewModel.uiState.collectAsStateWithLifecycle()
+     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+     CollectWatchLaterEffects(watchLaterViewModel)
+ 
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/DynamicsScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/DynamicsScreen.kt
+index c81a4d9..b36ce6b 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/DynamicsScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/DynamicsScreen.kt
+@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberUpdatedState
+@@ -17,6 +16,7 @@ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.tv.material3.Button
+ import androidx.tv.material3.Text
+@@ -54,7 +54,7 @@ fun DynamicsScreen(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+ 
+     if (!state.isLogin) {
+         LoginRequiredPrompt(
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/HomeContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/HomeContent.kt
+index f068f7d..fc142aa 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/HomeContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/HomeContent.kt
+@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -29,6 +28,7 @@ import androidx.compose.ui.input.key.key
+ import androidx.compose.ui.input.key.onPreviewKeyEvent
+ import androidx.compose.ui.input.key.type
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.HomeTabItem
+@@ -69,7 +69,7 @@ fun HomeContent(
+     val firstTab = remember { Prefs.firstHomeTopNavItem }
+     var selectedTab by rememberSaveable { mutableStateOf(firstTab) }
+     var focusOnContent by remember { mutableStateOf(false) }
+-    val uiState by viewModel.uiState.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+     val activeTab = selectedHomeTab ?: selectedTab
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     val refreshScope = rememberCoroutineScope()
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/PopularScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/PopularScreen.kt
+index c115eae..eb29788 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/PopularScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/PopularScreen.kt
+@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+@@ -35,6 +34,7 @@ import androidx.compose.ui.platform.LocalFocusManager
+ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.tv.material3.Button
+ import androidx.tv.material3.Text
+@@ -74,7 +74,7 @@ fun PopularScreen(
+     focusSaver: FocusSaver,
+     onFocusNavigation: (() -> Boolean)? = null,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     val cards =
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/RecommendScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/RecommendScreen.kt
+index 586c258..a8848d9 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/RecommendScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/home/RecommendScreen.kt
+@@ -8,13 +8,13 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.ListFooterTip
+@@ -45,7 +45,7 @@ fun RecommendScreen(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val gridState = rememberLazyGridState()
+     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+ 
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveAreaListScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveAreaListScreen.kt
+index 23d29d7..1ac0766 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveAreaListScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveAreaListScreen.kt
+@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.ui.Modifier
+@@ -24,6 +23,7 @@ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
+ import androidx.lifecycle.SavedStateHandle
+ import androidx.lifecycle.ViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.lifecycle.viewModelScope
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+@@ -180,7 +180,7 @@ private fun LiveAreaListScreen(
+     viewModel: LiveAreaListViewModel,
+     navController: NavController,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val gridState = rememberLazyGridState()
+     val focusSaver = rememberFocusSaver()
+ 
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveContent.kt
+index 9a5739c..75f310c 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveContent.kt
+@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -45,6 +44,7 @@ import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.tv.material3.Button
+ import androidx.tv.material3.ClickableSurfaceDefaults
+@@ -85,8 +85,8 @@ fun LiveContent(
+     focusSaver: FocusSaver,
+     viewModel: LiveHomeViewModel = hiltViewModel(),
+ ) {
+-    val state by viewModel.uiState.collectAsState()
+-    val ownerUid by Prefs.uidFlow.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
++    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     val refreshScope = rememberCoroutineScope()
+     RegisterTabRefresh(owner = LeftNaviItem.Live, contentKey = ownerUid) { viewModel.refreshForUser() }
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveFollowScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveFollowScreen.kt
+index add2f5a..ffcbcbd 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveFollowScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveFollowScreen.kt
+@@ -10,13 +10,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
+ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
+ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.compose.LifecycleResumeEffect
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.lifecycle.viewModelScope
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+@@ -138,7 +138,7 @@ data class LiveFollowUiState(
+  */
+ fun NavGraphBuilder.liveFollowScreen(navController: NavController) {
+     composable<LiveFollowRoute> {
+-        val ownerUid by Prefs.uidFlow.collectAsState()
++        val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
+         if (ownerUid <= 0L) {
+             val focusSaver = rememberFocusSaver()
+             focusSaver.RestoreFocus()
+@@ -163,13 +163,13 @@ private fun LiveFollowScreen(
+     viewModel: LiveFollowViewModel,
+     navController: NavController,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val gridState = rememberLazyGridState()
+     val focusSaver = rememberFocusSaver()
+ 
+     focusSaver.RestoreFocus()
+ 
+-    val ownerUid by Prefs.uidFlow.collectAsState()
++    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
+     LifecycleResumeEffect(ownerUid) {
+         viewModel.loadFollowLive()
+         onPauseOrDispose {}
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/login/QrLoginContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/login/QrLoginContent.kt
+index 48d3b14..7c05a7b 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/login/QrLoginContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/login/QrLoginContent.kt
+@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+@@ -26,6 +25,7 @@ import androidx.compose.ui.graphics.asImageBitmap
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.Border
+ import androidx.tv.material3.ClickableSurfaceDefaults
+ import androidx.tv.material3.MaterialTheme
+@@ -53,7 +53,7 @@ fun QrLoginContent(
+     viewModel: LoginViewModel = hiltViewModel(),
+     onLoginSuccess: () -> Unit = {},
+ ) {
+-    val uiState by viewModel.uiState.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+     val statusColor =
+         when (uiState.state) {
+             QrLoginState.Error, QrLoginState.Expired -> MaterialTheme.colorScheme.error
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/main/MainScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/main/MainScreen.kt
+index e9fed86..abc65ba 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/main/MainScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/main/MainScreen.kt
+@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.SideEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableLongStateOf
+ import androidx.compose.runtime.mutableStateOf
+@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.tv.material3.MaterialTheme
+ import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+@@ -75,8 +75,8 @@ fun MainScreen(
+     navController: NavController,
+     userViewModel: UserViewModel = hiltViewModel(),
+ ) {
+-    val userUiState by userViewModel.uiState.collectAsState()
+-    val appearance by Prefs.appearanceFlow.collectAsState()
++    val userUiState by userViewModel.uiState.collectAsStateWithLifecycle()
++    val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
+     val reduceMotion = LocalReduceMotion.current
+     val context = LocalContext.current
+     var showUserPanel by remember { mutableStateOf(false) }
+@@ -86,8 +86,8 @@ fun MainScreen(
+     var storedSection by rememberSaveable {
+         mutableStateOf(MainSection.fromPreferences(Prefs.homeLeftNavItem, Prefs.firstHomeTopNavItem))
+     }
+-    val navigationPreferences by Prefs.navigationTabsFlow.collectAsState()
+-    val ownerUid by Prefs.uidFlow.collectAsState()
++    val navigationPreferences by Prefs.navigationTabsFlow.collectAsStateWithLifecycle()
++    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
+     val navigationSections =
+         remember(navigationPreferences) {
+             navigationSectionsForPreferences(navigationPreferences.configuration, navigationPreferences.homePin)
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FavoriteScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FavoriteScreen.kt
+index 04209d7..6a26e0f 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FavoriteScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FavoriteScreen.kt
+@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.snapshotFlow
+@@ -21,6 +20,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.ListFooterTip
+@@ -57,7 +57,7 @@ fun FavoriteScreen(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     val gridState = rememberLazyGridState()
+     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FollowingSeasonScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FollowingSeasonScreen.kt
+index 363b484..1f44f35 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FollowingSeasonScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/FollowingSeasonScreen.kt
+@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.FilterList
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -32,6 +31,7 @@ import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.tv.material3.Icon
+ import androidx.tv.material3.IconButton
+@@ -71,7 +71,7 @@ fun FollowingSeasonScreen(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     LaunchedEffect(entryType) { viewModel.selectFollowingSection(entryType) }
+     FollowingSeasonContent(
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/HistoryScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/HistoryScreen.kt
+index 31d30c5..c2f63a0 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/HistoryScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/HistoryScreen.kt
+@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.snapshotFlow
+@@ -18,6 +17,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.ListFooterTip
+@@ -51,7 +51,7 @@ fun HistoryScreen(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val gridState = rememberLazyGridState()
+     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+ 
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/PersonalContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/PersonalContent.kt
+index 7e4a9ff..991fa8d 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/PersonalContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/PersonalContent.kt
+@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+@@ -24,6 +23,7 @@ import androidx.compose.ui.input.key.key
+ import androidx.compose.ui.input.key.onKeyEvent
+ import androidx.compose.ui.input.key.type
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+@@ -73,7 +73,7 @@ fun PersonalContent(
+     var selectedTab by rememberShortcutTabSelection(firstTab, requestedTab, requestSerial) { tab, changed ->
+         if (changed) tab.followingEntryType?.let { viewModel.selectFollowingSection(it, force = true) }
+     }
+-    val account by userViewModel.uiState.collectAsState()
++    val account by userViewModel.uiState.collectAsStateWithLifecycle()
+     val contentFocusRequester = remember { FocusRequester() }
+     val reorderedItems = remember(firstTab) { personalSectionsForPreference(firstTab) }
+     val refreshRegistry = LocalTabRefreshRegistry.current
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/ToViewScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/ToViewScreen.kt
+index d304b30..6a73ab5 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/ToViewScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/personal/ToViewScreen.kt
+@@ -11,13 +11,13 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.ListFooterTip
+@@ -49,7 +49,7 @@ fun ToViewScreen(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val gridState = rememberLazyGridState()
+     val context = LocalContext.current
+ 
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcBrowseScreens.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcBrowseScreens.kt
+index 2203b1f..daf7c60 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcBrowseScreens.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcBrowseScreens.kt
+@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -36,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -76,7 +76,7 @@ fun NavGraphBuilder.pgcBrowseScreens(navController: NavController) {
+     composable<PgcIndexRoute> { entry ->
+         val route = entry.toRoute<PgcIndexRoute>()
+         val viewModel: PgcIndexViewModel = hiltViewModel()
+-        val state by viewModel.uiState.collectAsState()
++        val state by viewModel.uiState.collectAsStateWithLifecycle()
+         LaunchedEffect(route.type) { viewModel.load(pgcTypeFromRoute(route.type)) }
+         PgcIndexContent(
+             state = state,
+@@ -91,7 +91,7 @@ fun NavGraphBuilder.pgcBrowseScreens(navController: NavController) {
+     composable<PgcRankRoute> { entry ->
+         val type = pgcTypeFromRoute(entry.toRoute<PgcRankRoute>().type)
+         val viewModel: PgcViewModel = hiltViewModel()
+-        val state by viewModel.uiState.collectAsState()
++        val state by viewModel.uiState.collectAsStateWithLifecycle()
+         LaunchedEffect(type) { viewModel.switchType(type) }
+         PgcRankContent(
+             state = if (state.type == type) state else PgcUiState(type = type, loading = true),
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcContent.kt
+index ee0d58a..9c3cb45 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcContent.kt
+@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -33,6 +32,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
+ import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.ListFooterTip
+@@ -104,7 +104,7 @@ fun PgcContent(
+         requestSerial,
+     ) { tab, _ -> viewModel.switchType(tab.pgcType) }
+     var focusOnContent by remember { mutableStateOf(false) }
+-    val ownerUid by Prefs.uidFlow.collectAsState()
++    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     val refreshScope = rememberCoroutineScope()
+     val refreshType = selectedTab.pgcType
+@@ -178,7 +178,7 @@ private fun PgcGrid(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val gridState = rememberLazyGridState()
+ 
+     LaunchedEffect(gridState, state.items.size, state.loading, state.error, state.hasMore) {
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcFeatureScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcFeatureScreen.kt
+index 75b8a9e..3453cfd 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcFeatureScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcFeatureScreen.kt
+@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
+ import androidx.compose.material.icons.rounded.Star
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableStateOf
+@@ -48,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -106,7 +106,7 @@ fun NavGraphBuilder.pgcFeatureScreen(navController: NavController) {
+ @Composable
+ private fun SeasonDetailScreen(navController: NavController) {
+     val viewModel: SeasonDetailViewModel = hiltViewModel()
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val context = LocalContext.current
+ 
+     LaunchedEffect(Unit) {
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcTimelineScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcTimelineScreen.kt
+index dd83b04..0cb904b 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcTimelineScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/pgc/PgcTimelineScreen.kt
+@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.foundation.lazy.items
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableStateOf
+@@ -25,6 +24,7 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
+ import androidx.lifecycle.compose.LifecycleResumeEffect
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -51,7 +51,7 @@ fun NavGraphBuilder.pgcTimelineScreen(navController: NavController) {
+     composable<PgcTimelineRoute> { entry ->
+         val requested = timelineFilterFromRoute(entry.toRoute<PgcTimelineRoute>().filter)
+         val viewModel: PgcTimelineViewModel = hiltViewModel()
+-        val state by viewModel.uiState.collectAsState()
++        val state by viewModel.uiState.collectAsStateWithLifecycle()
+         LifecycleResumeEffect(requested) {
+             viewModel.load(requested)
+             onPauseOrDispose {}
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/LivePlayerScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/LivePlayerScreen.kt
+index b2e8079..0ab0ac8 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/LivePlayerScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/LivePlayerScreen.kt
+@@ -5,11 +5,11 @@ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.alpha
+ import androidx.compose.ui.graphics.Color
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.player.LivePlayerController
+ import dev.frost819.newbv.app.ui.component.rememberDoublePressExit
+@@ -36,9 +36,9 @@ fun LivePlayerScreen(
+     viewModel: LivePlayerViewModel,
+     danmakuViewModel: DanmakuViewModel,
+ ) {
+-    val uiState by viewModel.uiState.collectAsState()
+-    val danmakuState by danmakuViewModel.danmakuState.collectAsState()
+-    val debugInfo by viewModel.debugInfo.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
++    val danmakuState by danmakuViewModel.danmakuState.collectAsStateWithLifecycle()
++    val debugInfo by viewModel.debugInfo.collectAsStateWithLifecycle()
+     val videoPlayer = viewModel.videoPlayer
+     val danmakuPlayer = danmakuViewModel.danmakuPlayer
+ 
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/PlayerScreens.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/PlayerScreens.kt
+index e759ecd..3ea0c11 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/PlayerScreens.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/PlayerScreens.kt
+@@ -5,13 +5,13 @@ import androidx.activity.compose.LocalActivity
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.core.view.WindowCompat
+ import androidx.core.view.WindowInsetsCompat
+ import androidx.core.view.WindowInsetsControllerCompat
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -97,7 +97,7 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
+         }
+ 
+         // 全屏 + 隐藏系统栏，并按播放状态保持屏幕常亮（issue #283）
+-        val playerUiState by playerViewModel.uiState.collectAsState()
++        val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
+         PlayerWindowEffect(
+             keepScreenOn = playerUiState.playerState == PlayerState.Playing || playerUiState.isBuffering,
+         )
+@@ -145,7 +145,7 @@ fun NavGraphBuilder.livePlayerScreen(navController: NavController) {
+         }
+ 
+         // 全屏 + 隐藏系统栏，并按播放状态保持屏幕常亮（issue #283）
+-        val liveUiState by viewModel.uiState.collectAsState()
++        val liveUiState by viewModel.uiState.collectAsStateWithLifecycle()
+         PlayerWindowEffect(
+             keepScreenOn = liveUiState.playerState == LivePlayerState.Playing || liveUiState.isBuffering,
+         )
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/VideoPlayerScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/VideoPlayerScreen.kt
+index 86bcd80..a1f00d8 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/VideoPlayerScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/player/VideoPlayerScreen.kt
+@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -20,6 +19,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
+ import androidx.hilt.navigation.compose.hiltViewModel
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.LifecycleEventObserver
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.entity.player.VideoListItem
+ import dev.frost819.newbv.app.ui.component.comment.CommentDialogMode
+@@ -73,16 +73,16 @@ fun VideoPlayerScreen(
+     val videoPlayer = playerViewModel.videoPlayer
+     val danmakuPlayer = danmakuViewModel.danmakuPlayer
+ 
+-    val uiState by playerViewModel.uiState.collectAsState()
+-    val seekerState = playerViewModel.seekerState.collectAsState()
+-    val danmakuState by danmakuViewModel.danmakuState.collectAsState()
+-    val danmakuMask by danmakuViewModel.danmakuMask.collectAsState()
+-    val videoListState by videoListViewModel.videoListState.collectAsState()
+-    val subtitleState by subtitleViewModel.subtitleState.collectAsState()
+-    val subtitleId by subtitleViewModel.subtitleId.collectAsState()
+-    val subtitleData by subtitleViewModel.subtitleData.collectAsState()
+-    val subtitleList by subtitleViewModel.subtitleList.collectAsState()
+-    val sharedState by playerViewModel.videoSharedState.collectAsState()
++    val uiState by playerViewModel.uiState.collectAsStateWithLifecycle()
++    val seekerState = playerViewModel.seekerState.collectAsStateWithLifecycle()
++    val danmakuState by danmakuViewModel.danmakuState.collectAsStateWithLifecycle()
++    val danmakuMask by danmakuViewModel.danmakuMask.collectAsStateWithLifecycle()
++    val videoListState by videoListViewModel.videoListState.collectAsStateWithLifecycle()
++    val subtitleState by subtitleViewModel.subtitleState.collectAsStateWithLifecycle()
++    val subtitleId by subtitleViewModel.subtitleId.collectAsStateWithLifecycle()
++    val subtitleData by subtitleViewModel.subtitleData.collectAsStateWithLifecycle()
++    val subtitleList by subtitleViewModel.subtitleList.collectAsStateWithLifecycle()
++    val sharedState by playerViewModel.videoSharedState.collectAsStateWithLifecycle()
+ 
+     val maskFinder = remember { DanmakuMaskFinder() }
+     var currentDanmakuMaskFrame by remember { mutableStateOf<DanmakuMaskFrame?>(null) }
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt
+index 6d20b17..fdc03bc 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt
+@@ -30,7 +30,6 @@ import androidx.compose.material3.OutlinedTextField
+ import androidx.compose.material3.OutlinedTextFieldDefaults
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableLongStateOf
+ import androidx.compose.runtime.mutableStateOf
+@@ -55,6 +54,7 @@ import androidx.compose.ui.text.TextRange
+ import androidx.compose.ui.text.input.ImeAction
+ import androidx.compose.ui.text.input.TextFieldValue
+ import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.ButtonDefaults
+ import androidx.tv.material3.Icon
+ import androidx.tv.material3.IconButton
+@@ -93,9 +93,9 @@ fun SearchInputContent(
+     focusSaver: FocusSaver,
+     onSearch: (String) -> Unit,
+ ) {
+-    val uiState by viewModel.uiState.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+     val imeVisible = WindowInsets.isImeVisible
+-    val ownerUid by Prefs.uidFlow.collectAsState()
++    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     val refreshScope = rememberCoroutineScope()
+     RegisterTabRefresh(owner = LeftNaviItem.Search, contentKey = ownerUid) {
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchResultContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchResultContent.kt
+index 2e080a5..5336b15 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchResultContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchResultContent.kt
+@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.FilterList
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -41,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.tv.material3.Icon
+ import androidx.tv.material3.IconButton
+@@ -106,7 +106,7 @@ fun SearchResultContent(
+     keyword: String,
+     navController: NavController,
+ ) {
+-    val uiState by viewModel.uiState.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
+ 
+     CollectWatchLaterEffects(watchLaterViewModel)
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/SettingsScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/SettingsScreen.kt
+index 6c2352e..3908af7 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/SettingsScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/SettingsScreen.kt
+@@ -3,7 +3,6 @@ package dev.frost819.newbv.app.ui.screen.settings
+ import androidx.activity.compose.BackHandler
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+@@ -23,6 +22,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
+ import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.platform.LocalFocusManager
+ import androidx.compose.ui.platform.testTag
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import dev.frost819.newbv.app.ui.component.rememberFocusSaver
+ import dev.frost819.newbv.app.ui.component.settings.SettingListItem
+ import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
+@@ -61,7 +61,7 @@ fun SettingsScreen(
+     onNavigateToTabConfiguration: () -> Unit = {},
+ ) {
+     val screenFocusSaver = rememberFocusSaver()
+-    val appearance by Prefs.appearanceFlow.collectAsState()
++    val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
+     SettingsBrowser(modifier = modifier, navigationStyle = appearance.navigationStyle, onBack = onBack) { category ->
+         when (category) {
+             SettingsMenuNavItem.AudioVideo -> AudioVideoSetting()
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/TabConfigurationScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/TabConfigurationScreen.kt
+index fb119c7..ea2d158 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/TabConfigurationScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/TabConfigurationScreen.kt
+@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableStateOf
+@@ -60,6 +59,7 @@ import androidx.compose.ui.state.ToggleableState
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.ClickableSurfaceDefaults
+ import androidx.tv.material3.Icon
+ import androidx.tv.material3.LocalContentColor
+@@ -86,7 +86,7 @@ fun TabConfigurationScreen(
+     modifier: Modifier = Modifier,
+     onBack: () -> Unit = {},
+ ) {
+-    val preferences by Prefs.navigationTabsFlow.collectAsState()
++    val preferences by Prefs.navigationTabsFlow.collectAsStateWithLifecycle()
+     TabConfigurationContent(
+         modifier = modifier,
+         configuration = preferences.configuration,
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/UISetting.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/UISetting.kt
+index 7c42e3f..77bfc56 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/UISetting.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/UISetting.kt
+@@ -11,7 +11,6 @@ import androidx.compose.material.icons.rounded.ArrowDropUp
+ import androidx.compose.material3.AlertDialog
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableFloatStateOf
+ import androidx.compose.runtime.mutableStateOf
+@@ -27,6 +26,7 @@ import androidx.compose.ui.input.key.key
+ import androidx.compose.ui.input.key.onPreviewKeyEvent
+ import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.platform.testTag
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.Icon
+ import androidx.tv.material3.Text
+ import dev.frost819.newbv.app.ui.component.settings.OptionDialog
+@@ -56,7 +56,7 @@ fun UISetting(
+     modifier: Modifier = Modifier,
+     onNavigateToTabConfiguration: () -> Unit = {},
+ ) {
+-    val appearance by Prefs.appearanceFlow.collectAsState()
++    val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
+     var showNavigationStyleDialog by remember { mutableStateOf(false) }
+     var showDensityDialog by remember { mutableStateOf(false) }
+     var dialogDensity by remember { mutableFloatStateOf(Prefs.density) }
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/ugc/UgcContent.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/ugc/UgcContent.kt
+index a03cf64..9ab0829 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/ugc/UgcContent.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/ugc/UgcContent.kt
+@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -29,6 +28,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
+ import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import dev.frost819.newbv.app.ui.component.FocusSaver
+ import dev.frost819.newbv.app.ui.component.ListFooterTip
+@@ -100,7 +100,7 @@ fun UgcContent(
+ ) {
+     var selectedTab by rememberSaveable { mutableStateOf(UgcTabItem.Douga) }
+     var focusOnContent by remember { mutableStateOf(false) }
+-    val ownerUid by Prefs.uidFlow.collectAsState()
++    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
+     val refreshRegistry = LocalTabRefreshRegistry.current
+     val refreshScope = rememberCoroutineScope()
+     val refreshType = selectedTab.ugcTypeV2
+@@ -173,7 +173,7 @@ private fun UgcGrid(
+     navController: NavController,
+     focusSaver: FocusSaver,
+ ) {
+-    val state by viewModel.uiState.collectAsState()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
+     val gridState = rememberLazyGridState()
+ 
+     LaunchedEffect(gridState) {
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/FollowScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/FollowScreen.kt
+index 564a6ce..61192bf 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/FollowScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/FollowScreen.kt
+@@ -19,7 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateMapOf
+ import androidx.compose.runtime.mutableStateOf
+@@ -47,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -77,7 +77,7 @@ fun NavGraphBuilder.followScreen(navController: NavController) {
+     composable<FollowRoute> { backStackEntry ->
+         val route = backStackEntry.toRoute<FollowRoute>()
+         val viewModel: FollowViewModel = hiltViewModel()
+-        val state by viewModel.uiState.collectAsState()
++        val state by viewModel.uiState.collectAsStateWithLifecycle()
+         LaunchedEffect(route.mid) { viewModel.init(route.mid) }
+         FollowContent(
+             state = state,
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSpaceScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSpaceScreen.kt
+index 3f56548..7a14334 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSpaceScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSpaceScreen.kt
+@@ -22,7 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -42,6 +41,7 @@ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+ import androidx.navigation.compose.composable
+@@ -74,7 +74,7 @@ fun NavGraphBuilder.userSpaceScreen(navController: NavController) {
+         val route = entry.toRoute<UserSpaceRoute>()
+         val viewModel: UserSpaceViewModel = hiltViewModel()
+         val watchLater: WatchLaterViewModel = hiltViewModel()
+-        val state by viewModel.uiState.collectAsState()
++        val state by viewModel.uiState.collectAsStateWithLifecycle()
+         LaunchedEffect(route.mid) { viewModel.init(route.mid, route.name.orEmpty(), route.face) }
+         CollectWatchLaterEffects(watchLater)
+         UserSpaceContent(
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSwitchScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSwitchScreen.kt
+index fa3d1ae..4978bcc 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSwitchScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/UserSwitchScreen.kt
+@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Add
+ import androidx.compose.material.icons.filled.Delete
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -31,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
+ import androidx.lifecycle.compose.LifecycleResumeEffect
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.Button
+ import androidx.tv.material3.ClickableSurfaceDefaults
+ import androidx.tv.material3.Icon
+@@ -65,7 +65,7 @@ fun UserSwitchScreen(
+     viewModel: UserSwitchViewModel = hiltViewModel(),
+     onNavigateLogin: () -> Unit = {},
+ ) {
+-    val uiState by viewModel.uiState.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+     val focusSaver = rememberFocusSaver()
+     focusSaver.RestoreFocus()
+ 
+diff --git a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/lock/UnlockUserScreen.kt b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/lock/UnlockUserScreen.kt
+index ef07dcb..724fe16 100644
+--- a/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/lock/UnlockUserScreen.kt
++++ b/app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/user/lock/UnlockUserScreen.kt
+@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyRow
+ import androidx.compose.foundation.lazy.items
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -30,6 +29,7 @@ import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+ import androidx.hilt.navigation.compose.hiltViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.MaterialTheme
+ import androidx.tv.material3.Surface
+ import androidx.tv.material3.Text
+@@ -60,7 +60,7 @@ fun UnlockUserScreen(
+     onUnlockSuccess: () -> Unit = {},
+ ) {
+     val scope = rememberCoroutineScope()
+-    val uiState by viewModel.uiState.collectAsState()
++    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+     val userList = uiState.users
+     var selectedUser: UserEntity? by remember { mutableStateOf(null) }
+ 
+diff --git a/core/src/main/kotlin/dev/frost819/newbv/core/focus/FocusExt.kt b/core/src/main/kotlin/dev/frost819/newbv/core/focus/FocusExt.kt
+index 4666529..60d2dfc 100644
+--- a/core/src/main/kotlin/dev/frost819/newbv/core/focus/FocusExt.kt
++++ b/core/src/main/kotlin/dev/frost819/newbv/core/focus/FocusExt.kt
+@@ -11,25 +11,26 @@ import androidx.compose.foundation.border
+ import androidx.compose.material3.ShapeDefaults
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.ReadOnlyComposable
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.composed
+-import androidx.compose.ui.draw.scale
+ import androidx.compose.ui.focus.FocusRequester
+ import androidx.compose.ui.focus.onFocusChanged
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.tv.material3.ClickableSurfaceColors
+ import androidx.tv.material3.ClickableSurfaceDefaults
+ import androidx.tv.material3.MaterialTheme
+ import dev.frost819.newbv.core.interaction.InputMethod
+ import dev.frost819.newbv.core.interaction.LocalInteractionTracker
++import dev.frost819.newbv.core.theme.LocalReduceMotion
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.delay
+@@ -44,7 +45,7 @@ import kotlinx.coroutines.launch
+  * 当 [LocalInteractionTracker] 未注入时，始终显示边框（兼容未接入 tracker 的场景）。
+  *
+  * @param shape 边框形状，默认 [ShapeDefaults.Large]。
+- * @param animate 是否启用呼吸动画。
++ * @param animate 是否启用呼吸动画；仅聚焦且未开启减少运动时运行动画。
+  * @param color 边框颜色，默认使用当前主题的边框色。
+  * @param width 边框宽度，默认 3dp。
+  */
+@@ -61,28 +62,31 @@ fun Modifier.focusedBorder(
+ 
+         val showBorder =
+             if (tracker != null) {
+-                val method by tracker.inputMethod.collectAsState()
++                val method by tracker.inputMethod.collectAsStateWithLifecycle()
+                 hasFocus && method == InputMethod.DPad
+             } else {
+                 hasFocus
+             }
+ 
+-        val infiniteTransition = rememberInfiniteTransition(label = "focused-border-transition")
+-        val animateColor by infiniteTransition.animateColor(
+-            initialValue = resolvedColor.copy(alpha = 1f),
+-            targetValue = resolvedColor.copy(alpha = 0.1f),
+-            animationSpec =
+-                infiniteRepeatable(
+-                    animation = tween(1000, easing = LinearEasing),
+-                    repeatMode = RepeatMode.Reverse,
+-                ),
+-            label = "focused-border-color",
+-        )
++        // 未聚焦卡片及静态边框不注册无限动画，避免整个列表持续请求 UI 帧。
+         val borderColor =
+-            if (showBorder) {
+-                if (animate) animateColor else resolvedColor
+-            } else {
++            if (!showBorder) {
+                 Color.Transparent
++            } else if (animate && !LocalReduceMotion.current) {
++                val transition = rememberInfiniteTransition(label = "focused-border-transition")
++                val animatedColor by transition.animateColor(
++                    initialValue = resolvedColor.copy(alpha = 1f),
++                    targetValue = resolvedColor.copy(alpha = 0.1f),
++                    animationSpec =
++                        infiniteRepeatable(
++                            animation = tween(1000, easing = LinearEasing),
++                            repeatMode = RepeatMode.Reverse,
++                        ),
++                    label = "focused-border-color",
++                )
++                animatedColor
++            } else {
++                resolvedColor
+             }
+ 
+         onFocusChanged { hasFocus = it.hasFocus }
+@@ -100,13 +104,22 @@ fun Modifier.focusedBorder(
+ fun Modifier.focusedScale(scale: Float = 0.9f): Modifier =
+     composed {
+         var hasFocus by remember { mutableStateOf(false) }
+-        val scaleValue by animateFloatAsState(
+-            targetValue = if (hasFocus) 1f else scale,
+-            label = "focused-scale",
+-        )
+-
+-        onFocusChanged { hasFocus = it.hasFocus }
+-            .scale(scaleValue)
++        val targetScale = if (hasFocus) 1f else scale
++        if (LocalReduceMotion.current) {
++            onFocusChanged { hasFocus = it.hasFocus }
++                .graphicsLayer {
++                    scaleX = targetScale
++                    scaleY = targetScale
++                }
++        } else {
++            val scaleValue = animateFloatAsState(targetValue = targetScale, label = "focused-scale")
++            // 在图层阶段读取动画值，缩放期间无需逐帧重组卡片内容。
++            onFocusChanged { hasFocus = it.hasFocus }
++                .graphicsLayer {
++                    scaleX = scaleValue.value
++                    scaleY = scaleValue.value
++                }
++        }
+     }
+ 
+ /**
+diff --git a/core/src/main/kotlin/dev/frost819/newbv/core/interaction/InteractionLocal.kt b/core/src/main/kotlin/dev/frost819/newbv/core/interaction/InteractionLocal.kt
+index 19761bf..60ab9c4 100644
+--- a/core/src/main/kotlin/dev/frost819/newbv/core/interaction/InteractionLocal.kt
++++ b/core/src/main/kotlin/dev/frost819/newbv/core/interaction/InteractionLocal.kt
+@@ -1,9 +1,9 @@
+ package dev.frost819.newbv.core.interaction
+ 
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ 
+ /**
+  * CompositionLocal，提供当前 [InteractionTracker]。
+@@ -29,7 +29,7 @@ val LocalInteractionTracker =
+ @Composable
+ fun currentInputMethod(): InputMethod {
+     val tracker = LocalInteractionTracker.current ?: return InputMethod.DPad
+-    val state by tracker.inputMethod.collectAsState()
++    val state by tracker.inputMethod.collectAsStateWithLifecycle()
+     return state
+ }
+ 

@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "conditionsMatch": true,
+  "benchmarkSourceMatches": false,
+  "warning": "Exploratory debug/emulator results; warmup/JIT drift and callback loss are not controlled. A changed benchmark source must be reviewed before comparison.",
+  "before": {
+    "static": {
+      "mainThreadCpuMs": {
+        "median": 600.272261,
+        "min": 441.751165,
+        "max": 843.598957
+      },
+      "mainThreadCpuMsPerSecond": {
+        "median": 199.81927413873348,
+        "min": 146.93525501845636,
+        "max": 280.9477785293144
+      },
+      "processPssKb": {
+        "median": 172631,
+        "min": 170115,
+        "max": 189105
+      },
+      "frameCountByIteration": [
+        0,
+        0,
+        0
+      ],
+      "pooledFrameTotalDurationMs": {
+        "p50": null,
+        "p95": null,
+        "p99": null
+      }
+    },
+    "breathing": {
+      "mainThreadCpuMs": {
+        "median": 745.373739,
+        "min": 710.31025,
+        "max": 795.388524
+      },
+      "mainThreadCpuMsPerSecond": {
+        "median": 247.9622466354279,
+        "min": 236.60488706307865,
+        "max": 264.8209987748679
+      },
+      "processPssKb": {
+        "median": 173895,
+        "min": 173571,
+        "max": 174115
+      },
+      "frameCountByIteration": [
+        178,
+        178,
+        179
+      ],
+      "pooledFrameTotalDurationMs": {
+        "p50": 21.917616,
+        "p95": 27.113754,
+        "p99": 28.405444
+      }
+    },
+    "navigation": {
+      "mainThreadCpuMs": {
+        "median": 792.4476,
+        "min": 771.195256,
+        "max": 850.505468
+      },
+      "mainThreadCpuMsPerSecond": {
+        "median": 254.2019322526558,
+        "min": 249.43957533479082,
+        "max": 266.86575244670496
+      },
+      "processPssKb": {
+        "median": 174719,
+        "min": 174655,
+        "max": 174847
+      },
+      "frameCountByIteration": [
+        176,
+        178,
+        178
+      ],
+      "pooledFrameTotalDurationMs": {
+        "p50": 17.50409,
+        "p95": 23.589349,
+        "p99": 38.41897
+      }
+    }
+  },
+  "after": {
+    "static": {
+      "mainThreadCpuMs": {
+        "median": 1.500165,
+        "min": 1.070502,
+        "max": 1.639876
+      },
+      "mainThreadCpuMsPerSecond": {
+        "median": 0.4995013650080587,
+        "min": 0.35620016140379085,
+        "max": 0.5458556537536513
+      },
+      "processPssKb": {
+        "median": 172003,
+        "min": 169969,
+        "max": 187349
+      },
+      "frameCountByIteration": [
+        0,
+        0,
+        0
+      ],
+      "pooledFrameTotalDurationMs": {
+        "p50": null,
+        "p95": null,
+        "p99": null
+      }
+    },
+    "breathing": {
+      "mainThreadCpuMs": {
+        "median": 727.453481,
+        "min": 694.696954,
+        "max": 828.873207
+      },
+      "mainThreadCpuMsPerSecond": {
+        "median": 242.34973025216536,
+        "min": 231.45205003813362,
+        "max": 276.14034230444537
+      },
+      "processPssKb": {
+        "median": 172709,
+        "min": 172401,
+        "max": 172761
+      },
+      "frameCountByIteration": [
+        179,
+        179,
+        179
+      ],
+      "pooledFrameTotalDurationMs": {
+        "p50": 17.526455,
+        "p95": 19.0454,
+        "p99": 20.372859
+      }
+    },
+    "navigation": {
+      "mainThreadCpuMs": {
+        "median": 620.880168,
+        "min": 587.001524,
+        "max": 628.617035
+      },
+      "mainThreadCpuMsPerSecond": {
+        "median": 199.96864388933605,
+        "min": 188.92061478569656,
+        "max": 202.56207052716098
+      },
+      "processPssKb": {
+        "median": 172272,
+        "min": 172117,
+        "max": 172344
+      },
+      "frameCountByIteration": [
+        178,
+        178,
+        178
+      ],
+      "pooledFrameTotalDurationMs": {
+        "p50": 17.463353,
+        "p95": 23.605121,
+        "p99": 30.90583
+      }
+    }
+  }
+}

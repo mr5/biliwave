@@ -51,7 +51,7 @@ BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115
 ./gradlew :app:assembleDebug -PprivateFonts=false
 ```
 
-该命令构建系统字体调试版。签名发布、苹果字体打包与资产校验见 [RELEASING.md](RELEASING.md)；开发规范见 [AGENTS.md](AGENTS.md)。
+该命令构建系统字体调试版。签名发布、苹果字体打包与资产校验见 [RELEASING.md](RELEASING.md)；开发规范见 [AGENTS.md](AGENTS.md)。UI 与性能优化的基准口径、复现脚本和原始数据见 [性能基准记录](docs/performance/README.md)。
 
 ## 致谢
 

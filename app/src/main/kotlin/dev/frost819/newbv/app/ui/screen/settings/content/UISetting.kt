@@ -11,7 +11,6 @@ import androidx.compose.material.icons.rounded.ArrowDropUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +26,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.settings.OptionDialog
@@ -56,7 +56,7 @@ fun UISetting(
     modifier: Modifier = Modifier,
     onNavigateToTabConfiguration: () -> Unit = {},
 ) {
-    val appearance by Prefs.appearanceFlow.collectAsState()
+    val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
     var showNavigationStyleDialog by remember { mutableStateOf(false) }
     var showDensityDialog by remember { mutableStateOf(false) }
     var dialogDensity by remember { mutableFloatStateOf(Prefs.density) }

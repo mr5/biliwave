@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "createdAtUtc": "2026-10-24T10:20:37.141761+00:00",
+  "label": "before-confirmed",
+  "gitCommit": "f7cbc288255ac5ef3d4ef6bfe853937fd8920750",
+  "gitStatus": [
+    " M AGENTS.md",
+    " M README.md",
+    "?? app/src/androidTest/kotlin/dev/frost819/newbv/app/performance/",
+    "?? app/src/test/kotlin/dev/frost819/newbv/app/ui/component/TvGridScrollDistanceTest.kt",
+    "?? docs/performance/",
+    "?? scripts/record_ui_performance.py",
+    "?? scripts/summarize_ui_performance.py"
+  ],
+  "productionSourceSha256": "917761e3769271f2ea516aaf6c33f786b499acc38259e589204d9d25c0421184",
+  "benchmarkSourceSha256": "75960117fd806103561c2db7cfbc012c054eb343461f767fdf3d740072ccc7e3",
+  "appApkSha256": "d8786228331d582480aaef5965ac9a42b261b4e0e711317c6c0c90edd5f75295",
+  "testApkSha256": "b4abb7b7579547cc31c93f56b367a1bfcbd6ca3f202a6829c05c6a13d27a511c",
+  "appVersion": {
+    "type": "SINGLE",
+    "filters": [],
+    "attributes": [],
+    "versionCode": 183,
+    "versionName": "0.1.8.r183.f7cbc28",
+    "outputFile": "BiliWave_183_0.1.8.r183.f7cbc28_debug-apple-fonts.apk"
+  },
+  "buildType": "debug",
+  "fonts": "private debug default; synthetic workload draws no text",
+  "deviceSerial": "emulator-5554",
+  "deviceProperties": {
+    "ro.product.model": "sdk_google_atv64_arm64",
+    "ro.build.fingerprint": "google/sdk_google_atv64_arm64/emu64a:16/BT2A.260319.001/15058170:user/dev-keys",
+    "ro.build.version.sdk": "36",
+    "ro.product.cpu.abi": "arm64-v8a"
+  },
+  "resolution": "Physical size: 1920x1080",
+  "density": "Physical density: 320",
+  "host": {
+    "os": "Darwin",
+    "release": "27.0.0",
+    "machine": "arm64"
+  },
+  "workload": {
+    "cards": 24,
+    "warmupMs": 5000,
+    "sampleMs": 3000,
+    "repetitions": 3,
+    "focusIntervalMs": 100
+  },
+  "limitations": [
+    "Synthetic focus workload, not full page or video playback.",
+    "Debug emulator results cannot establish release or physical TV performance.",
+    "Process PSS includes instrumentation and JIT warmup; no heap leak conclusion from one run."
+  ]
+}

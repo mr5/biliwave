@@ -11,25 +11,26 @@ import androidx.compose.foundation.border
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ClickableSurfaceColors
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import dev.frost819.newbv.core.interaction.InputMethod
 import dev.frost819.newbv.core.interaction.LocalInteractionTracker
+import dev.frost819.newbv.core.theme.LocalReduceMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -44,7 +45,7 @@ import kotlinx.coroutines.launch
  * 当 [LocalInteractionTracker] 未注入时，始终显示边框（兼容未接入 tracker 的场景）。
  *
  * @param shape 边框形状，默认 [ShapeDefaults.Large]。
- * @param animate 是否启用呼吸动画。
+ * @param animate 是否启用呼吸动画；仅聚焦且未开启减少运动时运行动画。
  * @param color 边框颜色，默认使用当前主题的边框色。
  * @param width 边框宽度，默认 3dp。
  */
@@ -61,28 +62,31 @@ fun Modifier.focusedBorder(
 
         val showBorder =
             if (tracker != null) {
-                val method by tracker.inputMethod.collectAsState()
+                val method by tracker.inputMethod.collectAsStateWithLifecycle()
                 hasFocus && method == InputMethod.DPad
             } else {
                 hasFocus
             }
 
-        val infiniteTransition = rememberInfiniteTransition(label = "focused-border-transition")
-        val animateColor by infiniteTransition.animateColor(
-            initialValue = resolvedColor.copy(alpha = 1f),
-            targetValue = resolvedColor.copy(alpha = 0.1f),
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(1000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "focused-border-color",
-        )
+        // 未聚焦卡片及静态边框不注册无限动画，避免整个列表持续请求 UI 帧。
         val borderColor =
-            if (showBorder) {
-                if (animate) animateColor else resolvedColor
-            } else {
+            if (!showBorder) {
                 Color.Transparent
+            } else if (animate && !LocalReduceMotion.current) {
+                val transition = rememberInfiniteTransition(label = "focused-border-transition")
+                val animatedColor by transition.animateColor(
+                    initialValue = resolvedColor.copy(alpha = 1f),
+                    targetValue = resolvedColor.copy(alpha = 0.1f),
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(1000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                    label = "focused-border-color",
+                )
+                animatedColor
+            } else {
+                resolvedColor
             }
 
         onFocusChanged { hasFocus = it.hasFocus }
@@ -100,13 +104,22 @@ fun Modifier.focusedBorder(
 fun Modifier.focusedScale(scale: Float = 0.9f): Modifier =
     composed {
         var hasFocus by remember { mutableStateOf(false) }
-        val scaleValue by animateFloatAsState(
-            targetValue = if (hasFocus) 1f else scale,
-            label = "focused-scale",
-        )
-
-        onFocusChanged { hasFocus = it.hasFocus }
-            .scale(scaleValue)
+        val targetScale = if (hasFocus) 1f else scale
+        if (LocalReduceMotion.current) {
+            onFocusChanged { hasFocus = it.hasFocus }
+                .graphicsLayer {
+                    scaleX = targetScale
+                    scaleY = targetScale
+                }
+        } else {
+            val scaleValue = animateFloatAsState(targetValue = targetScale, label = "focused-scale")
+            // 在图层阶段读取动画值，缩放期间无需逐帧重组卡片内容。
+            onFocusChanged { hasFocus = it.hasFocus }
+                .graphicsLayer {
+                    scaleX = scaleValue.value
+                    scaleY = scaleValue.value
+                }
+        }
     }
 
 /**

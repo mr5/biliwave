@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -61,7 +61,7 @@ import dev.frost819.newbv.core.focus.touchClickable
 fun NavGraphBuilder.courseDetailScreen(navController: NavController) {
     composable<CourseDetailRoute> {
         val model: CourseDetailViewModel = hiltViewModel()
-        val state by model.uiState.collectAsState()
+        val state by model.uiState.collectAsStateWithLifecycle()
         val context = LocalContext.current
         val focusSaver = rememberFocusSaver()
         LifecycleResumeEffect(model) {

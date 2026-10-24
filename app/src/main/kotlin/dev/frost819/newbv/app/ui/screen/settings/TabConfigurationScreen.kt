@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +59,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
@@ -86,7 +86,7 @@ fun TabConfigurationScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
 ) {
-    val preferences by Prefs.navigationTabsFlow.collectAsState()
+    val preferences by Prefs.navigationTabsFlow.collectAsStateWithLifecycle()
     TabConfigurationContent(
         modifier = modifier,
         configuration = preferences.configuration,

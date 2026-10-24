@@ -3,7 +3,6 @@ package dev.frost819.newbv.app.ui.screen.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +22,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.component.settings.SettingListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
@@ -61,7 +61,7 @@ fun SettingsScreen(
     onNavigateToTabConfiguration: () -> Unit = {},
 ) {
     val screenFocusSaver = rememberFocusSaver()
-    val appearance by Prefs.appearanceFlow.collectAsState()
+    val appearance by Prefs.appearanceFlow.collectAsStateWithLifecycle()
     SettingsBrowser(modifier = modifier, navigationStyle = appearance.navigationStyle, onBack = onBack) { category ->
         when (category) {
             SettingsMenuNavItem.AudioVideo -> AudioVideoSetting()

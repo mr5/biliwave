@@ -1,0 +1,81 @@
+INSTRUMENTATION_STATUS: class=dev.frost819.newbv.app.performance.FocusVisualRegressionTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=3
+INSTRUMENTATION_STATUS: stream=
+dev.frost819.newbv.app.performance.FocusVisualRegressionTest:
+INSTRUMENTATION_STATUS: test=animatedBorderStillBreathesWhenMotionIsEnabled
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=dev.frost819.newbv.app.performance.FocusVisualRegressionTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=3
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=animatedBorderStillBreathesWhenMotionIsEnabled
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=dev.frost819.newbv.app.performance.FocusVisualRegressionTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=3
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=reducedMotionKeepsTheFocusedBorderOpaque
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=dev.frost819.newbv.app.performance.FocusVisualRegressionTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=3
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=reducedMotionKeepsTheFocusedBorderOpaque
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=dev.frost819.newbv.app.performance.FocusVisualRegressionTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=3
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=reducedMotionChangesScaleWithoutIntermediateFrames
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=dev.frost819.newbv.app.performance.FocusVisualRegressionTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=3
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Actual width is 100.0.dp, expected 80.0.dp (tolerance: 0.5.dp)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertIsEqualTo-cWfXhoU(BoundsAssertions.kt:322)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertIsEqualTo-cWfXhoU$default(BoundsAssertions.kt:319)
+	at androidx.compose.ui.test.BoundsAssertionsKt$assertWidthIsEqualTo$1.invoke(BoundsAssertions.kt:45)
+	at androidx.compose.ui.test.BoundsAssertionsKt$assertWidthIsEqualTo$1.invoke(BoundsAssertions.kt:45)
+	at androidx.compose.ui.test.BoundsAssertionsKt.withUnclippedBoundsInRoot(BoundsAssertions.kt:266)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertWidthIsEqualTo-3ABfNKs(BoundsAssertions.kt:45)
+	at dev.frost819.newbv.app.performance.FocusVisualRegressionTest.reducedMotionChangesScaleWithoutIntermediateFrames(FocusVisualRegressionTest.kt:63)
+
+INSTRUMENTATION_STATUS: stream=
+Error in reducedMotionChangesScaleWithoutIntermediateFrames(dev.frost819.newbv.app.performance.FocusVisualRegressionTest):
+java.lang.AssertionError: Actual width is 100.0.dp, expected 80.0.dp (tolerance: 0.5.dp)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertIsEqualTo-cWfXhoU(BoundsAssertions.kt:322)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertIsEqualTo-cWfXhoU$default(BoundsAssertions.kt:319)
+	at androidx.compose.ui.test.BoundsAssertionsKt$assertWidthIsEqualTo$1.invoke(BoundsAssertions.kt:45)
+	at androidx.compose.ui.test.BoundsAssertionsKt$assertWidthIsEqualTo$1.invoke(BoundsAssertions.kt:45)
+	at androidx.compose.ui.test.BoundsAssertionsKt.withUnclippedBoundsInRoot(BoundsAssertions.kt:266)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertWidthIsEqualTo-3ABfNKs(BoundsAssertions.kt:45)
+	at dev.frost819.newbv.app.performance.FocusVisualRegressionTest.reducedMotionChangesScaleWithoutIntermediateFrames(FocusVisualRegressionTest.kt:63)
+
+INSTRUMENTATION_STATUS: test=reducedMotionChangesScaleWithoutIntermediateFrames
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 3.009
+There was 1 failure:
+1) reducedMotionChangesScaleWithoutIntermediateFrames(dev.frost819.newbv.app.performance.FocusVisualRegressionTest)
+java.lang.AssertionError: Actual width is 100.0.dp, expected 80.0.dp (tolerance: 0.5.dp)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertIsEqualTo-cWfXhoU(BoundsAssertions.kt:322)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertIsEqualTo-cWfXhoU$default(BoundsAssertions.kt:319)
+	at androidx.compose.ui.test.BoundsAssertionsKt$assertWidthIsEqualTo$1.invoke(BoundsAssertions.kt:45)
+	at androidx.compose.ui.test.BoundsAssertionsKt$assertWidthIsEqualTo$1.invoke(BoundsAssertions.kt:45)
+	at androidx.compose.ui.test.BoundsAssertionsKt.withUnclippedBoundsInRoot(BoundsAssertions.kt:266)
+	at androidx.compose.ui.test.BoundsAssertionsKt.assertWidthIsEqualTo-3ABfNKs(BoundsAssertions.kt:45)
+	at dev.frost819.newbv.app.performance.FocusVisualRegressionTest.reducedMotionChangesScaleWithoutIntermediateFrames(FocusVisualRegressionTest.kt:63)
+
+FAILURES!!!
+Tests run: 3,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

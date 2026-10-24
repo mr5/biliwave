@@ -10,13 +10,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -138,7 +138,7 @@ data class LiveFollowUiState(
  */
 fun NavGraphBuilder.liveFollowScreen(navController: NavController) {
     composable<LiveFollowRoute> {
-        val ownerUid by Prefs.uidFlow.collectAsState()
+        val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
         if (ownerUid <= 0L) {
             val focusSaver = rememberFocusSaver()
             focusSaver.RestoreFocus()
@@ -163,13 +163,13 @@ private fun LiveFollowScreen(
     viewModel: LiveFollowViewModel,
     navController: NavController,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
     val focusSaver = rememberFocusSaver()
 
     focusSaver.RestoreFocus()
 
-    val ownerUid by Prefs.uidFlow.collectAsState()
+    val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
     LifecycleResumeEffect(ownerUid) {
         viewModel.loadFollowLive()
         onPauseOrDispose {}

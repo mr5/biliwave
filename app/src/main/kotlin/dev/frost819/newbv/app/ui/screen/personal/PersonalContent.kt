@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,6 +23,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
@@ -73,7 +73,7 @@ fun PersonalContent(
     var selectedTab by rememberShortcutTabSelection(firstTab, requestedTab, requestSerial) { tab, changed ->
         if (changed) tab.followingEntryType?.let { viewModel.selectFollowingSection(it, force = true) }
     }
-    val account by userViewModel.uiState.collectAsState()
+    val account by userViewModel.uiState.collectAsStateWithLifecycle()
     val contentFocusRequester = remember { FocusRequester() }
     val reorderedItems = remember(firstTab) { personalSectionsForPreference(firstTab) }
     val refreshRegistry = LocalTabRefreshRegistry.current

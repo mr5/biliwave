@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +19,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.component.comment.CommentDialogMode
@@ -73,16 +73,16 @@ fun VideoPlayerScreen(
     val videoPlayer = playerViewModel.videoPlayer
     val danmakuPlayer = danmakuViewModel.danmakuPlayer
 
-    val uiState by playerViewModel.uiState.collectAsState()
-    val seekerState = playerViewModel.seekerState.collectAsState()
-    val danmakuState by danmakuViewModel.danmakuState.collectAsState()
-    val danmakuMask by danmakuViewModel.danmakuMask.collectAsState()
-    val videoListState by videoListViewModel.videoListState.collectAsState()
-    val subtitleState by subtitleViewModel.subtitleState.collectAsState()
-    val subtitleId by subtitleViewModel.subtitleId.collectAsState()
-    val subtitleData by subtitleViewModel.subtitleData.collectAsState()
-    val subtitleList by subtitleViewModel.subtitleList.collectAsState()
-    val sharedState by playerViewModel.videoSharedState.collectAsState()
+    val uiState by playerViewModel.uiState.collectAsStateWithLifecycle()
+    val seekerState = playerViewModel.seekerState.collectAsStateWithLifecycle()
+    val danmakuState by danmakuViewModel.danmakuState.collectAsStateWithLifecycle()
+    val danmakuMask by danmakuViewModel.danmakuMask.collectAsStateWithLifecycle()
+    val videoListState by videoListViewModel.videoListState.collectAsStateWithLifecycle()
+    val subtitleState by subtitleViewModel.subtitleState.collectAsStateWithLifecycle()
+    val subtitleId by subtitleViewModel.subtitleId.collectAsStateWithLifecycle()
+    val subtitleData by subtitleViewModel.subtitleData.collectAsStateWithLifecycle()
+    val subtitleList by subtitleViewModel.subtitleList.collectAsStateWithLifecycle()
+    val sharedState by playerViewModel.videoSharedState.collectAsStateWithLifecycle()
 
     val maskFinder = remember { DanmakuMaskFinder() }
     var currentDanmakuMaskFrame by remember { mutableStateOf<DanmakuMaskFrame?>(null) }
