@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="BiliWave application icon with antenna and play symbol">
-  <title>BiliWave · App icon</title>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="BLGB application icon with antenna and play symbol">
+  <title>BLGB · App icon</title>
   <desc>Minimal Bilibili blue TV with two antennas and a white play symbol. The entire symbol is inside the central 620 by 620 px safe area.</desc>
   <defs><symbol id="blgb-mark" viewBox="0 0 620 620">
   <g id="antenna" stroke="#1296DB" stroke-width="36" stroke-linecap="round" fill="none">
@@ -10,6 +10,6 @@
   <path id="tv-body" fill="#1296DB" d="M151 202 C99 202 69 225 61 271 C51 328 51 431 61 479 C70 520 100 536 151 536 C240 541 380 541 469 536 C521 533 551 514 559 474 C570 425 570 327 559 271 C550 226 523 202 470 202 C393 195 227 195 151 202 Z"/>
   <path id="play" fill="#FFFFFF" d="M241 282 C241 264 260 254 275 263 L426 348 C443 357 443 374 426 383 L275 469 C260 478 241 469 241 450 Z"/>
 </symbol></defs>
-  <rect x="0" y="0" width="1024" height="1024" fill="#FAFBFD"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="none"/>
   <use xlink:href="#blgb-mark" x="202" y="202" width="620" height="620"/>
 </svg>
