@@ -62,6 +62,10 @@ class MenuControllerPopupTest {
         onEnabled: (Boolean) -> Unit = {},
         onTypes: (List<dev.frost819.newbv.data.datastore.DanmakuType>) -> Unit = {},
         onMaskRetry: () -> Unit = {},
+        onSize: (Float) -> Unit = {},
+        onOpacity: (Float) -> Unit = {},
+        onDanmakuSpeed: (Float) -> Unit = {},
+        onArea: (Float) -> Unit = {},
         onRetry: () -> Unit = {},
         onSpeed: (Float) -> Unit = {},
         onPlaybackKey: (KeyEvent) -> Boolean = { false },
@@ -85,10 +89,10 @@ class MenuControllerPopupTest {
                     onDanmakuSwitchChange = onTypes,
                     onDanmakuEnabledChange = onEnabled,
                     onDanmakuMaskRetry = onMaskRetry,
-                    onDanmakuSizeChange = {},
-                    onDanmakuOpacityChange = {},
-                    onDanmakuSpeedFactorChange = {},
-                    onDanmakuAreaChange = {},
+                    onDanmakuSizeChange = onSize,
+                    onDanmakuOpacityChange = onOpacity,
+                    onDanmakuSpeedFactorChange = onDanmakuSpeed,
+                    onDanmakuAreaChange = onArea,
                     onDanmakuBoldChange = onBold,
                     onDanmakuAllowOverlapChange = onOverlap,
                     onSubtitleChange = {},
@@ -108,14 +112,56 @@ class MenuControllerPopupTest {
     }
 
     @Test
-    fun danmaku_menu_is_a_compact_popup_with_four_reference_actions() {
+    fun danmaku_menu_contains_all_global_setting_groups_in_a_bounded_popup() {
         setMenu()
-        listOf("启用弹幕", "样式", "屏蔽", "防遮挡").forEach {
+        listOf("启用弹幕", "样式", "屏蔽", "防遮挡", "显示范围", "大小精调", "弹幕滚动速度").forEach {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
         val bounds = composeRule.onNodeWithTag("player_settings_popup").fetchSemanticsNode().boundsInRoot
         assertThat(bounds.width).isWithin(1f).of(440f)
-        assertThat(bounds.height).isLessThan(400f)
+        assertThat(bounds.height).isLessThan(720f)
+    }
+
+    @Test
+    fun normal_danmaku_menu_adjusts_global_area_scale_and_speed_without_entering_other_settings() {
+        var state by mutableStateOf(
+            PlayerUiState(danmakuState = DanmakuState(area = 0.25f, scale = 1.63f, speedFactor = 1.5f)),
+        )
+        val areas = mutableListOf<Float>()
+        val sizes = mutableListOf<Float>()
+        val speeds = mutableListOf<Float>()
+        setMenu(
+            stateProvider = { state },
+            onArea = {
+                areas += it
+                state = state.copy(danmakuState = state.danmakuState.copy(area = it))
+            },
+            onSize = {
+                sizes += it
+                state = state.copy(danmakuState = state.danmakuState.copy(scale = it))
+            },
+            onDanmakuSpeed = {
+                speeds += it
+                state =
+                    state.copy(danmakuState = state.danmakuState.copy(speedFactor = it))
+            },
+        )
+        composeRule.onNodeWithText("显示范围").performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(isFocused() and hasText("增加")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.runOnIdle { assertThat(areas.single()).isWithin(0.0001f).of(0.26f) }
+        composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.Back) }
+        composeRule.onNodeWithText("显示范围").assertIsFocused()
+        composeRule.onNodeWithText("大小精调").performClick()
+        composeRule.onNodeWithText("增加").performClick()
+        composeRule.runOnIdle { assertThat(sizes.single()).isWithin(0.0001f).of(1.64f) }
+        composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.Back) }
+        composeRule.onNodeWithText("大小精调").assertIsFocused()
+        composeRule.onNodeWithText("弹幕滚动速度").performClick()
+        composeRule.onNodeWithText("增加").performClick()
+        composeRule.runOnIdle { assertThat(speeds.single()).isWithin(0.0001f).of(1.6f) }
     }
 
     @Test

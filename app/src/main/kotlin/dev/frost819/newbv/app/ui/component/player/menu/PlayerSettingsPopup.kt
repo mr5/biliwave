@@ -260,6 +260,9 @@ internal fun PlayerSettingsPopup(
                     link("样式", SettingsPage.Style),
                     link("屏蔽", SettingsPage.Types),
                     link("防遮挡", SettingsPage.Mask),
+                    link("显示范围", SettingsPage.Area, percent(uiState.danmakuState.area)),
+                    link("大小精调", SettingsPage.CustomSize, percent(uiState.danmakuState.scale)),
+                    link("弹幕滚动速度", SettingsPage.DanmakuSpeed, "${uiState.danmakuState.speedFactor}x"),
                 )
             SettingsPage.Style ->
                 listOf(

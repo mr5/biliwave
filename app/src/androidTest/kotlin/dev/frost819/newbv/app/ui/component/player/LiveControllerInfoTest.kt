@@ -16,8 +16,10 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,7 +29,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
 import dev.frost819.newbv.app.ui.component.player.menu.LivePlayerMenuNavItem
+import dev.frost819.newbv.danmaku.config.DanmakuState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,18 +50,13 @@ class LiveControllerInfoTest {
         onAction: (String) -> Unit = {},
     ) {
         composeRule.setContent {
-            var danmaku by remember { mutableStateOf(true) }
             TvMaterialTheme {
                 Box(Modifier.fillMaxSize().testTag("live_controller_host")) {
                     LiveControllerInfo(
                         show = true,
                         title = "测试直播标题",
                         areaName = areaName,
-                        danmakuEnabled = danmaku,
-                        onDanmakuSwitchChange = {
-                            danmaku = !danmaku
-                            onAction("danmaku")
-                        },
+                        danmakuEnabled = true,
                         onShowSettings = { onAction("settings") },
                         onShowPlayerMenu = if (directMenu) ({ onAction("menu:$it") }) else null,
                     )
@@ -120,14 +119,14 @@ class LiveControllerInfoTest {
     }
 
     @Test
-    fun third_circle_keeps_danmaku_toggle_and_actual_state() {
+    fun third_circle_opens_danmaku_settings_without_toggling_the_current_state() {
         val actions = mutableListOf<String>()
         setContent(onAction = { actions += it })
         composeRule
-            .onNodeWithContentDescription("弹幕开关")
+            .onNodeWithContentDescription("弹幕设置")
             .performClick()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已关闭"))
-        assertThat(actions).containsExactly("danmaku")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已开启"))
+        assertThat(actions).containsExactly("menu:${LivePlayerMenuNavItem.Danmaku}")
     }
 
     @Test
@@ -144,7 +143,65 @@ class LiveControllerInfoTest {
         setContent(directMenu = false, onAction = { actions += it })
         composeRule.onNodeWithContentDescription("画质设置").performClick()
         composeRule.onNodeWithContentDescription("线路设置").performClick()
+        composeRule.onNodeWithContentDescription("弹幕设置").performClick()
         composeRule.onNodeWithText("简介").performClick()
-        assertThat(actions).containsExactly("settings", "settings", "settings")
+        assertThat(actions).containsExactly("settings", "settings", "settings", "settings")
+    }
+
+    @Test
+    fun live_root_remote_entry_opens_shared_panel_and_uses_its_master_switch() {
+        val actions = mutableListOf<DanmakuSettingAction>()
+        var quickToggles = 0
+        composeRule.setContent {
+            var danmaku by remember { mutableStateOf(DanmakuState()) }
+            LivePlayerController(
+                modifier = Modifier.fillMaxSize(),
+                isPlaying = true,
+                isBuffering = false,
+                isError = false,
+                errorMessage = null,
+                title = "直播弹幕集成",
+                areaName = "游戏",
+                onlineCount = "100",
+                clock = 12 to 30,
+                danmakuEnabled = danmaku.enabled,
+                danmakuState = danmaku,
+                availableQualities = emptyList(),
+                currentQuality = 0,
+                availableLines = emptyList(),
+                currentLine = 0,
+                onBack = {},
+                onPlayPause = {},
+                onRefresh = {},
+                onToggleDanmaku = { quickToggles++ },
+                onQualityChange = {},
+                onLineChange = {},
+                onDanmakuSettingChange = {
+                    actions += it
+                    if (it is DanmakuSettingAction.SetEnabled) danmaku = danmaku.copy(enabled = it.enabled)
+                },
+                debugInfo = "",
+            ) {}
+        }
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule
+            .onNodeWithContentDescription("直播简介")
+            .assertIsFocused()
+            .performKeyInput {
+                pressKey(Key.DirectionUp)
+                pressKey(Key.DirectionRight)
+                pressKey(Key.DirectionRight)
+            }
+        composeRule
+            .onNodeWithContentDescription("弹幕设置")
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("player_settings_popup").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
+        composeRule.onNodeWithText("启用弹幕").performClick().assertIsNotSelected()
+        assertThat(actions).containsExactly(DanmakuSettingAction.SetEnabled(false))
+        assertThat(quickToggles).isEqualTo(0)
     }
 }

@@ -698,6 +698,26 @@ class DanmakuViewModelTest {
     }
 
     @Test
+    fun `shared player menu precision controls update renderer and defaults without restarting playback`() {
+        val player = mockk<DanmakuPlayer>(relaxed = true)
+        val configs = mutableListOf<DanmakuConfig>()
+        every { player.updateConfig(capture(configs)) } answers {}
+        viewModel.danmakuPlayer = player
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetScale(1.63f))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetArea(0.26f))
+        viewModel.updateDanmakuState(DanmakuSettingAction.SetSpeedFactor(1.6f))
+        assertThat(configs.last().textSizeScale).isEqualTo(1.63f)
+        assertThat(configs.last().screenPart).isEqualTo(0.26f)
+        assertThat(viewModel.danmakuState.value.speedFactor).isEqualTo(1.6f)
+        verify { player.setDanmakuRollingSpeed(1.6f) }
+        verify { Prefs.defaultDanmakuScale = 1.63f }
+        verify { Prefs.defaultDanmakuArea = 0.26f }
+        verify { Prefs.defaultDanmakuSpeedFactor = 1.6f }
+        verify(exactly = 0) { player.start(any()) }
+        verify(exactly = 0) { player.seekTo(any()) }
+    }
+
+    @Test
     fun `malformed action values cannot persist nonfinite renderer configuration`() {
         viewModel.updateDanmakuState(DanmakuSettingAction.SetScale(Float.NaN))
         viewModel.updateDanmakuState(DanmakuSettingAction.SetOpacity(Float.POSITIVE_INFINITY))

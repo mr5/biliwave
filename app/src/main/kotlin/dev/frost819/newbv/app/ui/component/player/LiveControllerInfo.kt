@@ -67,9 +67,8 @@ import kotlinx.coroutines.flow.first
  * @param title 直播间真实标题
  * @param areaName 真实分区，未取得主播名时不添加虚构作者
  * @param danmakuEnabled 弹幕开关状态
- * @param onDanmakuSwitchChange 切换弹幕
  * @param onShowSettings 未提供分类直达时的兼容设置入口
- * @param onShowPlayerMenu 清晰度、线路和简介直达
+ * @param onShowPlayerMenu 清晰度、线路、弹幕和简介直达
  * @param focusControls 是否允许控件获取焦点；设置浮层打开时保持可见但交出焦点
  */
 @Composable
@@ -79,7 +78,6 @@ fun LiveControllerInfo(
     title: String,
     areaName: String,
     danmakuEnabled: Boolean,
-    onDanmakuSwitchChange: () -> Unit,
     onShowSettings: () -> Unit,
     onShowPlayerMenu: ((LivePlayerMenuNavItem) -> Unit)? = null,
     focusControls: Boolean = true,
@@ -200,9 +198,9 @@ fun LiveControllerInfo(
                         )
                         LiveControlCircle(
                             PlayerControlIcons.Danmaku,
-                            "弹幕开关",
-                            onDanmakuSwitchChange,
-                            controlFocus("弹幕开关").semantics {
+                            "弹幕设置",
+                            { open(LivePlayerMenuNavItem.Danmaku) },
+                            controlFocus("弹幕设置").semantics {
                                 stateDescription = if (danmakuEnabled) "已开启" else "已关闭"
                             },
                         )

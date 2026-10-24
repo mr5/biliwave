@@ -308,7 +308,6 @@ fun LivePlayerController(
                 title = title,
                 areaName = areaName,
                 danmakuEnabled = danmakuEnabled,
-                onDanmakuSwitchChange = { onToggleDanmaku() },
                 onShowSettings = {
                     selectedMenu = null
                     showMenuController = true
