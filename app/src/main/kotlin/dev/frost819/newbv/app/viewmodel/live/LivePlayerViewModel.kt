@@ -329,6 +329,7 @@ class LivePlayerViewModel
                                 appendLine("roomId: ${state.realRoomId}")
                                 appendLine("resolution: ${player.videoWidth} x ${player.videoHeight}")
                                 appendLine("buffered: ${player.bufferedPercentage}%")
+                                appendLine(player.outputFrameRateInfo)
                                 appendLine("video: ${player.mPlayer?.videoFormat?.sampleMimeType ?: "null"}")
                                 val audioCodec = player.mPlayer?.audioFormat?.sampleMimeType ?: "null"
                                 appendLine("audio: $audioCodec (${player.audioRendererName})")

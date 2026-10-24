@@ -32,7 +32,7 @@ BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115
 
 ## 安装与更新
 
-从私有仓库的 [Releases](https://github.com/mr5/biliwave/releases) 下载 APK，需要使用有仓库访问权限的 GitHub 账号。0.1.6 的说明见 [发布记录](docs/RELEASE_0.1.6.md)。请选择 `BiliWave_` 前缀、`release` 类型的附件：
+从私有仓库的 [Releases](https://github.com/mr5/biliwave/releases) 下载 APK，需要使用有仓库访问权限的 GitHub 账号。0.1.7 的说明见 [发布记录](docs/RELEASE_0.1.7.md)。请选择 `BiliWave_` 前缀、`release` 类型的附件：
 
 | 附件后缀 | 字体版本 |
 |---|---|

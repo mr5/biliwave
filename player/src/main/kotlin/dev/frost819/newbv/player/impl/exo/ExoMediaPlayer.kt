@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import dev.frost819.newbv.player.AbstractVideoPlayer
+import dev.frost819.newbv.player.OutputFrameRateTracker
 import dev.frost819.newbv.player.VideoPlayerOptions
 import dev.frost819.newbv.player.formatMinSec
 import okhttp3.OkHttpClient
@@ -79,6 +80,10 @@ class ExoMediaPlayer(
     // --- BEHIND_LIVE_WINDOW 恢复状态（参考 blbl tryRecoverBehindLiveWindow） ---
 
     private var videoDecoderName = "UnknownDecoder"
+    private val outputFrameRate = OutputFrameRateTracker()
+
+    @Volatile
+    private var collectOutputFrames = false
 
     private var behindLiveWindowWindowStartAtMs = 0L
     private var behindLiveWindowRecoverCount = 0
@@ -133,6 +138,12 @@ class ExoMediaPlayer(
                 .setSeekBackIncrementMs(1000 * 5)
                 .build()
 
+        // 已检查项目无其他帧元数据监听器；此回调只接收交给视频输出的帧，非 UI 绘制帧。
+        mPlayer?.setVideoFrameMetadataListener { _, releaseTimeNs, _, _ ->
+            if (collectOutputFrames && releaseTimeNs != C.TIME_UNSET && releaseTimeNs != Long.MAX_VALUE) {
+                outputFrameRate.onFrame(releaseTimeNs)
+            }
+        }
         mPlayer?.addListener(this)
         mPlayer?.addAnalyticsListener(
             object : AnalyticsListener {
@@ -142,6 +153,7 @@ class ExoMediaPlayer(
                     initializedTimestampMs: Long,
                     initializationDurationMs: Long,
                 ) {
+                    outputFrameRate.reset()
                     videoDecoderName = decoderName
                     Log.i("BiliWaveVideo", "decoder=$decoderName")
                 }
@@ -158,6 +170,7 @@ class ExoMediaPlayer(
                     eventTime: AnalyticsListener.EventTime,
                     decoderCounters: DecoderCounters,
                 ) {
+                    outputFrameRate.reset()
                     decoderCounters.ensureUpdated()
                     Log.i(
                         "BiliWaveVideo",
@@ -177,6 +190,7 @@ class ExoMediaPlayer(
         videoUrl: String?,
         audioUrl: String?,
     ) {
+        outputFrameRate.reset()
         streamProtocol = resolveStreamProtocol(videoUrl, audioUrl)
         val videoMediaSource = videoUrl?.let { createMediaSource(it) }
         val audioMediaSource = audioUrl?.let { createMediaSource(it) }
@@ -251,10 +265,14 @@ class ExoMediaPlayer(
     }
 
     override fun pause() {
+        collectOutputFrames = false
+        outputFrameRate.reset()
         mPlayer?.pause()
     }
 
     override fun stop() {
+        collectOutputFrames = false
+        outputFrameRate.reset()
         mPlayer?.stop()
     }
 
@@ -266,10 +284,13 @@ class ExoMediaPlayer(
         get() = mPlayer?.isPlaying == true
 
     override fun seekTo(time: Long) {
+        outputFrameRate.reset()
         mPlayer?.seekTo(time)
     }
 
     override fun release() {
+        collectOutputFrames = false
+        outputFrameRate.reset()
         mPlayer?.release()
     }
 
@@ -287,6 +308,7 @@ class ExoMediaPlayer(
     override var speed: Float
         get() = mPlayer?.playbackParameters?.speed ?: 1f
         set(value) {
+            outputFrameRate.reset()
             mPlayer?.setPlaybackSpeed(value)
         }
 
@@ -302,7 +324,27 @@ class ExoMediaPlayer(
         }
     }
 
+    override fun onPositionDiscontinuity(
+        oldPosition: Player.PositionInfo,
+        newPosition: Player.PositionInfo,
+        reason: Int,
+    ) {
+        outputFrameRate.reset()
+    }
+
+    override fun onPlayWhenReadyChanged(
+        playWhenReady: Boolean,
+        reason: Int,
+    ) {
+        if (!playWhenReady) {
+            collectOutputFrames = false
+            outputFrameRate.reset()
+        }
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        // BUFFERING 同样会暂时变成 false；保留样本，恢复输出后的间隔才能反映卡顿。
+        collectOutputFrames = isPlaying
         if (isPlaying) {
             mPlayerEventListener?.onPlay()
         } else {
@@ -323,6 +365,15 @@ class ExoMediaPlayer(
         mPlayerEventListener?.onVideoSizeChanged(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio)
     }
 
+    /** 同一视频输出采样供点播与直播诊断复用，不代表面板最终显示帧率。 */
+    val outputFrameRateInfo: String
+        get() {
+            val frameRate = outputFrameRate.snapshot(System.nanoTime())
+            val average = frameRate?.let { String.format(Locale.ROOT, "%.1f", it.averageFps) } ?: "--"
+            val low = frameRate?.let { String.format(Locale.ROOT, "%.1f", it.lowOnePercentFps) } ?: "--"
+            return "输出帧率 (近10s): Avg=$average FPS / 1% Low=$low FPS"
+        }
+
     override val debugInfo: String
         get() {
             val counters = mPlayer?.videoDecoderCounters
@@ -337,6 +388,7 @@ class ExoMediaPlayer(
                 video codec: ${mPlayer?.videoFormat?.sampleMimeType ?: "null"}
                 video decoder: $videoDecoderName
                 sample aspect: ${mPlayer?.videoSize?.pixelWidthHeightRatio ?: 1f}
+                $outputFrameRateInfo
                 frames: rendered=${counters?.renderedOutputBufferCount ?: 0}, dropped=${counters?.droppedBufferCount ?: 0}
                 audio codec: ${mPlayer?.audioFormat?.sampleMimeType ?: "null"} ($audioRendererName)
                 """.trimIndent()
