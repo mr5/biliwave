@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -157,7 +156,7 @@ class PhoneInputDialogTest {
         rule.onNodeWithText("我的 iPhone 16 Pro").assertIsDisplayed()
         rule.onNodeWithText("Pixel 8 Pro · Chrome").assertIsDisplayed()
         rule.onNodeWithTag("pairing_last_used_one").assertTextContains("2025-", substring = true)
-        rule.onNodeWithTag("pairing_last_used_two").assertTextEquals("最后使用：暂无记录")
+        rule.onNodeWithTag("pairing_last_used_two").assertTextContains(" · 最后使用：暂无记录", substring = true)
         rule.onNodeWithTag("remove_pairing_one").performClick()
         rule.onNodeWithTag("remove_pairing_one").assertIsNotEnabled()
         rule.onNodeWithTag("remove_pairing_two").assertIsNotEnabled()

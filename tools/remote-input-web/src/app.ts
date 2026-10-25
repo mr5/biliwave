@@ -101,7 +101,7 @@
     const timeout = window.setTimeout(() => controller.abort(), 3000);
     try {
       const response = await fetch(path, { ...init, credentials: "same-origin", cache: "no-store", signal: controller.signal });
-      const data: unknown = response.ok ? await response.json() : undefined;
+      const data: unknown = response.ok ? await response.json() : path === "/input" && response.status === 409 ? await response.json().catch(() => undefined) : undefined;
       return { status: response.status, ok: response.ok, data };
     } finally { window.clearTimeout(timeout); }
   }
@@ -380,11 +380,22 @@
           state = "unpaired"; cancelControls(); report("需要重新配对，请在电视打开「手机」", true); return false;
         }
         if (response.status === 409) {
-          report("正在刷新电视文字…");
-          // Retain the latest draft while refreshing the base; bound conflict retries.
-          sending = false;
-          await poll(true);
-          if (++conflicts > 1 || !textReady || state !== "ready") { report("同步冲突，请继续编辑或重试", true); return false; }
+          const current = response.data;
+          if (!current || typeof current !== "object" || !("text" in current) || typeof current.text !== "string" || !("revision" in current) || !Number.isSafeInteger(current.revision) || (current.revision as number) < 0) {
+            // A bodyless 409 means editor availability changed, not a revision conflict.
+            // Refresh visibility, but never replay this draft into a newly focused editor.
+            sending = false;
+            await poll(true);
+            if (generation === lifecycleGeneration) report("电视输入状态已变化，请重试", true);
+            return false;
+          }
+          // Recreated TV services restart revisions at zero. Only this authoritative
+          // conflict snapshot may lower our base; normal polls retain their stale guards.
+          revision = current.revision as number;
+          syncedText = current.text;
+          if (!composing && input.value === current.text) dirty = false;
+          if (++conflicts > 1) { report("同步冲突，请继续编辑或重试", true); return false; }
+          report("正在同步最新文字…");
           continue;
         }
         if (response.status === 429) { report("电视正忙，请稍后重试", true); return false; }
@@ -417,16 +428,19 @@
   });
   async function finishEditor(command: "ok" | "cancelInput"): Promise<void> {
     if (actionPending || (composing && command !== "cancelInput") || state !== "ready" || !textReady || document.hidden) return;
-    // Blur commits the platform IME draft before cancelling the TV editor.
-    if (composing) { input.blur(); composing = false; dirty = input.value !== syncedText; }
-    if (input.value.length > 200) { report("内容过长，请缩短至 200 个字符以内", true); return; }
+    if (command === "ok" && input.value.length > 200) { report("内容过长，请缩短至 200 个字符以内", true); return; }
+    if (command === "cancelInput") {
+      // Cancelling must work even if text synchronization is conflicted or pending.
+      lifecycleGeneration += 1;
+      window.clearTimeout(syncTimer);
+    }
     actionPending = true; render();
     try {
-      if (!await flushText()) return;
+      if (command === "ok" && !await flushText()) return;
       if (queue.length + Number(controlling) >= 8) { report("请等待遥控操作完成后重试", true); return; }
       const confirmed = await new Promise<boolean>(done => { queue.push({ command, done }); void processQueue(); });
       if (confirmed) {
-        if (command === "cancelInput") { textReady = false; input.blur(); }
+        if (command === "cancelInput") { textReady = false; dirty = false; composing = false; input.blur(); }
         report(command === "cancelInput" ? "已结束输入" : "电视已确认搜索");
       } else report("未确认操作，请重试", true);
     } finally { actionPending = false; render(); schedulePoll(); }

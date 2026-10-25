@@ -64,7 +64,6 @@ internal fun PhonePairingsDialog(
                                         Locale.getDefault(),
                                     ).format(Date(device.pairedAt))
                                 }
-                            Text("配对于 $date", style = MaterialTheme.typography.labelSmall)
                             val lastUsed =
                                 remember(device.lastUsedAt) {
                                     device.lastUsedAt?.let {
@@ -72,7 +71,9 @@ internal fun PhonePairingsDialog(
                                     } ?: "暂无记录"
                                 }
                             Text(
-                                "最后使用：$lastUsed",
+                                "配对于 $date · 最后使用：$lastUsed",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.testTag("pairing_last_used_${device.id}"),
                             )

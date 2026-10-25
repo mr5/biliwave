@@ -266,11 +266,11 @@ test("pending live write coalesces newest draft and never overlaps", async () =>
   assert.equal(new URLSearchParams(String(app.calls.filter(c=>c.path==="/input")[1]?.init.body)).get("text"),"最新");
   finish({ok:true,text:"最新",revision:2}); await app.flush();
 });
-test("409 refreshes revision while preserving dirty draft and retries once", async () => {
+test("canonical 409 rebases revision while preserving dirty draft and retries once", async () => {
   const app=setup(); await app.flush(); let writes=0;
   app.handler(async (_s,path,init)=> {
     if(path==="/api/input/status") return {status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"电视",revision:4})};
-    if(path==="/input" && ++writes===1) return {status:409,ok:false};
+    if(path==="/input" && ++writes===1) return {status:409,ok:false,json:async()=>({ok:false,text:"电视",revision:4})};
     return {status:200,ok:true,json:async()=>({ok:true,text:new URLSearchParams(String(init?.body)).get("text"),revision:5})};
   });
   await app.submit("手机草稿");
@@ -278,7 +278,7 @@ test("409 refreshes revision while preserving dirty draft and retries once", asy
   assert.equal(new URLSearchParams(String(posts[1]?.init.body)).get("revision"),"4");
   assert.equal(app.elements.get("#text").value,"手机草稿");
 });
-test("search flushes latest before ok and cancel flushes before confirmed hide and blur", async () => {
+test("search flushes before ok while cancel directly confirms hide and blur", async () => {
   const app=setup();await app.flush();live(app);await app.submit("  中文😀  ");
   assert.deepEqual(app.calls.filter(c=>["/input","/api/control"].includes(c.path)).map(c=>c.path),["/input","/api/control"]);
   assert.equal(new URLSearchParams(String(app.calls.find(c=>c.path==="/api/control")?.init.body)).get("command"),"ok");
@@ -303,7 +303,7 @@ test("same-text polling never writes the textarea value or disrupts selection", 
   app.respond(200,{ready:true,controlReady:true,text:"电视编辑",revision:1});app.poll();await app.flush();assert.equal(writes,1);
 });
 test("repeated revision conflicts stop after one retry and retain draft", async () => {
-  const app=setup();await app.flush();app.handler(async (_s,path)=>path==="/input"?{status:409,ok:false}:{status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"其他设备",revision:10})});
+  const app=setup();await app.flush();app.handler(async (_s,path)=>path==="/input"?{status:409,ok:false,json:async()=>({ok:false,text:"其他设备",revision:10})}:{status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"其他设备",revision:10})});
   await app.submit("保留本地");assert.equal(app.calls.filter(c=>c.path==="/input").length,2);assert.equal(app.elements.get("#text").value,"保留本地");assert.equal(app.elements.get("#feedback").dataset.error,"true");
 });
 test("Enter submits after flush while composition Enter does not submit", async () => {
@@ -312,9 +312,9 @@ test("Enter submits after flush while composition Enter does not submit", async 
   app.trigger("text","compositionend");app.trigger("text","keydown",{key:"Enter",isComposing:false,preventDefault(){}});await app.flush();
   assert.equal(app.calls.filter(c=>c.path==="/api/control").length,1);
 });
-test("failed flush prevents cancel command and keeps current text", async () => {
+test("cancel sends directly despite unsynchronized text and preserves draft if rejected", async () => {
   const app=setup();await app.flush();app.respond(429,{});app.type("不能丢失");app.click("cancel");await app.flush();
-  assert.equal(app.calls.filter(c=>c.path==="/api/control").length,0);assert.equal(app.elements.get("#text").value,"不能丢失");assert.equal(app.elements.get("#text").blurCount,0);
+  assert.equal(app.calls.filter(c=>c.path==="/input").length,0);assert.equal(app.calls.filter(c=>c.path==="/api/control").length,1);assert.equal(app.elements.get("#text").value,"不能丢失");assert.equal(app.elements.get("#text").blurCount,0);
 });
 test("late hidden live acknowledgement cannot claim success or discard newer draft", async () => {
   const app=setup();await app.flush();let finish:()=>void=()=>{};app.handler(()=>new Promise(resolve=>{finish=()=>resolve({status:200,ok:true,json:async()=>({ok:true,text:"旧",revision:1})});}));
@@ -326,9 +326,9 @@ test("remote OK flushes dirty phone text before forwarding confirmation", async 
   const app=setup();await app.flush();live(app);app.type("先同步");app.click("ok");await app.flush();
   assert.deepEqual(app.calls.filter(c=>["/input","/api/control"].includes(c.path)).map(c=>c.path),["/input","/api/control"]);
 });
-test("cancel during composition commits draft and sends cancel after synchronization", async () => {
+test("cancel during composition bypasses text synchronization", async () => {
   const app=setup();await app.flush();live(app);app.trigger("text","compositionstart");app.type("组合文字");app.click("cancel");await app.flush();
-  assert.deepEqual(app.calls.filter(c=>["/input","/api/control"].includes(c.path)).map(c=>c.path),["/input","/api/control"]);
+  assert.deepEqual(app.calls.filter(c=>["/input","/api/control"].includes(c.path)).map(c=>c.path),["/api/control"]);
   assert.equal(new URLSearchParams(String(app.calls.filter(c=>c.path==="/api/control").at(-1)?.init.body)).get("command"),"cancelInput");
 });
 
@@ -417,4 +417,34 @@ test("returning to browser re-focuses an already active TV editor", async () => 
   app.document.hidden=true; app.event("visibilitychange");
   app.document.hidden=false; app.event("visibilitychange"); await app.flush();
   assert.equal(app.elements.get("#text").focusCount, before + 1);
+});
+
+test("old phone page recovers from a restarted service resetting the revision",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ready:true,controlReady:true,text:"旧电视",revision:120});app.poll();await app.flush();let writes=0;
+  app.handler(async (_s,path,init)=>{
+    if(path==="/input" && ++writes===1)return {status:409,ok:false,json:async()=>({ok:false,text:"重启后",revision:1})};
+    return {status:200,ok:true,json:async()=>path==="/input"?{ok:true,text:new URLSearchParams(String(init?.body)).get("text"),revision:2}:{ok:true}};
+  });
+  await app.submit("手机新文字");const posts=app.calls.filter(c=>c.path==="/input");assert.equal(posts.length,2);assert.deepEqual(posts.map(c=>new URLSearchParams(String(c.init.body)).get("revision")),["120","1"]);assert.equal(app.elements.get("#text").value,"手机新文字");assert.equal(app.elements.get("#feedback").dataset.error,"false");
+});
+test("bodyless 409 refreshes availability and never replays into a new editor",async()=>{
+  const app=setup();await app.flush();app.handler(async (_s,path)=>path==="/input"?{status:409,ok:false,json:async()=>{throw new Error("no JSON");}}:{status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"新编辑器",revision:1})});
+  await app.submit("旧编辑器草稿");assert.equal(app.calls.filter(c=>c.path==="/input").length,1);assert.equal(app.calls.filter(c=>c.path==="/api/control").length,0);assert.equal(app.elements.get("#text").value,"旧编辑器草稿");assert.match(app.elements.get("#feedback").textContent,/状态已变化/);
+});
+for (const lateStatus of [200,409]) test(`cancel bypasses in-flight write and late ${lateStatus} cannot reopen or report failure`,async()=>{
+  const app=setup();await app.flush();let finish:()=>void=()=>{};
+  app.handler(async (_s,path)=>path==="/input"?await new Promise(resolve=>{finish=()=>resolve({status:lateStatus,ok:lateStatus===200,json:async()=>({ok:lateStatus===200,text:"重启后",revision:0})});}):{status:200,ok:true,json:async()=>({ok:true})});
+  app.type("未确认文字");const timer=[...app.timers].find(([,t])=>t.delay===180);assert.ok(timer);timer[1].fn();await app.flush();app.click("cancel");await app.flush();
+  assert.deepEqual(controlCommands(app),["cancelInput"]);assert.equal(app.elements.get("#input-form").hidden,true);finish();await app.flush();assert.equal(app.elements.get("#input-form").hidden,true);assert.equal(app.elements.get("#feedback").textContent,"已结束输入");assert.equal(app.calls.filter(c=>c.path==="/input").length,1);
+});
+
+test("late aborted poll cannot overwrite the canonical revision after service restart",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ready:true,controlReady:true,text:"旧电视",revision:120});app.poll();await app.flush();let finishPoll:()=>void=()=>{};let writes=0;
+  app.handler(async (_s,path,init)=>{
+    if(path==="/api/input/status")return await new Promise(resolve=>{finishPoll=()=>resolve({status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"晚到旧状态",revision:200})});});
+    if(path==="/input" && ++writes===1)return {status:409,ok:false,json:async()=>({ok:false,text:"重启后",revision:1})};
+    return {status:200,ok:true,json:async()=>path==="/input"?{ok:true,text:new URLSearchParams(String(init?.body)).get("text"),revision:writes}:{ok:true}};
+  });
+  app.poll();await app.flush();await app.submit("最新手机文字");finishPoll();await app.flush();assert.equal(app.elements.get("#text").value,"最新手机文字");
+  await app.submit("继续编辑");const posts=app.calls.filter(c=>c.path==="/input");assert.equal(new URLSearchParams(String(posts.at(-1)?.init.body)).get("revision"),"2");
 });
