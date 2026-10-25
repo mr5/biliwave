@@ -4,7 +4,9 @@ import android.view.View
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -12,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -20,6 +23,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -41,6 +45,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -456,7 +461,7 @@ class SearchInputColumnTest {
     }
 
     @Test
-    fun dpad_can_focus_editor_and_open_system_keyboard_with_phone_action_present() {
+    fun dpad_center_submits_from_editor_with_phone_action_present() {
         var shows = 0
         var searches = 0
         val controller =
@@ -495,9 +500,114 @@ class SearchInputColumnTest {
             keyUp(Key.DirectionCenter)
         }
         composeRule.runOnIdle {
-            assertThat(shows).isGreaterThan(before)
-            assertThat(searches).isEqualTo(0)
+            assertThat(shows).isEqualTo(before)
+            assertThat(searches).isEqualTo(1)
         }
         composeRule.onNodeWithTag("search_input").assertTextEquals("原有文字")
+    }
+
+    @Test
+    fun verticalArrowsLeaveEditor_andDownTargetsTopSearch() {
+        val focusChanges = mutableListOf<Boolean>()
+        var hides = 0
+        val keyboard =
+            object : SoftwareKeyboardController {
+                override fun show() = Unit
+
+                override fun hide() {
+                    hides++
+                }
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                MaterialTheme {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = true,
+                        keyword = "中文搜索",
+                        onKeywordChange = { 0L },
+                        onSearch = {},
+                        onInputFocusChanged = { focusChanges += it },
+                    )
+                }
+            }
+        }
+        for (key in listOf(Key.DirectionUp, Key.DirectionDown)) {
+            composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            composeRule.onNodeWithTag("search_input").performKeyInput {
+                keyDown(key)
+                keyUp(key)
+            }
+            composeRule.onNodeWithTag("search_input").assertIsNotFocused().assertTextEquals("中文搜索")
+            composeRule.onNodeWithTag("keyboard_search").assertIsFocused()
+            composeRule.runOnIdle { assertThat(focusChanges.last()).isFalse() }
+        }
+        composeRule.runOnIdle { assertThat(hides).isEqualTo(2) }
+    }
+
+    @Test
+    fun editorUpPrefersNavigationAboveTheInputColumn() {
+        composeRule.setContent {
+            MaterialTheme {
+                Column {
+                    Text("导航", Modifier.testTag("navigation_above").focusable())
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = "搜索",
+                        onKeywordChange = { 0L },
+                        onSearch = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        composeRule.onNodeWithTag("search_input").performKeyInput {
+            keyDown(Key.DirectionUp)
+            keyUp(Key.DirectionUp)
+        }
+        composeRule.onNodeWithTag("navigation_above").assertIsFocused()
+    }
+
+    @Test
+    fun remoteCancelOnlyMovesFocusWhenSignalChanges_andKeepsQuery() {
+        val cancelSignal = mutableStateOf(5L)
+        val inputFocus = FocusRequester()
+        var hides = 0
+        val keyboard =
+            object : SoftwareKeyboardController {
+                override fun show() = Unit
+
+                override fun hide() {
+                    hides++
+                }
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                MaterialTheme {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        inputModifier = Modifier.focusRequester(inputFocus),
+                        searchButtonModifier = Modifier,
+                        imeVisible = true,
+                        keyword = "保留手机输入",
+                        onKeywordChange = { 0L },
+                        onSearch = {},
+                        cancelInputSignal = cancelSignal.value,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertThat(hides).isEqualTo(0)
+            inputFocus.requestFocus()
+        }
+        composeRule.onNodeWithTag("search_input").assertIsFocused()
+        composeRule.runOnIdle { cancelSignal.value++ }
+        composeRule.onNodeWithTag("search_input").assertIsNotFocused().assertTextEquals("保留手机输入")
+        composeRule.onNodeWithTag("keyboard_search").assertIsFocused()
+        composeRule.runOnIdle { assertThat(hides).isEqualTo(1) }
     }
 }

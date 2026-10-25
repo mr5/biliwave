@@ -1,0 +1,53 @@
+{
+  "scriptSha256": "acbd53332e7d5f55b21497368102b7c6e84288fa1ee6a797ed4bd8abed9f1445",
+  "serial": "emulator-5554",
+  "cases": [
+    {
+      "name": "six_digit_pairing_and_live_ready_state",
+      "passed": true
+    },
+    {
+      "name": "packaged_web_assets_and_home_screen_metadata",
+      "passed": true
+    },
+    {
+      "name": "current_device_name_is_saved_and_returned",
+      "passed": true
+    },
+    {
+      "name": "web_confirm_closes_focused_native_dialog",
+      "passed": true
+    },
+    {
+      "name": "web_back_closes_focused_native_dialog",
+      "passed": true
+    },
+    {
+      "name": "native_pairing_manager_shows_model_and_returns_one_level",
+      "passed": true
+    },
+    {
+      "name": "web_up_enters_editor_and_enables_live_input",
+      "passed": true
+    },
+    {
+      "name": "real_search_ui_updates_repeated_unicode_and_empty_text",
+      "passed": true
+    },
+    {
+      "name": "web_cancel_blurs_editor_and_returns_remote_mode",
+      "passed": true
+    },
+    {
+      "name": "web_down_leaves_focused_editor",
+      "passed": true
+    },
+    {
+      "name": "native_keyboard_edit_is_published_to_web_status",
+      "passed": true
+    }
+  ],
+  "latencyScope": "emulator loopback HTTP including adb shell transport; not a TV or iPhone performance claim",
+  "passed": false,
+  "failure": "AssertionError: [V] will control stream=3 (STREAM_MUSIC)\n[V] will get volume\n[V] Connecting to AudioService\n[V] volume is 4 in range [0..15]\n"
+}

@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +21,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -33,7 +35,11 @@ import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.network.RemoteInputServer
 import dev.frost819.newbv.app.network.RemotePairingStore
 import dev.frost819.newbv.app.ui.component.design.BiliDialogSurface
+import dev.frost819.newbv.app.ui.component.player.LivePlayerController
+import dev.frost819.newbv.core.interaction.InputMethod
+import dev.frost819.newbv.core.interaction.InteractionTracker
 import dev.frost819.newbv.core.theme.BVTheme
+import dev.frost819.newbv.danmaku.config.DanmakuState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,7 +55,8 @@ class AppRemoteKeyDispatcherTest {
     /** A command emits one down/up pair; forbidden keys and disposed targets emit nothing. */
     @Test
     fun deliversCompleteKeyPairsAndRejectsForbiddenOrUnregisteredTargets() {
-        val dispatcher = AppRemoteKeyDispatcher {}
+        val tracker = InteractionTracker(InputMethod.Touch)
+        val dispatcher = AppRemoteKeyDispatcher(onDpadKey = tracker::onDpadKey) {}
         val registered = mutableStateOf(true)
         val events = mutableListOf<Pair<Int, Int>>()
         var root: View? = null
@@ -74,9 +81,12 @@ class AppRemoteKeyDispatcherTest {
                         listOf(KeyEvent.ACTION_DOWN to code, KeyEvent.ACTION_UP to code)
                     },
                 ).inOrder()
+            assertThat(tracker.current).isEqualTo(InputMethod.DPad)
+            tracker.onTouch()
             val before = events.toList()
             assertThat(dispatcher.dispatch("power")).isFalse()
             assertThat(dispatcher.dispatch("home")).isFalse()
+            assertThat(tracker.current).isEqualTo(InputMethod.Touch)
             assertThat(events).containsExactlyElementsIn(before).inOrder()
             registered.value = false
         }
@@ -103,15 +113,15 @@ class AppRemoteKeyDispatcherTest {
         verifyFocusedOverlay(isDialog = false)
     }
 
-    /** Back invokes only the focused Popup callback, even if Activity registered more recently. */
+    /** Unconsumed Back falls back once to the focused Popup callback after the native pair. */
     @Test
-    fun focusedPopupBackCallbackDoesNotDispatchRawBackOrInvokeActivity() {
+    fun unconsumedPopupBackFallsBackAfterRawPairWithoutInvokingActivity() {
         verifyFocusedBackCallback(isDialog = false)
     }
 
-    /** The callback closes a real Dialog and restores Activity Back without consuming a fake key. */
+    /** An unconsumed native pair closes a Dialog through its callback, then restores Activity Back. */
     @Test
-    fun remoteBackClosesActualDialogAndRestoresActivityCallback() {
+    fun unconsumedBackClosesActualDialogAndRestoresActivityCallback() {
         verifyFocusedBackCallback(isDialog = true)
     }
 
@@ -125,7 +135,7 @@ class AppRemoteKeyDispatcherTest {
         var activityBackCalls = 0
         var overlayBackCalls = 0
         composeRule.setContent {
-            RecordingWindow(dispatcher, true, activityEvents, onBack = { activityBackCalls++ }) {
+            RecordingWindow(dispatcher, true, activityEvents, onBack = { activityBackCalls++ }, consumeBack = false) {
                 activityRoot = it
             }
             if (showOverlay.value) {
@@ -135,6 +145,7 @@ class AppRemoteKeyDispatcherTest {
                         dispatcher,
                         true,
                         overlayEvents,
+                        consumeBack = false,
                         onBack = {
                             overlayBackCalls++
                             if (isDialog) dismiss()
@@ -142,9 +153,16 @@ class AppRemoteKeyDispatcherTest {
                     ) { overlayRoot = it }
                 }
                 if (isDialog) {
-                    Dialog(onDismissRequest = dismiss, content = content)
+                    Dialog(
+                        onDismissRequest = dismiss,
+                        properties = DialogProperties(dismissOnBackPress = false),
+                        content = content,
+                    )
                 } else {
-                    Popup(properties = PopupProperties(focusable = true), content = content)
+                    Popup(
+                        properties = PopupProperties(focusable = true, dismissOnBackPress = false),
+                        content = content,
+                    )
                 }
             }
         }
@@ -158,7 +176,11 @@ class AppRemoteKeyDispatcherTest {
             assertThat(overlayBackCalls).isEqualTo(1)
             assertThat(activityBackCalls).isEqualTo(0)
             assertThat(activityEvents).isEmpty()
-            assertThat(overlayEvents).isEmpty()
+            assertThat(overlayEvents)
+                .containsExactly(
+                    KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_BACK,
+                    KeyEvent.ACTION_UP to KeyEvent.KEYCODE_BACK,
+                ).inOrder()
             unregisterActivityAgain()
             if (!isDialog) showOverlay.value = false
         }
@@ -168,8 +190,84 @@ class AppRemoteKeyDispatcherTest {
             assertThat(dispatcher.dispatch("back")).isTrue()
             assertThat(activityBackCalls).isEqualTo(1)
             assertThat(overlayBackCalls).isEqualTo(1)
-            assertThat(activityEvents).isEmpty()
-            assertThat(overlayEvents).isEmpty()
+            assertThat(activityEvents)
+                .containsExactly(
+                    KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_BACK,
+                    KeyEvent.ACTION_UP to KeyEvent.KEYCODE_BACK,
+                ).inOrder()
+            assertThat(overlayEvents).hasSize(2)
+        }
+    }
+
+    /** The real live player consumes native Back to hide controls before a later Back exits playback. */
+    @Test
+    fun remoteBackHidesActualPlayerControlsBeforeActivityExitCallback() {
+        val dispatcher = AppRemoteKeyDispatcher {}
+        val events = mutableListOf<Pair<Int, Int>>()
+        var activityBackCalls = 0
+        var playerExitCalls = 0
+        var windowRoot: View? = null
+        composeRule.setContent {
+            val root = LocalView.current.rootView
+            val playerFocus = remember { FocusRequester() }
+            DisposableEffect(root) {
+                windowRoot = root
+                val unregister = dispatcher.register(root, onBack = { activityBackCalls++ })
+                onDispose { unregister() }
+            }
+            Box(
+                Modifier.fillMaxSize().onPreviewKeyEvent {
+                    events += it.nativeKeyEvent.action to it.nativeKeyEvent.keyCode
+                    false
+                },
+            ) {
+                LivePlayerController(
+                    modifier = Modifier.fillMaxSize().focusRequester(playerFocus),
+                    isPlaying = true,
+                    isBuffering = false,
+                    isError = false,
+                    errorMessage = null,
+                    title = "网页返回测试直播",
+                    areaName = "游戏",
+                    onlineCount = "100",
+                    clock = 12 to 30,
+                    danmakuEnabled = true,
+                    danmakuState = DanmakuState(),
+                    availableQualities = emptyList(),
+                    currentQuality = 0,
+                    availableLines = emptyList(),
+                    currentLine = 0,
+                    onBack = { playerExitCalls++ },
+                    onPlayPause = {},
+                    onRefresh = {},
+                    onToggleDanmaku = {},
+                    onQualityChange = {},
+                    onLineChange = {},
+                    onDanmakuSettingChange = {},
+                    debugInfo = "",
+                ) {}
+            }
+            LaunchedEffect(root) { playerFocus.requestFocus() }
+        }
+        composeRule.waitUntil { windowRoot?.hasWindowFocus() == true }
+        composeRule.onNodeWithContentDescription("直播简介").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertThat(dispatcher.dispatch("back")).isTrue()
+            assertThat(playerExitCalls).isEqualTo(0)
+            assertThat(activityBackCalls).isEqualTo(0)
+            assertThat(events)
+                .containsExactly(
+                    KeyEvent.ACTION_DOWN to KeyEvent.KEYCODE_BACK,
+                    KeyEvent.ACTION_UP to KeyEvent.KEYCODE_BACK,
+                ).inOrder()
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithContentDescription("直播简介").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertThat(dispatcher.dispatch("back")).isTrue()
+            assertThat(playerExitCalls).isEqualTo(1)
+            assertThat(activityBackCalls).isEqualTo(0)
+            assertThat(events).hasSize(4)
         }
     }
 
@@ -184,6 +282,7 @@ class AppRemoteKeyDispatcherTest {
                 Provider<RemoteInputServer> { error("No network during window test") },
                 Provider<RemotePairingStore> { error("No store during window test") },
                 context,
+                InteractionTracker(),
             )
         composeRule.setContent {
             CompositionLocalProvider(LocalAppRemoteController provides controller) {
@@ -266,6 +365,7 @@ class AppRemoteKeyDispatcherTest {
         registered: Boolean,
         events: MutableList<Pair<Int, Int>>,
         onBack: (() -> Unit)? = null,
+        consumeBack: Boolean = true,
         onRoot: (View) -> Unit,
     ) {
         val root = LocalView.current.rootView
@@ -281,7 +381,7 @@ class AppRemoteKeyDispatcherTest {
                 .focusRequester(requester)
                 .onPreviewKeyEvent {
                     events += it.nativeKeyEvent.action to it.nativeKeyEvent.keyCode
-                    true
+                    consumeBack || it.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_BACK
                 }.focusable(),
         )
         LaunchedEffect(root) { requester.requestFocus() }

@@ -1,12 +1,14 @@
 package dev.frost819.newbv.app.remote
 
 import android.content.Context
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.frost819.newbv.app.network.RemoteInputServer
 import dev.frost819.newbv.app.network.RemoteInputSession
 import dev.frost819.newbv.app.network.RemotePairedDevice
 import dev.frost819.newbv.app.network.RemotePairingStore
+import dev.frost819.newbv.core.interaction.InteractionTracker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +51,7 @@ class AppRemoteController
         private val serverProvider: Provider<RemoteInputServer>,
         private val pairingsProvider: Provider<RemotePairingStore>,
         @ApplicationContext private val context: Context,
+        private val interactionTracker: InteractionTracker,
     ) {
         private val mutableUiState = MutableStateFlow(PhoneInputUiState())
         internal val uiState = mutableUiState.asStateFlow()
@@ -57,8 +60,15 @@ class AppRemoteController
         private var foreground = false
         private var searchSelected = false
         private var inputReceiver: ((String) -> Unit)? = null
+        private var inputCancel: (() -> Unit)? = null
+        private var inputFocused = false
+        private var inputText = ""
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        internal val keyDispatcher = AppRemoteKeyDispatcher(::refreshControlAvailability)
+        internal val keyDispatcher =
+            AppRemoteKeyDispatcher(
+                onDpadKey = interactionTracker::onDpadKey,
+                onAvailabilityChanged = ::refreshControlAvailability,
+            )
         private var generation = 0L
 
         /** Activity生命周期变化：退后台关闭端口；恢复时沿用固定网址与配对凭证。 */
@@ -81,13 +91,17 @@ class AppRemoteController
         /** 分类切换当帧撤销输入资格，不等待旧页面退出动画结束。 */
         fun setSearchSelected(selected: Boolean) {
             searchSelected = selected
-            session?.setInputAvailable(foreground && searchSelected && inputReceiver != null)
+            session?.setInputAvailable(foreground && searchSelected && inputFocused && inputReceiver != null)
         }
 
         /** 绑定当前可见搜索输入框；所有接收回调在主线程执行。 */
-        fun attachInput(onText: (String) -> Unit) {
+        fun attachInput(
+            onText: (String) -> Unit,
+            onCancel: () -> Unit = {},
+        ) {
             inputReceiver = onText
-            session?.setInputAvailable(foreground && searchSelected)
+            inputCancel = onCancel
+            session?.setInputAvailable(foreground && searchSelected && inputFocused)
             if (foreground && listeningJob?.isActive != true) restart()
         }
 
@@ -95,6 +109,19 @@ class AppRemoteController
         fun detachInput() {
             session?.setInputAvailable(false)
             inputReceiver = null
+            inputCancel = null
+            inputFocused = false
+        }
+
+        /** 发布当前编辑内容及真实焦点；未聚焦时网页收起输入区。 */
+        fun updateInputState(
+            text: String,
+            focused: Boolean,
+        ) {
+            inputText = text
+            inputFocused = focused
+            session?.setInputState(text)
+            session?.setInputAvailable(foreground && searchSelected && inputFocused && inputReceiver != null)
         }
 
         /** 打开或刷新二维码；已配对浏览器不受影响。 */
@@ -125,6 +152,9 @@ class AppRemoteController
             }
         }
 
+        private fun acceptsInput(expectedGeneration: Long): Boolean =
+            foreground && searchSelected && inputFocused && generation == expectedGeneration
+
         private fun refreshControlAvailability() {
             session?.setControlAvailable(foreground && keyDispatcher.hasActiveWindow())
         }
@@ -147,7 +177,8 @@ class AppRemoteController
                         }
                         val current = requireNotNull(opened)
                         session = current
-                        current.setInputAvailable(foreground && searchSelected && inputReceiver != null)
+                        current.setInputState(inputText)
+                        current.setInputAvailable(foreground && searchSelected && inputFocused && inputReceiver != null)
                         mutableUiState.value =
                             mutableUiState.value.copy(
                                 url = current.url,
@@ -165,7 +196,32 @@ class AppRemoteController
                                 current.commands.collect { request ->
                                     if (foreground && generation == currentGeneration) {
                                         try {
-                                            request.accept { command -> check(keyDispatcher.dispatch(command)) }
+                                            request.accept { command ->
+                                                if (command == "cancelInput") {
+                                                    check(searchSelected && inputFocused)
+                                                    requireNotNull(inputCancel).invoke()
+                                                    inputFocused = false
+                                                    current.setInputAvailable(false)
+                                                } else if (command in setOf("volumeUp", "volumeDown", "mute")) {
+                                                    val audio =
+                                                        context.getSystemService(
+                                                            Context.AUDIO_SERVICE,
+                                                        ) as AudioManager
+                                                    val direction =
+                                                        when (command) {
+                                                            "volumeUp" -> AudioManager.ADJUST_RAISE
+                                                            "volumeDown" -> AudioManager.ADJUST_LOWER
+                                                            else -> AudioManager.ADJUST_TOGGLE_MUTE
+                                                        }
+                                                    audio.adjustStreamVolume(
+                                                        AudioManager.STREAM_MUSIC,
+                                                        direction,
+                                                        AudioManager.FLAG_SHOW_UI,
+                                                    )
+                                                } else {
+                                                    check(keyDispatcher.dispatch(command))
+                                                }
+                                            }
                                         } catch (_: IllegalStateException) {
                                             // Focus can change between status polling and receiving a key.
                                             // Reject this request without shutting down the paired portal.
@@ -176,12 +232,13 @@ class AppRemoteController
                             }
                             current.received.collect { request ->
                                 val receiver = inputReceiver
-                                if (foreground &&
-                                    searchSelected &&
-                                    receiver != null &&
-                                    generation == currentGeneration
-                                ) {
-                                    if (request.accept { receiver(it) }) {
+                                if (receiver != null && acceptsInput(currentGeneration)) {
+                                    if (request.accept { text ->
+                                            receiver(text)
+                                            inputText = text
+                                            current.setInputState(text)
+                                        }
+                                    ) {
                                         mutableUiState.value =
                                             mutableUiState.value.copy(
                                                 receivedCount = mutableUiState.value.receivedCount + 1,

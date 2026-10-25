@@ -21,10 +21,12 @@ internal val LocalAppRemoteController = staticCompositionLocalOf<AppRemoteContro
 
 /** 只在本应用注册的可见窗口中分发按键，不调用系统输入注入、ADB或无障碍服务。 */
 internal class AppRemoteKeyDispatcher(
+    private val onDpadKey: () -> Unit = {},
     private val onAvailabilityChanged: () -> Unit,
 ) {
     private data class Target(
         val view: View,
+        val contentView: View,
         val onBack: (() -> Unit)?,
     )
 
@@ -35,7 +37,7 @@ internal class AppRemoteKeyDispatcher(
         view: View,
         onBack: (() -> Unit)? = null,
     ): () -> Unit {
-        val target = Target(view.rootView, onBack)
+        val target = Target(view.rootView, view, onBack)
         targets += target
         val observer = target.view.viewTreeObserver
         val listener = ViewTreeObserver.OnWindowFocusChangeListener { onAvailabilityChanged() }
@@ -66,32 +68,47 @@ internal class AppRemoteKeyDispatcher(
                 else -> return false
             }
         val target = activeView() ?: return false
-        if (command == "back") {
-            val handler = targets.asReversed().firstOrNull { it.view === target && it.onBack != null }?.onBack
-            if (handler != null) {
-                handler()
-                return true
+        onDpadKey()
+        val backHandler =
+            if (command == "back") {
+                targets.asReversed().firstOrNull { it.view === target && it.onBack != null }?.onBack
+            } else {
+                null
             }
-        }
         val now = SystemClock.uptimeMillis()
         // Keep down/up on the same window so opening or closing a modal on down
         // cannot deliver its matching up as an extra action to a different window.
+        // DecorView can consume synthetic Back for predictive-back bookkeeping without
+        // delivering it to Compose. Start at its focused editor/Compose view instead.
+        val keyTarget =
+            if (command == "back") {
+                val focused = target.findFocus()?.takeUnless { it === target }
+                focused ?: targets.asReversed().first { it.view === target }.contentView
+            } else {
+                target
+            }
+        var handled = false
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-            target.dispatchKeyEvent(
-                KeyEvent(
-                    now,
-                    SystemClock.uptimeMillis(),
-                    action,
-                    code,
-                    0,
-                    0,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD,
-                    0,
-                    0,
-                    InputDevice.SOURCE_DPAD,
-                ),
-            )
+            val consumed =
+                keyTarget.dispatchKeyEvent(
+                    KeyEvent(
+                        now,
+                        SystemClock.uptimeMillis(),
+                        action,
+                        code,
+                        0,
+                        0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD,
+                        0,
+                        0,
+                        InputDevice.SOURCE_DPAD,
+                    ),
+                )
+            handled = consumed || handled
         }
+        // Physical Back reaches focused controls before Android's back dispatcher.
+        // Player overlays consume it to hide themselves; only unhandled keys fall back.
+        if (!handled) backHandler?.invoke()
         return true
     }
 

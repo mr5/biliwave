@@ -1,0 +1,63 @@
+{
+  "metadata": {
+    "utc": "2026-10-25T07:55:17.420781+00:00",
+    "sourceBaseCommit": "783bae1f9f1539ae48a8f1935c89b08ce955e495",
+    "workingTreeChanged": true,
+    "apkSha256": "8688bc2f0a91d064f2236cc9906a9897746f396d60583393c657ad91456e2002",
+    "apkVersion": "0.1.8.r201.783bae1",
+    "build": "debug",
+    "fonts": "apple",
+    "host": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "device": "emulator-5554 API36 Android TV 1920x1080 density320",
+    "sourceSha256": {
+      "app/src/main/kotlin/dev/frost819/newbv/app/remote/AppRemoteKeyDispatcher.kt": "e6212cdf328ab7722ef29dcc0e329fa7ab0b204b410654c5c50129b0fe225ee8",
+      "app/src/main/kotlin/dev/frost819/newbv/app/network/RemoteInputServer.kt": "550b9c964c611fe42dd7601774ed666bdb17698858d4c823eb6195fa7ded350a",
+      "app/src/main/assets/remote_input/app.js": "beb634e0c2ee512a6d7ea8f7dddf25cb1c542e6d164f4a310554ba936603124d",
+      "scripts/run_app_remote_regression.py": "95f4d6a166678a41ae1306210350750e84b12b7f79256ddb39c2a73b6dccaa71",
+      "scripts/check_remote_web_layout.ts": "7d5313cac9b9314a9c991a3ebdb42b7d64ef0b33d0ea3a378e08563fc90266e9"
+    },
+    "checks": {
+      "jvm": 47,
+      "nativeSearchPairing": 19,
+      "nativeRemoteIncludingActualLivePlayer": 7,
+      "web": 54,
+      "uiAudit": 18,
+      "browserViewportModes": 10,
+      "e2e": 17
+    },
+    "limits": [
+      "Not iPhone/Safari keyboard validation",
+      "Not TV HDMI volume compatibility measurement",
+      "Transport smoke only, not controlled frame/CPU benchmark"
+    ]
+  },
+  "transport": {
+    "median": 25.31,
+    "max": 53.73,
+    "samples": [
+      21.48,
+      48.36,
+      38.07,
+      36.74,
+      34.09,
+      28.11,
+      31.35,
+      30.92,
+      23.12,
+      22.7,
+      25.31,
+      47.31,
+      22.77,
+      23.9,
+      24.05,
+      24.06,
+      21.53,
+      25.66,
+      21.13,
+      20.69,
+      53.73
+    ]
+  },
+  "acknowledgedRequests": 21,
+  "scope": "emulator loopback HTTP including adb shell transport; not a TV or iPhone performance claim"
+}

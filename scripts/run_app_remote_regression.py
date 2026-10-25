@@ -72,10 +72,13 @@ def main():
         def makefile(self, *_args):
             return io.BytesIO(self.data)
 
-    def http(path, method='GET', text=None, command=None, name=None, with_cookie=True):
+    def http(path, method='GET', text=None, command=None, name=None, revision=None, with_cookie=True):
         payload = b''
         if text is not None:
-            payload = urllib.parse.urlencode({'text': text}).encode()
+            fields = {'text': text}
+            if revision is not None:
+                fields['revision'] = str(revision)
+            payload = urllib.parse.urlencode(fields).encode()
         if command is not None:
             payload = urllib.parse.urlencode({'command': command}).encode()
         if name is not None:
@@ -133,7 +136,7 @@ def main():
         parsed = HTTPResponse(SocketBytes(raw_response.stdout)); parsed.begin(); parsed.read()
         assert parsed.status == 303, parsed.status
         cookie = parsed.getheader('Set-Cookie').split(';', 1)[0]
-        assert status() == {'ready': True, 'controlReady': True}
+        assert status()['ready'] is False and status()['controlReady'] is True
         passed('six_digit_pairing_and_live_ready_state')
         code, _headers, body = http('/input')
         assert code == 200 and b'apple-mobile-web-app-capable' in body and b'/input/manifest.webmanifest' in body
@@ -162,17 +165,51 @@ def main():
         control('back')
         wait_for(lambda: not has_text('刷新二维码'))
         passed('native_pairing_manager_shows_model_and_returns_one_level')
+        # A visible search page is not sufficient: only the focused editor accepts text.
+        assert status()['ready'] is False
+        assert http('/input', method='POST', text='未聚焦拒绝')[0] == 409
+        control('up')
+        wait_for(lambda: status()['ready'] is True)
+        passed('web_up_enters_editor_and_enables_live_input')
         for text in ('手机测试 中文 😀', '手机测试 中文 😀', ''):
-            code, _headers, body = http('/input', method='POST', text=text)
+            code, _headers, body = http('/input', method='POST', text=text, revision=status()['revision'])
             assert code == 200 and json.loads(body)['ok'] is True, code
             if text:
                 assert has_text(text), 'Acknowledged text missing from input UI'
+        assert status()['text'] == '' and status()['revision'] >= 2
         passed('real_search_ui_updates_repeated_unicode_and_empty_text')
+        control('cancelInput')
+        wait_for(lambda: status()['ready'] is False)
+        assert http('/input', method='POST', text='取消后拒绝')[0] == 409
+        passed('web_cancel_blurs_editor_and_returns_remote_mode')
+        control('up')
+        wait_for(lambda: status()['ready'] is True)
+        control('down')
+        wait_for(lambda: status()['ready'] is False)
+        passed('web_down_leaves_focused_editor')
+        click('A')
+        wait_for(lambda: status()['text'] == 'A')
+        passed('native_keyboard_edit_is_published_to_web_status')
+        # Emulator-only volume round trip: save and restore system media volume.
+        before = int(re.search(r'volume is (\d+)', run('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get')).group(1))
+        base = before
+        try:
+            control('volumeUp')
+            volume = run('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get')
+            wait_for(lambda: f'volume is {base + 1} ' in run('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get'))
+            control('volumeDown')
+            volume = run('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get')
+            wait_for(lambda: f'volume is {base} ' in run('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get'))
+            control('mute')
+            control('mute')
+        finally:
+            run('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--set', str(before))
+        passed('web_volume_changes_system_media_stream_and_restores_level')
         for command in ('up', 'down', 'left', 'right', 'playPause'):
             control(command)
         passed('web_direction_and_media_keys_reach_current_app_window')
         click('我的')
-        wait_for(lambda: status() == {'ready': False, 'controlReady': True})
+        wait_for(lambda: status()['ready'] is False and status()['controlReady'] is True)
         assert http('/input', method='POST', text='不可输入')[0] == 409
         control('left')
         passed('outside_search_text_is_rejected_remote_remains_available')

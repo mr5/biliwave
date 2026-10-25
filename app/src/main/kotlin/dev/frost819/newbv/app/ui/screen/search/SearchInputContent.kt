@@ -1,7 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.search
 
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -44,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -53,7 +53,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -106,26 +105,20 @@ fun SearchInputContent(
         phoneInputController?.uiState?.collectAsStateWithLifecycle()?.value
             ?: dev.frost819.newbv.app.remote
                 .PhoneInputUiState()
-    val context = LocalContext.current
     val phoneButtonFocus = remember { FocusRequester() }
     var showPhoneInput by remember { mutableStateOf(false) }
     var showPhonePairings by remember { mutableStateOf(false) }
-    var handledPhoneReceive by remember { mutableLongStateOf(phoneState.receivedCount) }
+    var inputFocused by remember { mutableStateOf(false) }
+    var cancelInputSignal by remember { mutableLongStateOf(0) }
     DisposableEffect(viewModel, phoneInputController) {
-        phoneInputController?.attachInput { viewModel.updateKeyword(it) }
+        phoneInputController?.attachInput(
+            onText = { viewModel.updateKeyword(it) },
+            onCancel = { cancelInputSignal += 1 },
+        )
         onDispose { phoneInputController?.detachInput() }
     }
-    LaunchedEffect(phoneState.receivedCount) {
-        if (phoneState.receivedCount > handledPhoneReceive) {
-            val restorePhoneFocus = showPhoneInput
-            showPhoneInput = false
-            Toast.makeText(context, "已接收手机输入", Toast.LENGTH_SHORT).show()
-            if (restorePhoneFocus) {
-                withFrameNanos { }
-                runCatching { phoneButtonFocus.requestFocus() }
-            }
-        }
-        handledPhoneReceive = phoneState.receivedCount
+    LaunchedEffect(phoneInputController, uiState.keyword, inputFocused) {
+        phoneInputController?.updateInputState(uiState.keyword, inputFocused)
     }
     if (showPhoneInput) {
         PhoneInputDialog(
@@ -204,7 +197,15 @@ fun SearchInputContent(
             imeVisible = imeVisible,
             keyword = uiState.keyword,
             keywordRevision = uiState.keywordRevision,
-            onKeywordChange = { viewModel.updateKeyword(it) },
+            onKeywordChange = {
+                phoneInputController?.updateInputState(it, inputFocused)
+                viewModel.updateKeyword(it)
+            },
+            onInputFocusChanged = {
+                inputFocused = it
+                phoneInputController?.updateInputState(viewModel.uiState.value.keyword, it)
+            },
+            cancelInputSignal = cancelInputSignal,
             onSearch = onSearch,
             phoneButtonModifier = Modifier.focusRequester(phoneButtonFocus).focusSaverItem(focusSaver, "phone_input"),
             onPhoneInput =
@@ -259,6 +260,8 @@ fun SearchInputContent(
  * [imeVisible] 仅辅助系统输入法返回和候选确认，不控制遥控器键盘的可见性。
  * [onKeywordChange] 同步返回编辑修订号，避免滞后回显覆盖更晚的输入。
  * [initialEditingValue] 可恢复尚未提交的输入法编辑状态。
+ * [onInputFocusChanged] 同步编辑器焦点，供手机输入会话判断编辑状态。
+ * [cancelInputSignal] 变化时关闭输入法并将焦点移到顶部搜索键；初始值不触发取消。
  */
 @Composable
 internal fun SearchInputColumn(
@@ -273,6 +276,8 @@ internal fun SearchInputColumn(
     initialEditingValue: TextFieldValue? = null,
     phoneButtonModifier: Modifier = Modifier,
     onPhoneInput: (() -> Unit)? = null,
+    onInputFocusChanged: (Boolean) -> Unit = {},
+    cancelInputSignal: Long = 0,
 ) {
     var fieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(initialEditingValue ?: TextFieldValue(keyword, TextRange(keyword.length)))
@@ -284,6 +289,16 @@ internal fun SearchInputColumn(
     var imeWasVisible by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     var imeDismissRequested by remember { mutableStateOf(false) }
+    var handledCancelInputSignal by remember { mutableLongStateOf(cancelInputSignal) }
+
+    LaunchedEffect(cancelInputSignal) {
+        if (cancelInputSignal != handledCancelInputSignal) {
+            handledCancelInputSignal = cancelInputSignal
+            imeDismissRequested = true
+            keyboardController?.hide()
+            focusRequester.requestFocus()
+        }
+    }
 
     // InputConnection can deliver more edits between a state emission and this effect.
     // Only an acknowledgement of the latest edit, or a newer external edit, is authoritative.
@@ -346,24 +361,42 @@ internal fun SearchInputColumn(
                         .onFocusChanged {
                             if (it.isFocused && !inputFocused) imeDismissRequested = false
                             inputFocused = it.isFocused
+                            onInputFocusChanged(it.isFocused)
                         }.onPreviewKeyEvent { event ->
                             val submits =
-                                event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Search
+                                event.key == Key.Enter ||
+                                    event.key == Key.NumPadEnter ||
+                                    event.key == Key.Search ||
+                                    event.key == Key.DirectionCenter
                             when {
-                                event.key == Key.DirectionCenter && inputFocused -> {
+                                inputFocused &&
+                                    (event.key == Key.DirectionUp || event.key == Key.DirectionDown) -> {
                                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                                        keyboardController?.show()
+                                        imeDismissRequested = true
+                                        keyboardController?.hide()
+                                        // TextField consumes vertical arrows even when its single line cannot
+                                        // move the caret; route them before its editor handlers run.
+                                        if (event.key == Key.DirectionDown ||
+                                            !focusManager.moveFocus(FocusDirection.Up)
+                                        ) {
+                                            focusRequester.requestFocus()
+                                        }
                                     }
                                     true
                                 }
                                 !submits -> false
                                 // IMEs handle candidates before keys reach the view. Consume any remaining
                                 // Enter here so TextField cannot translate candidate confirmation into Search.
-                                event.key != Key.Search && (imeVisible || fieldValue.composition != null) -> true
+                                event.key != Key.Search &&
+                                    event.key != Key.DirectionCenter &&
+                                    fieldValue.composition != null -> true
                                 event.type == KeyEventType.KeyDown -> {
                                     // IME/window focus can change before KeyUp reaches this field.
                                     if (event.nativeKeyEvent.repeatCount == 0) {
-                                        submitSearch(finishComposition = event.key == Key.Search)
+                                        submitSearch(
+                                            finishComposition =
+                                                event.key == Key.Search || event.key == Key.DirectionCenter,
+                                        )
                                     }
                                     true
                                 }
@@ -392,7 +425,7 @@ internal fun SearchInputColumn(
                 placeholder = { Text("搜索视频、UP 主") },
             )
             Text(
-                text = "遥控器输入 · 选中搜索框可使用系统输入法",
+                text = "遥控器输入 · 确认搜索 · 上下键离开输入框",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(258.dp),

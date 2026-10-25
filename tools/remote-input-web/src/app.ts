@@ -4,7 +4,9 @@
   const form = element<HTMLFormElement>("#input-form");
   const input = element<HTMLTextAreaElement>("#text");
   const send = element<HTMLButtonElement>("#send");
+  const sendLabel = element("#send-label");
   const clear = element<HTMLButtonElement>("#clear");
+  const cancel = element<HTMLButtonElement>("#cancel");
   const count = element("#count");
   const feedback = element("#feedback");
   const connection = element("#connection");
@@ -12,6 +14,7 @@
   const inputState = element("#input-state");
   const repair = element<HTMLButtonElement>("#repair");
   const controlFeedback = element("#control-feedback");
+  const touchpad = element("#touchpad");
   const deviceForm = element<HTMLFormElement>("#device-form");
   const deviceName = element<HTMLInputElement>("#device-name");
   const saveName = element<HTMLButtonElement>("#save-name");
@@ -19,17 +22,26 @@
   let nameLoading = false;
   let nameSaving = false;
   let nameDirty = false;
-  const commands = ["up", "down", "left", "right", "ok", "back", "playPause", "menu"] as const;
-  type Command = typeof commands[number];
+  const commands = ["up", "down", "left", "right", "ok", "back", "playPause", "menu", "volumeDown", "mute", "volumeUp"] as const;
+  type Command = typeof commands[number] | "cancelInput";
   const buttons = commands.map(command => ({ command, button: element<HTMLButtonElement>(`#${command}`) }));
-  const labels: Record<Command, string> = { up: "向上", down: "向下", left: "向左", right: "向右", ok: "确认", back: "返回", playPause: "播放 / 暂停", menu: "菜单" };
+  const labels: Record<Command, string> = { up: "向上", down: "向下", left: "向左", right: "向右", ok: "确认", back: "返回", playPause: "播放 / 暂停", menu: "菜单", volumeDown: "降低音量", mute: "静音", volumeUp: "提高音量", cancelInput: "取消输入" };
   const messages: Record<Connection, string> = {
-    checking: "正在连接电视…", ready: "应用已连接，可遥控", waiting: "电视应用未在前台，暂不可遥控",
-    unpaired: "需要重新配对，请在电视打开「手机」", offline: "与电视连接已断开，正在尝试重新连接…",
+    checking: "正在连接…", ready: "已连接电视", waiting: "请在电视打开 BiliWave",
+    unpaired: "需要重新配对，请在电视打开「手机」", offline: "连接已断开，正在重连…",
   };
   let state: Connection = "checking";
   let textReady = false;
   let sending = false;
+  let composing = false;
+  let dirty = false;
+  let revision = -1;
+  let syncedText = "";
+  let syncTimer: number | undefined;
+  let syncPromise: Promise<boolean> | undefined;
+  let actionPending = false;
+  let waitingTaps = 0;
+  let lifecycleGeneration = 0;
   let polling = false;
   let controlling = false;
   let pollTimer: number | undefined;
@@ -37,20 +49,26 @@
   let statusGeneration = 0;
   let controlController: AbortController | undefined;
   let controlGeneration = 0;
-  const queue: Command[] = [];
+  const queue: { command: Command; done?: (ok: boolean) => void }[] = [];
+  function dropQueue(): void { for (const item of queue.splice(0)) item.done?.(false); }
 
   function render(): void {
     connection.textContent = messages[state];
     panel.dataset.state = state;
-    send.disabled = sending || state !== "ready" || !textReady || input.value.length > 200;
-    send.textContent = sending ? "正在发送…" : "发送到电视";
-    inputState.textContent = state === "ready" ? (textReady ? "可以发送文字到电视搜索框" : "当前不在搜索页，暂不能发送文字") : "连接电视并进入搜索页后可发送文字";
+    form.hidden = !textReady || document.hidden;
+    document.body.dataset.editing = String(!form.hidden);
+    send.disabled = actionPending || composing || state !== "ready" || !textReady || input.value.length > 200;
+    sendLabel.textContent = actionPending ? "请稍候…" : "搜索";
+    clear.disabled = cancel.disabled = actionPending || !textReady || state !== "ready";
+    input.readOnly = actionPending;
+    inputState.textContent = state !== "ready" ? messages[state] : composing ? "正在输入…" : sending ? "正在同步…" : dirty ? "等待同步…" : "已与电视同步";
     repair.hidden = state !== "unpaired";
     const connected = state === "ready" || state === "waiting";
     deviceName.disabled = !connected || nameSaving;
     saveName.disabled = !connected || nameLoading || nameSaving || !deviceName.value.trim() || deviceName.value.trim().length > 64;
     saveName.textContent = nameSaving ? "正在保存…" : "保存设备名称";
     for (const { button } of buttons) button.disabled = state !== "ready" || document.hidden;
+    touchpad.setAttribute("aria-disabled", String(state !== "ready" || document.hidden));
     count.textContent = `${input.value.length} / 200`;
     count.dataset.over = String(input.value.length > 200);
   }
@@ -75,18 +93,18 @@
   }
   function schedulePoll(): void {
     window.clearTimeout(pollTimer);
-    if (!document.hidden && !sending && !controlling) pollTimer = window.setTimeout(() => void poll(), state === "checking" ? 0 : 1000);
+    if (!document.hidden && !sending && !controlling) pollTimer = window.setTimeout(() => void poll(), state === "checking" ? 0 : textReady ? 500 : 1000);
   }
   function cancelControls(): void {
-    queue.length = 0;
+    dropQueue();
     controlGeneration += 1;
     if (controlController) {
       controlController.abort();
       controlReport("未确认收到，请检查电视后重试", true);
     }
   }
-  async function poll(): Promise<void> {
-    if (polling || sending || controlling || document.hidden) return;
+  async function poll(force = false): Promise<void> {
+    if (polling || sending || (controlling && !force) || document.hidden) return;
     polling = true;
     const wasConnected = state === "ready" || state === "waiting";
     const generation = statusGeneration;
@@ -100,8 +118,22 @@
         if (!response.ok) throw new Error("status");
         const data = response.data;
         if (!data || typeof data !== "object" || !("ready" in data) || typeof data.ready !== "boolean" || !("controlReady" in data) || typeof data.controlReady !== "boolean") throw new Error("status");
+        if (!("text" in data) || typeof data.text !== "string" || !("revision" in data) || !Number.isSafeInteger(data.revision) || (data.revision as number) < 0) throw new Error("status");
+        const activated = data.ready && !textReady;
         textReady = data.ready;
         state = data.controlReady ? "ready" : "waiting";
+        // A poll may update the revision, but never replace a draft or IME composition.
+        if ((data.revision as number) >= revision) {
+          revision = data.revision as number;
+          syncedText = data.text;
+          if (!dirty && !composing && input.value !== data.text) input.value = data.text;
+          if (!composing && input.value === data.text) dirty = false;
+        }
+        render();
+        if (activated && state === "ready" && !document.hidden) {
+          // Safari may require a deliberate tap to display the software keyboard.
+          input.focus({ preventScroll: true });
+        }
         if (!wasConnected) void loadDeviceName();
       }
     } catch { if (generation === statusGeneration) state = "offline"; }
@@ -121,8 +153,10 @@
   }
   async function processQueue(): Promise<void> {
     if (controlling || state !== "ready" || document.hidden) return;
-    const command = queue.shift();
-    if (!command) return;
+    const item = queue.shift();
+    if (!item) return;
+    const { command } = item;
+    let confirmed = false;
     cancelStatus();
     controlling = true;
     const generation = controlGeneration;
@@ -136,36 +170,116 @@
       }, controller);
       if (generation !== controlGeneration) return;
       if (response.status === 401 || response.status === 403) {
-        state = "unpaired"; queue.length = 0;
+        state = "unpaired"; dropQueue();
         controlReport("需要重新配对，请在电视打开「手机」", true);
       } else if (response.status === 409) {
-        state = "waiting"; textReady = false; queue.length = 0;
+        state = "waiting"; if (command !== "cancelInput") textReady = false; dropQueue();
         controlReport("电视应用未在前台，请在电视打开应用后重试", true);
       } else if (response.status === 429) {
-        queue.length = 0;
+        dropQueue();
         controlReport("电视正忙，请稍后重试", true);
       } else {
         if (!response.ok || !acknowledged(response.data)) throw new Error("confirmation");
+        confirmed = true;
         controlReport(`电视已确认：${labels[command]}`);
       }
     } catch {
       if (generation === controlGeneration) {
-        queue.length = 0; state = "offline";
+        dropQueue(); state = "offline";
         controlReport("未确认收到，请检查电视后重试", true);
       }
     } finally {
+      item.done?.(confirmed && generation === controlGeneration);
       controlling = false; controlController = undefined;
       render();
       schedulePoll();
       if (state === "ready" && !document.hidden) void processQueue();
     }
   }
-  for (const { command, button } of buttons) button.addEventListener("click", () => {
+  async function dispatchCommand(command: Command): Promise<void> {
     if (state !== "ready" || document.hidden) return;
-    // Limit outstanding taps so a stalled connection cannot replay a long backlog.
-    if (queue.length + Number(controlling) >= 8) { controlReport("操作较快，请等待电视响应后再点按", true); return; }
-    queue.push(command);
-    void processQueue();
+    // Include taps awaiting a text flush in the bound, not only queued network calls.
+    if (queue.length + Number(controlling) + waitingTaps >= 8) { controlReport("操作较快，请等待电视响应后再点按", true); return; }
+    waitingTaps += 1;
+    const generation = lifecycleGeneration;
+    try {
+      if (textReady && (dirty || composing || sending)) {
+        if (composing) { input.blur(); composing = false; dirty = input.value !== syncedText; }
+        if (!await flushText()) return;
+      }
+      if (generation !== lifecycleGeneration || state !== "ready" || document.hidden) return;
+      queue.push({ command });
+      void processQueue();
+    } finally { waitingTaps -= 1; }
+  }
+  for (const { command, button } of buttons) button.addEventListener("click", () => void dispatchCommand(command));
+  const pointers = new Set<number>();
+  let gesture: { id: number; startX: number; startY: number; x: number; y: number; residualX: number; residualY: number; started: number; dragged: boolean; axis: "x" | "y" } | undefined;
+  let suppressGesture = false;
+  function stopGesture(): void {
+    gesture = undefined;
+    touchpad.dataset.pressed = "false";
+  }
+  touchpad.addEventListener("pointerdown", event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointers.add(event.pointerId);
+    try { touchpad.setPointerCapture(event.pointerId); } catch { suppressGesture = true; stopGesture(); return; }
+    if (pointers.size > 1 || event.isPrimary === false) { suppressGesture = true; stopGesture(); return; }
+    if (state !== "ready" || document.hidden || suppressGesture) return;
+    event.preventDefault();
+    gesture = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, residualX: 0, residualY: 0, started: Date.now(), dragged: false, axis: "x" };
+    touchpad.dataset.pressed = "true";
+  });
+  touchpad.addEventListener("pointermove", event => {
+    if (!gesture || gesture.id !== event.pointerId || suppressGesture) return;
+    event.preventDefault();
+    const current = gesture;
+    current.residualX += event.clientX - current.x;
+    current.residualY += event.clientY - current.y;
+    current.x = event.clientX; current.y = event.clientY;
+    const distance = Math.hypot(event.clientX - current.startX, event.clientY - current.startY);
+    let threshold = 44;
+    if (!current.dragged) {
+      if (distance < 14) return;
+      // Crossing the intent threshold permanently disqualifies this gesture as a tap.
+      current.dragged = true;
+      current.axis = Math.abs(current.residualX) >= Math.abs(current.residualY) ? "x" : "y";
+      threshold = Math.min(14, Math.max(Math.abs(current.residualX), Math.abs(current.residualY)));
+    }
+    const primary = current.axis === "x" ? current.residualX : current.residualY;
+    const secondary = current.axis === "x" ? current.residualY : current.residualX;
+    if (Math.abs(secondary) >= threshold && Math.abs(secondary) > Math.abs(primary) * 1.4) current.axis = current.axis === "x" ? "y" : "x";
+    let travel = current.axis === "x" ? current.residualX : current.residualY;
+    let emitted = false;
+    // Bound each event too: an extreme coordinate jump cannot allocate an unbounded backlog.
+    for (let steps = 0; Math.abs(travel) >= threshold && steps < 8; steps++) {
+      emitted = true;
+      const sign = Math.sign(travel);
+      void dispatchCommand(current.axis === "x" ? sign > 0 ? "right" : "left" : sign > 0 ? "down" : "up");
+      travel -= sign * threshold;
+      threshold = 44;
+    }
+    if (current.axis === "x") { current.residualX = travel; if (emitted) current.residualY = 0; }
+    else { current.residualY = travel; if (emitted) current.residualX = 0; }
+  });
+  function endPointer(event: PointerEvent, cancelled: boolean): void {
+    const current = gesture;
+    const tap = !cancelled && !suppressGesture && current?.id === event.pointerId && !current.dragged && Date.now() - current.started <= 500 && Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 14;
+    pointers.delete(event.pointerId);
+    if (current?.id === event.pointerId || cancelled) stopGesture();
+    if (cancelled) suppressGesture = pointers.size > 0;
+    if (pointers.size === 0) suppressGesture = false;
+    if (tap) { event.preventDefault(); void dispatchCommand("ok"); }
+  }
+  touchpad.addEventListener("pointerup", event => endPointer(event, false));
+  touchpad.addEventListener("pointercancel", event => endPointer(event, true));
+  touchpad.addEventListener("lostpointercapture", event => { if (gesture?.id === event.pointerId) { suppressGesture = pointers.size > 0; stopGesture(); } });
+  window.addEventListener("pointerup", event => {
+    if (!gesture) { pointers.delete(event.pointerId); if (pointers.size === 0) suppressGesture = false; }
+  });
+  touchpad.addEventListener("keydown", event => {
+    const command = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "ok" } as Record<string, Command>)[event.key];
+    if (command && !event.repeat) { event.preventDefault(); void dispatchCommand(command); }
   });
   function deviceReport(message: string, error = false): void {
     deviceFeedback.textContent = message;
@@ -220,47 +334,93 @@
     if ((input.value || nameDirty) && !window.confirm("重新配对会清空未发送的文字与未保存的设备名称，是否继续？")) return;
     window.location.reload();
   });
-  input.addEventListener("input", () => { report(""); render(); });
-  clear.addEventListener("click", () => { input.value = ""; report("文字已清空，发送后同步到电视"); render(); input.focus(); });
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (sending || state !== "ready" || !textReady) return;
+  function scheduleSync(): void {
+    window.clearTimeout(syncTimer);
+    if (!composing && dirty && !document.hidden && textReady && state === "ready") syncTimer = window.setTimeout(() => void flushText(), 180);
+  }
+  async function syncText(): Promise<boolean> {
+    let conflicts = 0;
+    while (dirty) {
+      if (composing || !textReady || state !== "ready" || document.hidden || input.value.length > 200 || revision < 0) return false;
+      cancelStatus();
+      const text = input.value;
+      const generation = lifecycleGeneration;
+      sending = true; render();
+      try {
+        const response = await request("/input", {
+          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+          body: new URLSearchParams({ text, revision: String(revision) }).toString(),
+        }, new AbortController());
+        if (generation !== lifecycleGeneration || document.hidden) return false;
+        if (response.status === 401 || response.status === 403) {
+          state = "unpaired"; cancelControls(); report("需要重新配对，请在电视打开「手机」", true); return false;
+        }
+        if (response.status === 409) {
+          report("正在刷新电视文字…");
+          // Retain the latest draft while refreshing the base; bound conflict retries.
+          sending = false;
+          await poll(true);
+          if (++conflicts > 1 || !textReady || state !== "ready") { report("同步冲突，请继续编辑或重试", true); return false; }
+          continue;
+        }
+        if (response.status === 429) { report("电视正忙，请稍后重试", true); return false; }
+        if (response.status === 400 || response.status === 413) { report("内容过长或格式无效，最多 200 个字符", true); return false; }
+        const data = response.data;
+        if (!response.ok || !acknowledged(data) || !data || typeof data !== "object" || !("text" in data) || typeof data.text !== "string" || !("revision" in data) || !Number.isSafeInteger(data.revision) || (data.revision as number) < revision) throw new Error("confirmation");
+        revision = data.revision as number;
+        syncedText = data.text;
+        dirty = composing || input.value !== text;
+        if (!dirty && input.value !== data.text) input.value = data.text;
+        report(dirty ? "正在同步最新文字…" : "已同步到电视");
+      } catch {
+        state = "offline"; cancelControls(); report("未确认收到，请检查电视后重试", true); return false;
+      } finally { sending = false; render(); schedulePoll(); }
+    }
+    return true;
+  }
+  function flushText(): Promise<boolean> {
+    window.clearTimeout(syncTimer);
+    // One writer coalesces arbitrary keystrokes into one pending latest value.
+    if (!syncPromise) syncPromise = syncText().finally(() => { syncPromise = undefined; });
+    return syncPromise;
+  }
+  input.addEventListener("compositionstart", () => { composing = true; window.clearTimeout(syncTimer); render(); });
+  input.addEventListener("compositionend", () => { composing = false; dirty = input.value !== syncedText; render(); scheduleSync(); });
+  input.addEventListener("input", () => { dirty = input.value !== syncedText || sending; report(""); render(); scheduleSync(); });
+  clear.addEventListener("click", () => {
+    if (actionPending || state !== "ready" || !textReady) return;
+    composing = false; input.value = ""; dirty = true; render(); input.focus({ preventScroll: true }); void flushText();
+  });
+  async function finishEditor(command: "ok" | "cancelInput"): Promise<void> {
+    if (actionPending || (composing && command !== "cancelInput") || state !== "ready" || !textReady || document.hidden) return;
+    // Blur commits the platform IME draft before cancelling the TV editor.
+    if (composing) { input.blur(); composing = false; dirty = input.value !== syncedText; }
     if (input.value.length > 200) { report("内容过长，请缩短至 200 个字符以内", true); return; }
-    cancelStatus();
-    sending = true;
-    const text = input.value;
-    report("正在等待电视确认…"); render();
-    const controller = new AbortController();
+    actionPending = true; render();
     try {
-      const response = await request("/input", {
-        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-        body: new URLSearchParams({ text }).toString(),
-      }, controller);
-      if (response.status === 401 || response.status === 403) {
-        state = "unpaired"; cancelControls();
-        report("请在电视打开「手机」，重新配对后再发送", true);
-      } else if (response.status === 409) {
-        textReady = false;
-        report("电视当前不可输入，请打开电视搜索页后重试", true);
-      } else if (response.status === 429) report("电视正忙，请稍后重试", true);
-      else if (response.status === 503) report("未确认收到，请检查电视后重试", true);
-      else if (response.status === 400 || response.status === 413) report("内容过长或格式无效，请缩短至 200 个字符以内后重试", true);
-      else {
-        if (!response.ok || !acknowledged(response.data)) throw new Error("confirmation");
-        report(text === "" ? "电视输入框已清空" : "已同步到电视，请用确认键搜索");
-      }
-    } catch {
-      state = "offline"; cancelControls();
-      report("未确认收到，请检查电视后重试", true);
-    } finally { sending = false; render(); schedulePoll(); }
+      if (!await flushText()) return;
+      if (queue.length + Number(controlling) >= 8) { report("请等待遥控操作完成后重试", true); return; }
+      const confirmed = await new Promise<boolean>(done => { queue.push({ command, done }); void processQueue(); });
+      if (confirmed) {
+        if (command === "cancelInput") { textReady = false; input.blur(); }
+        report(command === "cancelInput" ? "已结束输入" : "电视已确认搜索");
+      } else report("未确认操作，请重试", true);
+    } finally { actionPending = false; render(); schedulePoll(); }
+  }
+  cancel.addEventListener("click", () => void finishEditor("cancelInput"));
+  form.addEventListener("submit", async event => { event.preventDefault(); await finishEditor("ok"); });
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !composing) { event.preventDefault(); void finishEditor("ok"); }
   });
   document.addEventListener("visibilitychange", () => {
+    lifecycleGeneration += 1;
     cancelStatus();
-    if (document.hidden) cancelControls();
+    window.clearTimeout(syncTimer);
+    if (document.hidden) { cancelControls(); stopGesture(); pointers.clear(); suppressGesture = false; }
     state = "checking"; render();
     if (!document.hidden) void poll();
   });
-  window.addEventListener("offline", () => { cancelStatus(); cancelControls(); state = "offline"; render(); schedulePoll(); });
+  window.addEventListener("offline", () => { lifecycleGeneration += 1; stopGesture(); pointers.clear(); suppressGesture = false; window.clearTimeout(syncTimer); cancelStatus(); cancelControls(); state = "offline"; render(); schedulePoll(); });
   window.addEventListener("online", () => { window.clearTimeout(pollTimer); void poll(); });
   render(); void poll();
 })();

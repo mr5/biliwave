@@ -53,7 +53,21 @@ private const val ACK_TIMEOUT_MS = 2000L
 private const val MAX_TEXT_LENGTH = 200
 private const val MAX_FORM_BYTES = 4096
 private const val COOKIE_NAME = "BiliWaveInput"
-private val ALLOWED_COMMANDS = setOf("up", "down", "left", "right", "ok", "back", "playPause", "menu")
+private val ALLOWED_COMMANDS =
+    setOf(
+        "up",
+        "down",
+        "left",
+        "right",
+        "ok",
+        "back",
+        "playPause",
+        "menu",
+        "cancelInput",
+        "volumeUp",
+        "volumeDown",
+        "mute",
+    )
 private typealias InputEngine = EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>
 
 /**
@@ -286,7 +300,7 @@ class RemoteInputServer(
             get("/api/input/status") {
                 if (!isPaired(call)) return@get call.inputError(HttpStatusCode.Forbidden)
                 call.respondText(
-                    "{\"ready\":${state.isReady()},\"controlReady\":${state.isControlReady()}}",
+                    state.statusJson(),
                     ContentType.Application.Json,
                 )
             }
@@ -309,14 +323,18 @@ class RemoteInputServer(
                     } catch (_: TimeoutCancellationException) {
                         return@post call.inputError(HttpStatusCode.RequestTimeout)
                     } ?: return@post call.inputError(HttpStatusCode.PayloadTooLarge)
-                val text =
-                    runCatching { decodeField(body, "text") }.getOrNull()
+                val submission =
+                    runCatching { decodeInput(body) }.getOrNull()
                         ?: return@post call.inputError(HttpStatusCode.BadRequest)
+                val (text, revision) = submission
                 if (text.length > MAX_TEXT_LENGTH) return@post call.inputError(HttpStatusCode.BadRequest)
                 if (!state.isReady(generation)) return@post call.inputError(HttpStatusCode.Conflict)
+                if (!state.matchesRevision(revision)) return@post call.inputConflict(state)
                 val request =
-                    RemoteInputRequest(text) {
-                        state.isReady(generation) && pairings.isAuthorized(browserToken)
+                    RemoteInputRequest(text, state.textLock, state::setInputState) {
+                        state.isReady(generation) &&
+                            state.matchesRevision(revision) &&
+                            pairings.isAuthorized(browserToken)
                     }
                 if (!state.pending.compareAndSet(null, request)) {
                     return@post call.inputError(HttpStatusCode.TooManyRequests)
@@ -327,9 +345,12 @@ class RemoteInputServer(
                         return@post call.inputError(HttpStatusCode.ServiceUnavailable)
                     }
                     val accepted = withTimeoutOrNull(ACK_TIMEOUT_MS) { request.acknowledgement.await() } == true
-                    if (!accepted) return@post call.inputError(HttpStatusCode.ServiceUnavailable)
+                    if (!accepted) {
+                        if (!state.matchesRevision(revision)) return@post call.inputConflict(state)
+                        return@post call.inputError(HttpStatusCode.ServiceUnavailable)
+                    }
                     if (call.wantsJson()) {
-                        call.respondText("{\"ok\":true}", ContentType.Application.Json)
+                        call.respondText(state.inputJson(ok = true), ContentType.Application.Json)
                     } else {
                         call.respondText(SUCCESS_HTML, ContentType.Text.Html.withCharset(Charsets.UTF_8))
                     }
@@ -474,7 +495,10 @@ class RemoteInputSession internal constructor(
     /** 控制遥控器可用状态；退后台立即置 false，取消尚未派发的命令。 */
     fun setControlAvailable(available: Boolean) = state.setControlAvailable(available)
 
-    /** 控制网页是否可发送；退出搜索页立即置 false，取消尚未确认的文字。 */
+    /** 发布电视编辑框的完整文本；仅文本改变时增加版本，供手机检测陈旧更新。 */
+    fun setInputState(text: String) = state.setInputState(text)
+
+    /** 控制编辑框实际获得焦点时才可发送；失焦立即取消尚未确认的文字。 */
     fun setInputAvailable(available: Boolean) = state.setInputAvailable(available)
 
     /** 幂等停止服务，等待正在发送的响应完成，不注销浏览器配对；配对由电视管理页移除。 */
@@ -484,6 +508,8 @@ class RemoteInputSession internal constructor(
 /** 等待电视确认的文字请求；已过期或不可输入时不会执行 UI 更新回调。 */
 class RemoteInputRequest internal constructor(
     val text: String,
+    private val inputLock: Any = Any(),
+    private val onApplied: (String) -> Unit = {},
     private val canApply: () -> Boolean,
 ) {
     internal val acknowledgement = CompletableDeferred<Boolean>()
@@ -494,19 +520,22 @@ class RemoteInputRequest internal constructor(
 
     /** 在 Main 调用；检查、更新输入和确认在同一个锁内完成，防止关闭后的陈旧请求写入。 */
     fun accept(applyText: (String) -> Unit): Boolean =
-        synchronized(lock) {
-            if (!pending || !canApply() || System.nanoTime() - deadline >= 0) {
-                cancelLocked()
-                return@synchronized false
-            }
-            try {
-                applyText(text)
-                pending = false
-                acknowledgement.complete(true)
-                true
-            } catch (failure: Throwable) {
-                cancelLocked()
-                throw failure
+        synchronized(inputLock) {
+            synchronized(lock) request@{
+                if (!pending || !canApply() || System.nanoTime() - deadline >= 0) {
+                    cancelLocked()
+                    return@request false
+                }
+                try {
+                    applyText(text)
+                    onApplied(text)
+                    pending = false
+                    acknowledgement.complete(true)
+                    true
+                } catch (failure: Throwable) {
+                    cancelLocked()
+                    throw failure
+                }
             }
         }
 
@@ -525,7 +554,7 @@ class RemoteCommandRequest internal constructor(
     val command: String,
     canApply: () -> Boolean,
 ) {
-    private val request = RemoteInputRequest(command, canApply)
+    private val request = RemoteInputRequest(command, canApply = canApply)
     internal val acknowledgement: CompletableDeferred<Boolean> get() = request.acknowledgement
     internal val responseDone: CompletableDeferred<Unit> get() = request.responseDone
 
@@ -555,6 +584,41 @@ internal class InputState(
     val pendingCommand = AtomicReference<RemoteCommandRequest?>()
     private val controlAvailable = AtomicBoolean(false)
     val controlGeneration = AtomicLong(0L)
+    val textLock = Any()
+    private var text = ""
+    private var revision = 0L
+
+    fun setInputState(value: String) =
+        synchronized(textLock) {
+            if (text != value) {
+                text = value
+                revision++
+            }
+        }
+
+    fun matchesRevision(expected: Long?): Boolean =
+        synchronized(textLock) {
+            expected == null || expected == revision
+        }
+
+    fun statusJson(): String =
+        synchronized(textLock) {
+            buildJsonObject {
+                put("ready", isReady())
+                put("controlReady", isControlReady())
+                put("text", text)
+                put("revision", revision)
+            }.toString()
+        }
+
+    fun inputJson(ok: Boolean): String =
+        synchronized(textLock) {
+            buildJsonObject {
+                put("ok", ok)
+                put("text", text)
+                put("revision", revision)
+            }.toString()
+        }
 
     fun isControlReady(): Boolean = controlAvailable.get() && !closed.get()
 
@@ -615,6 +679,14 @@ private fun ApplicationCall.wantsJson(): Boolean =
         it.substringBefore(';').trim().equals("application/json", ignoreCase = true)
     }
 
+private suspend fun ApplicationCall.inputConflict(state: InputState) {
+    if (wantsJson()) {
+        respondText(state.inputJson(ok = false), ContentType.Application.Json, HttpStatusCode.Conflict)
+    } else {
+        inputError(HttpStatusCode.Conflict)
+    }
+}
+
 private suspend fun ApplicationCall.inputError(status: HttpStatusCode) {
     if (wantsJson()) {
         respondText("{\"ok\":false}", ContentType.Application.Json, status)
@@ -634,6 +706,24 @@ private suspend fun ApplicationCall.readBoundedForm(): ByteArray? {
         count += read
     }
     return null
+}
+
+/** 保留单字段旧表单，同时拒绝重复、未知字段及非十进制版本号。 */
+private fun decodeInput(body: ByteArray): Pair<String, Long?> {
+    val fields =
+        body.decodeToString(throwOnInvalidSequence = true).split('&').map { field ->
+            require('=' in field)
+            decodeFormComponent(field.substringBefore('=')) to decodeFormComponent(field.substringAfter('='))
+        }
+    require(fields.size in 1..2 && fields.map { it.first }.distinct().size == fields.size)
+    require(fields.all { it.first == "text" || it.first == "revision" })
+    val text = requireNotNull(fields.singleOrNull { it.first == "text" }?.second)
+    val revision =
+        fields.singleOrNull { it.first == "revision" }?.second?.let {
+            require(it.isNotEmpty() && it.all { digit -> digit in '0'..'9' })
+            requireNotNull(it.toLongOrNull())
+        }
+    return text to revision
 }
 
 private fun decodeField(

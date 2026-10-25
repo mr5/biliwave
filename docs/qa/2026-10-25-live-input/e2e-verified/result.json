@@ -1,0 +1,105 @@
+{
+  "scriptSha256": "95f4d6a166678a41ae1306210350750e84b12b7f79256ddb39c2a73b6dccaa71",
+  "serial": "emulator-5554",
+  "cases": [
+    {
+      "name": "six_digit_pairing_and_live_ready_state",
+      "passed": true
+    },
+    {
+      "name": "packaged_web_assets_and_home_screen_metadata",
+      "passed": true
+    },
+    {
+      "name": "current_device_name_is_saved_and_returned",
+      "passed": true
+    },
+    {
+      "name": "web_confirm_closes_focused_native_dialog",
+      "passed": true
+    },
+    {
+      "name": "web_back_closes_focused_native_dialog",
+      "passed": true
+    },
+    {
+      "name": "native_pairing_manager_shows_model_and_returns_one_level",
+      "passed": true
+    },
+    {
+      "name": "web_up_enters_editor_and_enables_live_input",
+      "passed": true
+    },
+    {
+      "name": "real_search_ui_updates_repeated_unicode_and_empty_text",
+      "passed": true
+    },
+    {
+      "name": "web_cancel_blurs_editor_and_returns_remote_mode",
+      "passed": true
+    },
+    {
+      "name": "web_down_leaves_focused_editor",
+      "passed": true
+    },
+    {
+      "name": "native_keyboard_edit_is_published_to_web_status",
+      "passed": true
+    },
+    {
+      "name": "web_volume_changes_system_media_stream_and_restores_level",
+      "passed": true
+    },
+    {
+      "name": "web_direction_and_media_keys_reach_current_app_window",
+      "passed": true
+    },
+    {
+      "name": "outside_search_text_is_rejected_remote_remains_available",
+      "passed": true
+    },
+    {
+      "name": "activity_background_closes_listener",
+      "passed": true
+    },
+    {
+      "name": "foreground_reuses_bookmark_and_browser_pairing",
+      "passed": true
+    },
+    {
+      "name": "process_restart_preserves_browser_pairing",
+      "passed": true
+    }
+  ],
+  "latencyScope": "emulator loopback HTTP including adb shell transport; not a TV or iPhone performance claim",
+  "version": "versionName=0.1.8.r201.783bae1",
+  "acknowledgedRequests": 21,
+  "ackRoundTripMs": {
+    "median": 25.31,
+    "max": 53.73,
+    "samples": [
+      21.48,
+      48.36,
+      38.07,
+      36.74,
+      34.09,
+      28.11,
+      31.35,
+      30.92,
+      23.12,
+      22.7,
+      25.31,
+      47.31,
+      22.77,
+      23.9,
+      24.05,
+      24.06,
+      21.53,
+      25.66,
+      21.13,
+      20.69,
+      53.73
+    ]
+  },
+  "passed": true
+}

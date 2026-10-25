@@ -1,0 +1,93 @@
+{
+  "scriptSha256": "e38a06f5076e877cffdfc1c9766ab0150b218a025cede81d8efd15ebade40127",
+  "serial": "emulator-5554",
+  "cases": [
+    {
+      "name": "six_digit_pairing_and_live_ready_state",
+      "passed": true
+    },
+    {
+      "name": "packaged_web_assets_and_home_screen_metadata",
+      "passed": true
+    },
+    {
+      "name": "current_device_name_is_saved_and_returned",
+      "passed": true
+    },
+    {
+      "name": "web_confirm_closes_focused_native_dialog",
+      "passed": true
+    },
+    {
+      "name": "web_back_closes_focused_native_dialog",
+      "passed": true
+    },
+    {
+      "name": "native_pairing_manager_shows_model_and_returns_one_level",
+      "passed": true
+    },
+    {
+      "name": "web_up_enters_editor_and_enables_live_input",
+      "passed": true
+    },
+    {
+      "name": "real_search_ui_updates_repeated_unicode_and_empty_text",
+      "passed": true
+    },
+    {
+      "name": "web_cancel_blurs_editor_and_returns_remote_mode",
+      "passed": true
+    },
+    {
+      "name": "web_down_leaves_focused_editor",
+      "passed": true
+    },
+    {
+      "name": "web_direction_and_media_keys_reach_current_app_window",
+      "passed": true
+    },
+    {
+      "name": "outside_search_text_is_rejected_remote_remains_available",
+      "passed": true
+    },
+    {
+      "name": "activity_background_closes_listener",
+      "passed": true
+    },
+    {
+      "name": "foreground_reuses_bookmark_and_browser_pairing",
+      "passed": true
+    },
+    {
+      "name": "process_restart_preserves_browser_pairing",
+      "passed": true
+    }
+  ],
+  "latencyScope": "emulator loopback HTTP including adb shell transport; not a TV or iPhone performance claim",
+  "version": "versionName=0.1.8.r201.783bae1",
+  "acknowledgedRequests": 17,
+  "ackRoundTripMs": {
+    "median": 28.63,
+    "max": 41.48,
+    "samples": [
+      23.21,
+      40.05,
+      28.63,
+      35.73,
+      34.63,
+      32.86,
+      37.33,
+      35.56,
+      22.43,
+      24.46,
+      29.97,
+      24.52,
+      23.26,
+      21.59,
+      22.67,
+      22.44,
+      41.48
+    ]
+  },
+  "passed": true
+}

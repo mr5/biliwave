@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111315" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="BiliWave 遥控器">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -19,40 +19,44 @@
 <body>
   <main>
     <header><span class="brand">BiliWave</span><span class="tag">手机遥控器</span></header>
-    <h1>电视操作，随手掌控。</h1>
-    <p class="intro">遥控 BiliWave，也能用手机键盘、粘贴或语音输入文字。</p>
+
     <section class="connection" aria-label="电视连接状态" data-state="checking">
       <span class="dot" aria-hidden="true"></span>
       <p id="connection" role="status" aria-live="polite">正在连接电视…</p>
     </section>
     <button id="repair" class="repair" type="button" hidden>重新配对</button>
-    <section class="remote" aria-label="应用遥控器">
-      <div class="dpad">
-        <button id="up" class="key up" type="button" aria-label="向上" disabled>↑</button>
-        <button id="left" class="key left" type="button" aria-label="向左" disabled>←</button>
-        <button id="ok" class="key ok" type="button" aria-label="确认" disabled>确认</button>
-        <button id="right" class="key right" type="button" aria-label="向右" disabled>→</button>
-        <button id="down" class="key down" type="button" aria-label="向下" disabled>↓</button>
-      </div>
-      <div class="actions">
-        <button id="back" class="key" type="button" aria-label="返回" disabled>返回</button>
-        <button id="playPause" class="key" type="button" aria-label="播放或暂停" disabled>播放 / 暂停</button>
-        <button id="menu" class="key" type="button" aria-label="菜单" disabled>菜单</button>
-      </div>
-      <p id="control-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
-      <p class="hint">仅控制当前电视应用。点按方向键移动，确认键选择。</p>
-    </section>
-    <form id="input-form">
-      <h2>文字输入</h2>
-      <p id="input-state" class="hint" role="status" aria-live="polite">正在检查文字输入状态…</p>
-      <label for="text">要在电视上输入的文字</label>
-      <textarea id="text" name="text" rows="5" maxlength="200" placeholder="在这里输入或粘贴文字" aria-describedby="count input-help" enterkeyhint="done"></textarea>
-      <div class="field-footer"><button id="clear" class="clear" type="button">清空文字</button><span id="count">0 / 200</span></div>
-      <p id="input-help" class="hint">最多 200 个字符；部分表情占 2 个字符。发送空内容可清空电视输入框。</p>
-      <button id="send" class="send" type="submit" disabled>发送到电视</button>
+    <form id="input-form" class="editor" hidden>
+      <div class="editor-heading"><label for="text">电视文字输入</label><button id="cancel" class="quiet" type="button" aria-label="取消输入" title="取消输入"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg><span>取消</span></button></div>
+      <textarea id="text" name="text" rows="2" maxlength="200" placeholder="点此输入、粘贴或语音输入" aria-describedby="input-help input-state" enterkeyhint="search"></textarea>
+      <div class="editor-actions"><button id="clear" class="quiet" type="button" aria-label="清空文字" title="清空文字"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button><span id="count">0 / 200</span><button id="send" class="send" type="submit" disabled aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span id="send-label">搜索</span></button></div>
+      <div class="sync-line"><span id="input-state" role="status" aria-live="polite">正在检查…</span><span id="input-help">未弹出键盘？点输入框</span></div>
       <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
     </form>
-    <p class="notice">发送文字只同步输入框，再用上方确认键或电视遥控器搜索。</p>
+    <section class="remote" aria-label="应用遥控器">
+      <div class="remote-heading"><h1>遥控器</h1><span>方向移动 · 确认选择</span></div>
+      <div id="touchpad" class="touchpad" role="group" tabindex="0" aria-label="触控板：滑动移动，轻点确认；也可使用方向键和回车">
+        <span class="touchpad-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 10 4-4 4 4m-8 4 4 4 4-4"/></svg></span>
+        <span class="touchpad-hint" aria-hidden="true">滑动移动 · 轻点确认</span>
+      </div>
+      <div class="actions">
+        <button id="back" class="key" type="button" aria-label="返回" disabled title="返回"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5-6 6 6 6"/><path d="M3 11h11a7 7 0 0 1 7 7v1"/></svg></button>
+        <button id="playPause" class="key" type="button" aria-label="播放或暂停" disabled title="播放或暂停"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m4 4 10 8-10 8Z"/><path d="M18 5v14M22 5v14"/></svg></button>
+        <button id="menu" class="key" type="button" aria-label="菜单" disabled title="菜单"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+      </div>
+      <div class="volume" role="group" aria-label="电视系统音量"><button id="volumeDown" class="key" type="button" aria-label="降低系统音量" disabled title="降低系统音量"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m11 4-6 5H2v6h3l6 5Z"/><path d="M16 12h6"/></svg></button><button id="mute" class="key" type="button" aria-label="切换系统静音" disabled title="切换系统静音"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m11 4-6 5H2v6h3l6 5Z"/><path d="m16 9 6 6m0-6-6 6"/></svg></button><button id="volumeUp" class="key" type="button" aria-label="提高系统音量" disabled title="提高系统音量"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m11 4-6 5H2v6h3l6 5Z"/><path d="M16 12h6m-3-3v6"/></svg></button></div>
+      <p id="control-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+
+    </section>
+    <div class="utilities">
+    <details class="precision"><summary>方向键</summary>
+      <div class="dpad">
+        <button id="up" class="key up" type="button" aria-label="向上" disabled title="向上"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button id="left" class="key left" type="button" aria-label="向左" disabled title="向左"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button id="ok" class="key ok" type="button" aria-label="确认" disabled title="确认"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 12 4 4 8-8"/></svg></button>
+        <button id="right" class="key right" type="button" aria-label="向右" disabled title="向右"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button id="down" class="key down" type="button" aria-label="向下" disabled title="向下"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+    </details>
     <details class="device-settings">
       <summary>当前设备名称</summary>
       <form id="device-form">
@@ -63,7 +67,8 @@
         <p id="device-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
       </form>
     </details>
-    <footer>首次使用，请在电视打开“手机”完成配对。<br>配对长期保留，可收藏当前网址，下次直接打开。<br>可在电视“手机 → 管理配对”中单独移除。<br>最多保留 10 个浏览器配对，新增超限时移除最早的配对。<br>Safari 中点“分享”→“添加到主屏幕”，即可从首页图标打开。<br>各浏览器独立配对；主屏幕独立入口首次仍可能需要配对。<br>浏览器自行清理数据后可能需要重新配对，无需反复扫码。<br>遥控时请保持电视应用在前台；发送文字需停在搜索页。<br>手机与电视需连接同一局域网。</footer>
+    <details class="help"><summary>配对与使用帮助</summary><footer>手机与电视需连接同一局域网，电视应用保持在前台。电视输入框获得焦点后，手机自动显示文字输入。<br>Safari 点“分享 → 添加到主屏幕”可保存入口。首次使用或浏览器数据被清理后，需在电视“手机”完成配对。<br>各浏览器独立配对；电视“手机 → 管理配对”可移除。最多保留 10 个配对，新增超限时移除最早的配对。</footer></details>
+    </div>
     <noscript>请在 Safari 设置中启用 JavaScript 后重新打开此页面。</noscript>
   </main>
 </body>

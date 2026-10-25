@@ -76,16 +76,16 @@ class RemoteInputServerTest {
         pair()
         assertThat(
             http(statusUrl(), headers = pairedHeaders()).body,
-        ).isEqualTo("{\"ready\":false,\"controlReady\":false}")
+        ).isEqualTo("{\"ready\":false,\"controlReady\":false,\"text\":\"\",\"revision\":0}")
         assertThat(post("text=test", pairedHeaders()).status).isEqualTo(409)
         session.setInputAvailable(true)
         assertThat(
             http(statusUrl(), headers = pairedHeaders()).body,
-        ).isEqualTo("{\"ready\":true,\"controlReady\":false}")
+        ).isEqualTo("{\"ready\":true,\"controlReady\":false,\"text\":\"\",\"revision\":0}")
         session.setInputAvailable(false)
         assertThat(
             http(statusUrl(), headers = pairedHeaders()).body,
-        ).isEqualTo("{\"ready\":false,\"controlReady\":false}")
+        ).isEqualTo("{\"ready\":false,\"controlReady\":false,\"text\":\"\",\"revision\":0}")
     }
 
     @Test
@@ -103,11 +103,85 @@ class RemoteInputServerTest {
                 val response = post(form(input), pairedHeaders() + ("Accept" to "application/json"))
                 assertThat(receiver.await()).isTrue()
                 assertThat(response.status).isEqualTo(200)
-                assertThat(response.body).isEqualTo("{\"ok\":true}")
-                assertThat(response.body).doesNotContain(input.takeIf { it.isNotEmpty() } ?: "<textarea")
+                val result = Json.parseToJsonElement(response.body).jsonObject
+                assertThat(result.getValue("ok").jsonPrimitive.content).isEqualTo("true")
+                assertThat(result.getValue("text").jsonPrimitive.content).isEqualTo(input)
             }
             assertThat(applied).containsExactlyElementsIn(inputs).inOrder()
         }
+
+    @Test
+    fun `TV text changes publish escaped canonical state with stable unchanged revisions`() {
+        pair()
+        val text = "中文\n\"quoted\" \\ 😀"
+        session.setInputState(text)
+        session.setInputState(text)
+        val state = Json.parseToJsonElement(http(statusUrl(), headers = pairedHeaders()).body).jsonObject
+        assertThat(state.getValue("ready").jsonPrimitive.content).isEqualTo("false")
+        assertThat(state.getValue("text").jsonPrimitive.content).isEqualTo(text)
+        assertThat(state.getValue("revision").jsonPrimitive.content).isEqualTo("1")
+        session.setInputState("")
+        val cleared = Json.parseToJsonElement(http(statusUrl(), headers = pairedHeaders()).body).jsonObject
+        assertThat(cleared.getValue("revision").jsonPrimitive.content).isEqualTo("2")
+        assertThat(post("text=unfocused&revision=2", pairedHeaders()).status).isEqualTo(409)
+    }
+
+    @Test
+    fun `revisioned updates return canonical acknowledgement and reject stale browser edits`() =
+        runBlocking {
+            pair()
+            session.setInputAvailable(true)
+            session.setInputState("TV")
+            val headers = pairedHeaders() + ("Accept" to "application/json")
+            val stale = post("text=stale&revision=0", headers)
+            assertThat(stale.status).isEqualTo(409)
+            assertThat(stale.body).isEqualTo("{\"ok\":false,\"text\":\"TV\",\"revision\":1}")
+            val receiver =
+                async(Dispatchers.Default) {
+                    withTimeout(5000) { session.received.first() }.accept { session.setInputState(it) }
+                }
+            val accepted = post("text=phone&revision=1", headers)
+            assertThat(receiver.await()).isTrue()
+            assertThat(accepted.status).isEqualTo(200)
+            assertThat(accepted.body).isEqualTo("{\"ok\":true,\"text\":\"phone\",\"revision\":2}")
+        }
+
+    @Test
+    fun `TV edit after queueing rejects stale request at acceptance`() =
+        runBlocking {
+            pair()
+            session.setInputAvailable(true)
+            val headers = pairedHeaders() + ("Accept" to "application/json")
+            val response = async(Dispatchers.IO) { post("text=phone&revision=0", headers) }
+            val request = withTimeout(5000) { session.received.first() }
+            session.setInputState("TV wins")
+            var applied = false
+            assertThat(request.accept { applied = true }).isFalse()
+            assertThat(applied).isFalse()
+            val conflict = response.await()
+            assertThat(conflict.status).isEqualTo(409)
+            assertThat(conflict.body).isEqualTo("{\"ok\":false,\"text\":\"TV wins\",\"revision\":1}")
+        }
+
+    @Test
+    fun `revision parsing rejects negative overflow duplicate and unknown fields`() {
+        pair()
+        session.setInputAvailable(true)
+        val invalid =
+            listOf(
+                "text=a&revision=-1",
+                "text=a&revision=9223372036854775808",
+                "text=a&revision=",
+                "text=a&revision=1.0",
+                "text=a&revision=%2B1",
+                "text=a&revision=1e0",
+                "text=a&revision=0&revision=0",
+                "text=a&other=0",
+                "revision=0",
+                "text=a&text=b",
+            )
+        invalid.forEach { assertThat(post(it, pairedHeaders()).status).isEqualTo(400) }
+    }
 
     @Test
     fun `plain form success confirms TV update without reflecting input`() =
@@ -358,17 +432,31 @@ class RemoteInputServerTest {
         assertThat(control("up").status).isEqualTo(409)
         session.setControlAvailable(true)
         assertThat(http(statusUrl(), headers = pairedHeaders()).body)
-            .isEqualTo("{\"ready\":false,\"controlReady\":true}")
+            .isEqualTo("{\"ready\":false,\"controlReady\":true,\"text\":\"\",\"revision\":0}")
         session.setControlAvailable(false)
         assertThat(control("up").status).isEqualTo(409)
     }
 
     @Test
-    fun `only eight application commands dispatch and are acknowledged`() =
+    fun `application commands and input cancel dispatch and are acknowledged`() =
         runBlocking {
             pair()
             session.setControlAvailable(true)
-            val commands = listOf("up", "down", "left", "right", "ok", "back", "playPause", "menu")
+            val commands =
+                listOf(
+                    "up",
+                    "down",
+                    "left",
+                    "right",
+                    "ok",
+                    "back",
+                    "playPause",
+                    "menu",
+                    "cancelInput",
+                    "volumeUp",
+                    "volumeDown",
+                    "mute",
+                )
             val dispatched = mutableListOf<String>()
             for (command in commands) {
                 val receiver =

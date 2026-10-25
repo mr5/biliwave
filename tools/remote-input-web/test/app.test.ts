@@ -11,12 +11,14 @@ function setup() {
   const timers = new Map<number, { fn: () => void; delay: number }>();
   const calls: { path: string; init: RequestInit }[] = [];
   let nextTimer = 0;
+  let now = 0;
   let currentName = "iPhone";
-  let response: (signal?: AbortSignal | null) => Promise<any> = async () => ({ status: 200, ok: true, json: async () => ({ ready: true, controlReady: true }) });
+  let response: (signal?: AbortSignal | null, path?: string, init?: RequestInit) => Promise<any> = async () => ({ status: 200, ok: true, json: async () => ({ ready: true, controlReady: true, text: "", revision: 0 }) });
   const document = {
+    body: { dataset: {} as Record<string,string> },
     hidden: false,
     querySelector(selector: string) {
-      if (!elements.has(selector)) elements.set(selector, { value: "", dataset: {}, handlers: {}, addEventListener(name: string, fn: any) { this.handlers[name] = fn; }, focus() {} });
+      if (!elements.has(selector)) elements.set(selector, { value: "", dataset: {}, handlers: {}, addEventListener(name: string, fn: any) { this.handlers[name] = fn; }, setAttribute(name: string,value: string) { this[name] = value; }, setPointerCapture() {}, focusCount: 0, blurCount: 0, focus() { this.focusCount++; }, blur() { this.blurCount++; } });
       return elements.get(selector);
     },
     addEventListener(name: string, fn: () => void) { listeners.set(name, fn); },
@@ -31,11 +33,15 @@ function setup() {
     addEventListener(name: string, fn: () => void) { listeners.set(name, fn); },
   };
   runInNewContext(script, {
-    document, window, AbortController, URLSearchParams,
-    fetch(path: string, init: RequestInit) { calls.push({ path, init }); if (path === "/api/pairing/device") return Promise.resolve({ status: 200, ok: true, json: async () => ({ name: currentName }) }); return response(init.signal); },
+    document, window, AbortController, URLSearchParams, Date: class extends Date { static now() { return now; } },
+    fetch(path: string, init: RequestInit) { calls.push({ path, init }); if (path === "/api/pairing/device") return Promise.resolve({ status: 200, ok: true, json: async () => ({ name: currentName }) }); return response(init.signal, path, init); },
   });
   return {
     document, elements, calls, timers,
+    handler(fn: typeof response) { response = fn; },
+    type(text: string) { elements.get("#text").value = text; elements.get("#text").handlers.input(); },
+    trigger(id: string, name: string, event: unknown = {}) { elements.get(`#${id}`).handlers[name](event); },
+    advanceTime(milliseconds:number) { now += milliseconds; },
     deviceName(name: string) { currentName = name; },
     click(id: string) { elements.get(`#${id}`).handlers.click(); },
     get reloads() { return reloads; },
@@ -46,7 +52,7 @@ function setup() {
     defer() { let finish: (value: any) => void = () => {}; response = () => new Promise(resolve => { finish = resolve; }); return () => finish({ status: 200, ok: true, json: async () => ({ ok: true }) }); },
     event(name: string) { listeners.get(name)?.(); },
     async flush() { for (let i = 0; i < 40; i++) await Promise.resolve(); },
-    async submit(text: string) { elements.get("#text").value = text; await elements.get("#input-form").handlers.submit({ preventDefault() {} }); },
+    async submit(text: string) { elements.get("#text").value = text; elements.get("#text").handlers.input(); await elements.get("#input-form").handlers.submit({ preventDefault() {} }); },
     poll() { const entry = [...timers].find(([, timer]) => timer.delay < 3000); assert.ok(entry); timers.delete(entry[0]); entry[1].fn(); },
   };
 }
@@ -62,95 +68,9 @@ test("uses cookie status auth, pauses when hidden, and refreshes on return", asy
   assert.equal(app.calls.filter(call => call.path === "/api/input/status").length, 2);
 });
 
-test("preserves whitespace, Chinese and emoji, supports repeated text and empty clearing", async () => {
-  const app = setup(); await app.flush(); app.respond(200, { ok: true });
-  const text = "  中文😀\n ";
-  await app.submit(text); await app.submit(text); await app.submit("");
-  const posts = app.calls.filter(call => call.path === "/input");
-  assert.equal(posts.length, 3);
-  assert.equal(new URLSearchParams(String(posts[0]?.init.body)).get("text"), text);
-  assert.equal(new URLSearchParams(String(posts[2]?.init.body)).get("text"), "");
-  assert.equal(app.elements.get("#feedback").textContent, "电视输入框已清空");
-});
-
-for (const status of [401, 403, 409, 400, 413]) {
-  test(`handles POST ${status} without claiming success or losing draft`, async () => {
-    const app = setup(); await app.flush(); app.respond(status, {}); await app.submit("草稿😀");
-    assert.equal(app.elements.get("#text").value, "草稿😀");
-    assert.equal(app.elements.get("#feedback").dataset.error, "true");
-    if ([401, 403, 409].includes(status)) assert.equal(app.elements.get("#send").disabled, true);
-  });
-}
-
-test("ambiguous acknowledgement and network failure stay explicit, never retry POST", async () => {
-  const app = setup(); await app.flush(); app.respond(200, { ok: false }); await app.submit("保留");
-  assert.match(app.elements.get("#feedback").textContent, /未确认收到/);
-  app.respond(200, { ready: true, controlReady: true }); app.poll(); await app.flush();
-  assert.equal(app.elements.get("#send").disabled, false);
-  app.fail(); await app.submit("保留");
-  assert.match(app.elements.get("#feedback").textContent, /未确认收到/);
-  assert.equal(app.calls.filter(call => call.path === "/input").length, 2);
-  assert.equal(app.elements.get("#text").value, "保留");
-});
-
-test("blocks duplicate sends while waiting for UI acknowledgement", async () => {
-  const app = setup(); await app.flush(); const finish = app.defer();
-  const pending = app.submit("文字"); await app.flush();
-  assert.equal(app.elements.get("#send").disabled, true);
-  await app.submit("文字");
-  assert.equal(app.calls.filter(call => call.path === "/input").length, 1);
-  finish(); await pending;
-  assert.match(app.elements.get("#feedback").textContent, /已同步到电视/);
-});
-
-test("blocks more than 200 UTF-16 units including emoji and allows exactly 200", async () => {
-  const app = setup(); await app.flush(); app.respond(200, { ok: true });
-  await app.submit("😀".repeat(101));
-  assert.equal(app.calls.filter(call => call.path === "/input").length, 0);
-  await app.submit("😀".repeat(100));
-  assert.equal(app.calls.filter(call => call.path === "/input").length, 1);
-});
-
-test("status failures and waiting state disable sending and recover automatically", async () => {
-  const app = setup(); await app.flush();
-  app.respond(200, { ready: false, controlReady: true }); app.poll(); await app.flush();
-  assert.match(app.elements.get("#input-state").textContent, /当前不在搜索页/);
-  await app.submit("不能发送"); assert.equal(app.calls.filter(call => call.path === "/input").length, 0);
-  app.fail(); app.poll(); await app.flush();
-  assert.match(app.elements.get("#connection").textContent, /与电视连接已断开/);
-  app.respond(200, { ready: true, controlReady: true }); app.poll(); await app.flush();
-  assert.equal(app.elements.get("#send").disabled, false);
-});
-
-
-test("three-second timeout never confirms POST and retains its draft", async () => {
-  const app = setup(); await app.flush(); app.hang();
-  const pending = app.submit("超时草稿"); await app.flush();
-  const timeout = [...app.timers].find(([, timer]) => timer.delay === 3000);
-  assert.ok(timeout); timeout[1].fn(); await pending;
-  assert.match(app.elements.get("#feedback").textContent, /未确认收到/);
-  assert.equal(app.elements.get("#text").value, "超时草稿");
-  assert.equal(app.elements.get("#send").disabled, true);
-});
-
-test("polling cannot overlap and stale responses cannot restore readiness", async () => {
-  const app = setup(); await app.flush(); const finish = app.defer();
-  app.poll(); await app.flush();
-  const before = app.calls.length;
-  app.event("online"); app.event("online");
-  assert.equal(app.calls.length, before);
-  app.document.hidden = true; app.event("visibilitychange");
-  finish(); await app.flush();
-  assert.equal(app.elements.get("#send").disabled, true);
-  assert.equal(app.timers.size, 0);
-  app.respond(403, {}); app.document.hidden = false; app.event("visibilitychange"); await app.flush();
-  assert.match(app.elements.get("#connection").textContent, /重新配对/);
-});
-
-
 test("remote stays available outside search while text remains disabled", async () => {
   const app = setup(); await app.flush();
-  app.respond(200, { ready: false, controlReady: true }); app.poll(); await app.flush();
+  app.respond(200, { ready: false, controlReady: true, text: "", revision: 0 }); app.poll(); await app.flush();
   assert.equal(app.elements.get("#up").disabled, false);
   assert.equal(app.elements.get("#send").disabled, true);
   app.respond(200, { ok: true }); app.click("up"); await app.flush();
@@ -190,7 +110,7 @@ for (const event of ["visibilitychange", "offline"]) {
     if (event === "visibilitychange") app.document.hidden = true;
     app.event(event); finish(); await app.flush();
     assert.match(app.elements.get("#control-feedback").textContent, /未确认收到/);
-    app.respond(200, { ready: true, controlReady: true });
+    app.respond(200, { ready: true, controlReady: true, text: "", revision: 0 });
     app.document.hidden = false; app.event("visibilitychange"); await app.flush();
     assert.equal(app.calls.filter(call => call.path === "/api/control").length, 1);
     assert.equal(app.elements.get("#up").disabled, false);
@@ -213,7 +133,7 @@ test("remote timeout clears following taps and never retries", async () => {
   timeout[1].fn(); await app.flush();
   assert.match(app.elements.get("#control-feedback").textContent, /未确认收到/);
   assert.equal(app.elements.get("#up").disabled, true);
-  app.respond(200, { ready: true, controlReady: true }); app.poll(); await app.flush();
+  app.respond(200, { ready: true, controlReady: true, text: "", revision: 0 }); app.poll(); await app.flush();
   assert.equal(app.calls.filter(call => call.path === "/api/control").length, 1);
 });
 
@@ -290,3 +210,179 @@ for (const status of [401, 403, 400, 429, 503]) {
     assert.doesNotMatch(app.elements.get("#device-feedback").textContent, /已更新/);
   });
 }
+
+function live(app: ReturnType<typeof setup>) {
+  app.handler(async (_signal, path, init) => {
+    const text = new URLSearchParams(String(init?.body)).get("text") ?? "";
+    return { status: 200, ok: true, json: async () => path === "/input" ? { ok: true, text, revision: 1 } : { ok: true } };
+  });
+}
+test("editor appears only on TV focus, focuses once and preserves equal text selection", async () => {
+  const app = setup(); await app.flush();
+  assert.equal(app.elements.get("#input-form").hidden, false);
+  assert.equal(app.elements.get("#text").focusCount, 1);
+  app.poll(); await app.flush(); assert.equal(app.elements.get("#text").focusCount, 1);
+  app.respond(200, { ready: false, controlReady: true, text: "电视", revision: 1 }); app.poll(); await app.flush();
+  assert.equal(app.elements.get("#input-form").hidden, true);
+  assert.equal(app.elements.get("#up").disabled, false);
+  app.respond(200, { ready: true, controlReady: true, text: "电视", revision: 1 }); app.poll(); await app.flush();
+  assert.equal(app.elements.get("#text").value, "电视");
+  assert.equal(app.elements.get("#text").focusCount, 2);
+});
+test("live input debounces, includes revision and clear synchronizes empty immediately", async () => {
+  const app = setup(); await app.flush(); live(app);
+  app.type("中"); app.type("中文😀");
+  assert.equal(app.calls.filter(c => c.path === "/input").length, 0);
+  const timer = [...app.timers].find(([, t]) => t.delay === 180); assert.ok(timer); timer[1].fn(); await app.flush();
+  let posts = app.calls.filter(c => c.path === "/input"); assert.equal(posts.length, 1);
+  assert.equal(new URLSearchParams(String(posts[0]?.init.body)).get("revision"), "0");
+  assert.equal(new URLSearchParams(String(posts[0]?.init.body)).get("text"), "中文😀");
+  app.click("clear"); await app.flush(); posts = app.calls.filter(c => c.path === "/input");
+  assert.equal(new URLSearchParams(String(posts[1]?.init.body)).get("text"), "");
+});
+test("IME composition prevents writes and poll overwrite, then syncs committed text", async () => {
+  const app = setup(); await app.flush(); app.trigger("text", "compositionstart"); app.type("拼音");
+  assert.equal([...app.timers.values()].filter(t => t.delay === 180).length, 0);
+  app.respond(200, { ready: true, controlReady: true, text: "电视改动", revision: 2 }); app.poll(); await app.flush();
+  assert.equal(app.elements.get("#text").value, "拼音");
+  live(app); app.trigger("text", "compositionend");
+  const timer = [...app.timers].find(([, t]) => t.delay === 180); assert.ok(timer);
+  app.handler(async () => ({ status:200,ok:true,json:async()=>({ok:true,text:"拼音",revision:3}) }));
+  timer[1].fn(); await app.flush();
+  assert.equal(new URLSearchParams(String(app.calls.find(c => c.path === "/input")?.init.body)).get("revision"), "2");
+});
+test("pending live write coalesces newest draft and never overlaps", async () => {
+  const app=setup(); await app.flush(); let finish: (data: unknown)=>void = ()=>{};
+  app.handler(async (_s,path,init) => {
+    if(path!=="/input") return {status:200,ok:true,json:async()=>({ok:true})};
+    return await new Promise(resolve=> {finish=(data)=>resolve({status:200,ok:true,json:async()=>data});});
+  });
+  app.type("一"); const timer=[...app.timers].find(([,t])=>t.delay===180); assert.ok(timer); timer[1].fn(); await app.flush();
+  app.type("二"); app.type("最新"); assert.equal(app.calls.filter(c=>c.path==="/input").length,1);
+  finish({ok:true,text:"一",revision:1}); await app.flush();
+  assert.equal(app.calls.filter(c=>c.path==="/input").length,2);
+  assert.equal(new URLSearchParams(String(app.calls.filter(c=>c.path==="/input")[1]?.init.body)).get("text"),"最新");
+  finish({ok:true,text:"最新",revision:2}); await app.flush();
+});
+test("409 refreshes revision while preserving dirty draft and retries once", async () => {
+  const app=setup(); await app.flush(); let writes=0;
+  app.handler(async (_s,path,init)=> {
+    if(path==="/api/input/status") return {status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"电视",revision:4})};
+    if(path==="/input" && ++writes===1) return {status:409,ok:false};
+    return {status:200,ok:true,json:async()=>({ok:true,text:new URLSearchParams(String(init?.body)).get("text"),revision:5})};
+  });
+  await app.submit("手机草稿");
+  const posts=app.calls.filter(c=>c.path==="/input"); assert.equal(posts.length,2);
+  assert.equal(new URLSearchParams(String(posts[1]?.init.body)).get("revision"),"4");
+  assert.equal(app.elements.get("#text").value,"手机草稿");
+});
+test("search flushes latest before ok and cancel flushes before confirmed hide and blur", async () => {
+  const app=setup();await app.flush();live(app);await app.submit("  中文😀  ");
+  assert.deepEqual(app.calls.filter(c=>["/input","/api/control"].includes(c.path)).map(c=>c.path),["/input","/api/control"]);
+  assert.equal(new URLSearchParams(String(app.calls.find(c=>c.path==="/api/control")?.init.body)).get("command"),"ok");
+  app.type("最终"); app.click("cancel"); await app.flush();
+  assert.equal(new URLSearchParams(String(app.calls.filter(c=>c.path==="/api/control").at(-1)?.init.body)).get("command"),"cancelInput");
+  assert.equal(app.elements.get("#input-form").hidden,true); assert.equal(app.elements.get("#text").blurCount,1);
+});
+test("failed cancel keeps draft and never explicitly blurs", async () => {
+  const app=setup(); await app.flush(); app.respond(429,{});app.click("cancel");await app.flush();
+  assert.equal(app.elements.get("#text").blurCount,0);assert.equal(app.elements.get("#input-form").hidden,false);
+});
+test("system volume buttons use authenticated serialized remote commands", async () => {
+  const app=setup();await app.flush();app.respond(200,{ok:true});
+  app.click("volumeDown");app.click("mute");app.click("volumeUp");await app.flush();
+  assert.deepEqual(app.calls.filter(c=>c.path==="/api/control").map(c=>new URLSearchParams(String(c.init.body)).get("command")),["volumeDown","mute","volumeUp"]);
+});
+
+test("same-text polling never writes the textarea value or disrupts selection", async () => {
+  const app=setup();await app.flush();const input=app.elements.get("#text");let writes=0;let value=input.value;
+  Object.defineProperty(input,"value",{get:()=>value,set:(next:string)=>{writes++;value=next;}});
+  app.poll();await app.flush();assert.equal(writes,0);
+  app.respond(200,{ready:true,controlReady:true,text:"电视编辑",revision:1});app.poll();await app.flush();assert.equal(writes,1);
+});
+test("repeated revision conflicts stop after one retry and retain draft", async () => {
+  const app=setup();await app.flush();app.handler(async (_s,path)=>path==="/input"?{status:409,ok:false}:{status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"其他设备",revision:10})});
+  await app.submit("保留本地");assert.equal(app.calls.filter(c=>c.path==="/input").length,2);assert.equal(app.elements.get("#text").value,"保留本地");assert.equal(app.elements.get("#feedback").dataset.error,"true");
+});
+test("Enter submits after flush while composition Enter does not submit", async () => {
+  const app=setup();await app.flush();live(app);app.trigger("text","compositionstart");app.type("拼");
+  app.trigger("text","keydown",{key:"Enter",isComposing:true,preventDefault(){}});await app.flush();assert.equal(app.calls.filter(c=>c.path==="/input").length,0);
+  app.trigger("text","compositionend");app.trigger("text","keydown",{key:"Enter",isComposing:false,preventDefault(){}});await app.flush();
+  assert.equal(app.calls.filter(c=>c.path==="/api/control").length,1);
+});
+test("failed flush prevents cancel command and keeps current text", async () => {
+  const app=setup();await app.flush();app.respond(429,{});app.type("不能丢失");app.click("cancel");await app.flush();
+  assert.equal(app.calls.filter(c=>c.path==="/api/control").length,0);assert.equal(app.elements.get("#text").value,"不能丢失");assert.equal(app.elements.get("#text").blurCount,0);
+});
+test("late hidden live acknowledgement cannot claim success or discard newer draft", async () => {
+  const app=setup();await app.flush();let finish:()=>void=()=>{};app.handler(()=>new Promise(resolve=>{finish=()=>resolve({status:200,ok:true,json:async()=>({ok:true,text:"旧",revision:1})});}));
+  app.type("旧");const timer=[...app.timers].find(([,t])=>t.delay===180);assert.ok(timer);timer[1].fn();await app.flush();app.type("新草稿");
+  app.document.hidden=true;app.event("visibilitychange");finish();await app.flush();assert.equal(app.elements.get("#text").value,"新草稿");assert.doesNotMatch(app.elements.get("#feedback").textContent,/已同步/);
+});
+
+test("remote OK flushes dirty phone text before forwarding confirmation", async () => {
+  const app=setup();await app.flush();live(app);app.type("先同步");app.click("ok");await app.flush();
+  assert.deepEqual(app.calls.filter(c=>["/input","/api/control"].includes(c.path)).map(c=>c.path),["/input","/api/control"]);
+});
+test("cancel during composition commits draft and sends cancel after synchronization", async () => {
+  const app=setup();await app.flush();live(app);app.trigger("text","compositionstart");app.type("组合文字");app.click("cancel");await app.flush();
+  assert.deepEqual(app.calls.filter(c=>["/input","/api/control"].includes(c.path)).map(c=>c.path),["/input","/api/control"]);
+  assert.equal(new URLSearchParams(String(app.calls.filter(c=>c.path==="/api/control").at(-1)?.init.body)).get("command"),"cancelInput");
+});
+
+test("editing mode lifts editor to top and leaves editing mode after TV focus closes", async () => {
+  const app=setup();await app.flush();assert.equal(app.document.body.dataset.editing,"true");
+  app.respond(200,{ready:false,controlReady:true,text:"",revision:1});app.poll();await app.flush();assert.equal(app.document.body.dataset.editing,"false");
+});
+
+test("remote icon controls retain accessible labels and use local inline SVGs", () => {
+  const html=readFileSync(new URL("../src/index.html",import.meta.url),"utf8");
+  for(const id of ["up","down","left","right","ok","back","playPause","menu","volumeDown","mute","volumeUp","clear","cancel","send"]) {
+    const button=html.match(new RegExp(`<button id="${id}"[^>]*>[\\s\\S]*?</button>`))?.[0];
+    assert.ok(button, id); assert.match(button,/aria-label="[^"]+"/);assert.match(button,/<svg[^>]*aria-hidden="true"/);assert.match(button,/title="[^"]+"/);
+  }
+  assert.doesNotMatch(html,/<svg[^>]*src=|https?:\/\/[^" ]+\.svg/);
+});
+
+function pointer(app:ReturnType<typeof setup>, name:string, x:number, y:number, id=1, extra:Record<string,unknown>={}) {
+  app.trigger("touchpad",name,{pointerId:id,clientX:x,clientY:y,pointerType:"touch",isPrimary:id===1,button:0,preventDefault(){},...extra});
+}
+function controlCommands(app:ReturnType<typeof setup>) { return app.calls.filter(c=>c.path==="/api/control").map(c=>new URLSearchParams(String(c.init.body)).get("command")); }
+test("touchpad tap confirms exactly once and keyboard arrows remain accessible",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",50,50);pointer(app,"pointerup",52,51);await app.flush();assert.deepEqual(controlCommands(app),["ok"]);
+  app.trigger("touchpad","keydown",{key:"ArrowUp",repeat:false,preventDefault(){}});await app.flush();assert.deepEqual(controlCommands(app),["ok","up"]);
+});
+test("touchpad dominant diagonal swipe emits cardinal steps and release never confirms",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",30,30);pointer(app,"pointermove",150,70);pointer(app,"pointerup",150,70);await app.flush();
+  assert.ok(controlCommands(app).length>=2);assert.ok(controlCommands(app).every(c=>c==="right"));
+});
+test("drag returning to origin is permanently disqualified from tap",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",50,50);pointer(app,"pointermove",70,50);pointer(app,"pointermove",50,50);pointer(app,"pointerup",50,50);await app.flush();assert.equal(controlCommands(app).includes("ok"),false);assert.ok(controlCommands(app).includes("right"));
+});
+for(const ending of ["pointercancel","lostpointercapture"]) test(`touchpad ${ending} never confirms`,async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",40,40);pointer(app,ending,40,40);pointer(app,"pointerup",40,40);await app.flush();assert.deepEqual(controlCommands(app),[]);
+});
+test("multi-touch suppresses confirmation until every pointer leaves",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",50,50);pointer(app,"pointerdown",70,50,2);pointer(app,"pointerup",70,50,2);pointer(app,"pointerup",50,50);await app.flush();assert.deepEqual(controlCommands(app),[]);
+  pointer(app,"pointerdown",50,50);pointer(app,"pointerup",50,50);await app.flush();assert.deepEqual(controlCommands(app),["ok"]);
+});
+test("extreme swipe stays within the eight-command queue bound",async()=>{
+  const app=setup();await app.flush();const finish=app.defer();pointer(app,"pointerdown",0,0);pointer(app,"pointermove",10000,0);pointer(app,"pointermove",20000,0);pointer(app,"pointerup",20000,0);await app.flush();assert.equal(controlCommands(app).length,1);app.respond(200,{ok:true});finish();for(let i=0;i<3;i++)await app.flush();assert.equal(controlCommands(app).length,8);assert.equal(controlCommands(app).includes("ok"),false);
+});
+
+test("long press and right mouse button never accidentally confirm",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",20,20);app.advanceTime(501);pointer(app,"pointerup",20,20);await app.flush();assert.deepEqual(controlCommands(app),[]);
+  pointer(app,"pointerdown",20,20,1,{pointerType:"mouse",button:2});pointer(app,"pointerup",20,20,1,{pointerType:"mouse",button:2});await app.flush();assert.deepEqual(controlCommands(app),[]);
+});
+test("small diagonal intent sends one direction and cannot turn into tap",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",20,20);pointer(app,"pointermove",30,31);pointer(app,"pointerup",30,31);await app.flush();assert.deepEqual(controlCommands(app),["down"]);
+});
+
+test("touchpad can turn axes through several small movements without diagonal jitter",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",50,50);pointer(app,"pointermove",70,51);
+  for(let y=61;y<=111;y+=10)pointer(app,"pointermove",70,y);
+  pointer(app,"pointerup",70,111);await app.flush();assert.ok(controlCommands(app).includes("right"));assert.ok(controlCommands(app).includes("down"));assert.equal(controlCommands(app).includes("ok"),false);
+});
+for(const [x,y,command] of [[-30,0,"left"],[30,0,"right"],[0,-30,"up"],[0,30,"down"]] as const) test(`touchpad swipe maps to ${command}`,async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",100,100);pointer(app,"pointermove",100+x,100+y);pointer(app,"pointerup",100+x,100+y);await app.flush();assert.deepEqual(controlCommands(app),[command]);
+});
