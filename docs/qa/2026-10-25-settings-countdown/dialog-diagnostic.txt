@@ -1,0 +1,129 @@
+--------- beginning of main
+10-25 12:55:04.636 23271 23308 I BiliAuditDiag: PREF=Pause
+10-25 12:55:04.654 23271 23308 I BiliAuditDiag: Printing with useUnmergedTree = 'true'
+10-25 12:55:04.654 23271 23308 I BiliAuditDiag: 1) Node #1 at (l=0.0, t=0.0, r=1920.0, b=1080.0)px
+10-25 12:55:04.654 23271 23308 I BiliAuditDiag: Has 1 child
+10-25 12:55:04.654 23271 23308 I BiliAuditDiag: 2) Node #104 at (l=0.0, t=0.0, r=792.0, b=496.0)px
+10-25 12:55:04.654 23271 23308 I BiliAuditDiag: Has 1 child
+10-25 12:56:18.272 23408 23446 I BiliAuditDiag: PREF=Pause
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag: Printing with useUnmergedTree = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag: 1) Node #1 at (l=0.0, t=0.0, r=1920.0, b=1080.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:  |-Node #2 at (l=0.0, t=0.0, r=1920.0, b=1080.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:    IsContainer = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:     |-Node #10 at (l=263.0, t=658.0, r=447.0, b=723.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:     | Text = '[连播设置]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:     |-Node #70 at (l=710.0, t=64.0, r=1760.0, b=1016.0)px, Tag: 'settings_Continuous'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:        |-Node #71 at (l=710.0, t=64.0, r=1760.0, b=1016.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:          IsTraversalGroup = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:          VerticalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:          Actions = [ScrollBy, ScrollByOffset]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #73 at (l=742.0, t=96.0, r=846.0, b=133.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Text = '[连播设置]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #75 at (l=718.0, t=153.0, r=1752.0, b=225.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Focused = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #78 at (l=737.875, t=168.5, r=1631.875, b=208.5)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Text = '[播放结束后动作]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #79 at (l=1678.825, t=170.55, r=1730.825, b=207.55)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Text = '[暂停]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #81 at (l=742.0, t=257.0, r=846.0, b=294.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Text = '[连播来源]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #82 at (l=742.0, t=294.0, r=1500.0, b=324.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Text = '[仅播放下一集 / 播放相关视频时使用以下开关；暂停 / 退出和单视频循环优先。]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #84 at (l=718.0, t=344.0, r=1752.0, b=416.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Focused = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Role = 'Switch'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | ToggleableState = 'On'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #87 at (l=750.0, t=360.0, r=1644.0, b=400.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Text = '[分集连播]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #88 at (l=1668.0, t=362.0, r=1720.0, b=399.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Text = '[打开]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #90 at (l=718.0, t=432.0, r=1752.0, b=504.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Focused = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Role = 'Switch'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | ToggleableState = 'On'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #93 at (l=750.0, t=448.0, r=1644.0, b=488.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Text = '[合集连播]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #94 at (l=1668.0, t=450.0, r=1720.0, b=487.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Text = '[打开]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #96 at (l=718.0, t=520.0, r=1752.0, b=592.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Focused = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Role = 'Switch'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | ToggleableState = 'On'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #99 at (l=750.0, t=536.0, r=1644.0, b=576.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Text = '[推荐连播]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #100 at (l=1668.0, t=538.0, r=1720.0, b=575.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Text = '[打开]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #102 at (l=742.0, t=624.0, r=846.0, b=661.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Text = '[播放顺序]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #103 at (l=742.0, t=661.0, r=1752.0, b=721.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:             Text = '[单视频循环与暂停 / 退出优先。播放下一集优先当前目录，目录无可播后继时再尝试推荐；播放相关视频优先推荐。没有允许且可播的候选时退出播放器。手动选集不受开关限制。]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:             Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag: 2) Node #104 at (l=0.0, t=0.0, r=792.0, b=496.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:  |-Node #105 at (l=0.0, t=0.0, r=792.0, b=496.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:    [IsDialog]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:     |-Node #106 at (l=0.0, t=48.0, r=792.0, b=448.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:       PaneTitle = 'Dialog'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:        |-Node #109 at (l=0.0, t=48.0, r=792.0, b=448.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:          IsTraversalGroup = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:          VerticalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:          Actions = [ScrollBy, ScrollByOffset]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #111 at (l=32.0, t=80.0, r=760.0, b=152.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Focused = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Role = 'RadioButton'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Selected = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #114 at (l=55.699993, t=95.5, r=659.7, b=135.5)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Text = '[暂停]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #115 at (l=699.4, t=97.55, r=735.4, b=133.55)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    ContentDescription = '[已选中]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Role = 'Image'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #117 at (l=32.0, t=168.0, r=760.0, b=240.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Focused = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Role = 'RadioButton'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Selected = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #120 at (l=64.0, t=184.0, r=668.0, b=224.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Text = '[播放下一集]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #123 at (l=32.0, t=256.0, r=760.0, b=328.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Focused = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Role = 'RadioButton'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Selected = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           | MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |  |-Node #126 at (l=64.0, t=272.0, r=668.0, b=312.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Text = '[退出播放器]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:           |-Node #129 at (l=32.0, t=344.0, r=760.0, b=416.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:             Focused = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:             Role = 'RadioButton'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:             Selected = 'false'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:             Actions = [OnClick, OnLongClick, RequestFocus]
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:             MergeDescendants = 'true'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:              |-Node #132 at (l=64.0, t=360.0, r=668.0, b=400.0)px
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:                Text = '[播放首个相关视频]'
+10-25 12:56:18.296 23408 23446 I BiliAuditDiag:                Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]

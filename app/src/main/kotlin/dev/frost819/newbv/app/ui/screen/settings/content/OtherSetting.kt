@@ -43,15 +43,17 @@ fun OtherSetting(
             onClick = { showPreferedApiDialog = true },
         )
 
-        SettingSwitchListItem(
-            title = "上传崩溃日志",
-            supportText = "崩溃时自动上传日志到开发者服务器",
-            checked = crashReportEnabled,
-            onCheckedChange = {
-                crashReportEnabled = it
-                Prefs.crashReportEnabled = it
-            },
-        )
+        if (BuildConfig.CRASH_REPORT_TOKEN.isNotBlank()) {
+            SettingSwitchListItem(
+                title = "上传崩溃日志",
+                supportText = "将崩溃日志发送到开发者日志服务；关闭后停止后续上传",
+                checked = crashReportEnabled,
+                onCheckedChange = {
+                    crashReportEnabled = it
+                    Prefs.crashReportEnabled = it
+                },
+            )
+        }
 
         if (BuildConfig.DEBUG) {
             SettingListItem(

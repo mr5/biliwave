@@ -72,6 +72,8 @@ data class PlayerUiState(
     val debugInfoEnabled: Boolean = false,
     // 提示
     val showSkipToNextEp: Boolean = false,
+    /** 自动连播剩余秒数；0 表示倒计时已结束、正在解析下一条，null 表示没有连播任务。 */
+    val playNextCountdownSeconds: Int? = null,
     val showBackToStart: Boolean = false,
     val showPreviewTip: Boolean = false,
     val shortcutTipText: String? = null,

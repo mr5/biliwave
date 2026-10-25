@@ -118,8 +118,7 @@ class BVApplication : Application() {
         @Suppress("UNUSED_EXPRESSION")
         crashHandler
 
-        // 根据用户设置启用崩溃上传，并尝试上传上次崩溃未发送的日志
-        crashUploader.enabled = Prefs.crashReportEnabled
+        // 上传器每次检查实时用户授权；启动时仅尝试补传仍获授权的日志。
         if (crashUploader.canUpload()) {
             CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
                 crashUploader.uploadPendingCrashLogs()

@@ -106,6 +106,40 @@ class PgcViewModelTest {
         }
 
     @Test
+    fun `cinema anime cinema switches request separate feeds and carousels without reusing anime items`() =
+        runTest(testDispatcher) {
+            coEvery { pgcRepository.getFeed(PgcType.Anime, 0) } returns
+                fakeFeedData(listOf(fakePgcItem(1)), hasNext = false, cursor = 1)
+            coEvery { pgcRepository.getFeed(PgcType.Movie, 0) } returns
+                fakeFeedData(listOf(fakePgcItem(100)), hasNext = false, cursor = 1)
+            coEvery { pgcRepository.getCarousel(any()) } answers {
+                fakeCarouselData().copy(
+                    items = fakeCarouselData().items.map { it.copy(title = firstArg<PgcType>().name) },
+                )
+            }
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+
+            listOf(PgcType.Movie, PgcType.Anime, PgcType.Movie).forEach { type ->
+                viewModel.switchType(type)
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value.type).isEqualTo(type)
+                assertThat(
+                    viewModel.uiState.value.items
+                        .map { it.seasonId },
+                ).containsExactly(if (type == PgcType.Movie) 100 else 1)
+                assertThat(
+                    viewModel.uiState.value.carouselItems
+                        .map { it.title },
+                ).containsExactly(type.name)
+            }
+            coVerify(exactly = 2) { pgcRepository.getFeed(PgcType.Movie, 0) }
+            coVerify(exactly = 2) { pgcRepository.getFeed(PgcType.Anime, 0) }
+            coVerify(exactly = 2) { pgcRepository.getCarousel(PgcType.Movie) }
+            coVerify(exactly = 2) { pgcRepository.getCarousel(PgcType.Anime) }
+        }
+
+    @Test
     fun `loadMore appends items and stops when hasNext is false`() =
         runTest(testDispatcher) {
             var callCount = 0

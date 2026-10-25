@@ -146,7 +146,7 @@ class PlaybackResetSettingsTest {
             rule.onNodeWithTag("settings_category_AudioVideo").performKeyInput { pressKey(Key.DirectionCenter) }
         }
         focus("默认分辨率")
-        press("默认分辨率", Key.DirectionDown, 14)
+        press("默认分辨率", Key.DirectionDown, 11)
         focus("恢复播放默认设置")
         assertThat(rule.onNodeWithText("默认分辨率").isDisplayed()).isFalse()
     }
@@ -220,23 +220,22 @@ class PlaybackResetSettingsTest {
         preferences.assertStored(floatPreferencesKey("dds2"), 1.25f)
         preferences.assertStored(booleanPreferencesKey("subtitle_bold"), true)
         preferences.assertStored(longPreferencesKey("uid"), 77L)
-        press("恢复播放默认设置", Key.DirectionUp, 5)
+        press("恢复播放默认设置", Key.DirectionUp, 4)
         focus("自定义播放快捷键")
         rule.onNode(hasText("自定义播放快捷键") and hasText("0 个绑定")).assertIsDisplayed()
         press("自定义播放快捷键", Key.DirectionUp)
-        focus("播放结束动作")
-        rule.onNode(hasText("播放结束动作") and hasText(defaults.actionAfterPlay.displayName)).assertIsDisplayed()
-        press("播放结束动作", Key.DirectionUp, 2)
+        focus("沿用上次播放倍速")
+        press("沿用上次播放倍速", Key.DirectionUp)
         focus("常用倍速")
         rule
             .onNode(
                 hasText("常用倍速") and
                     hasText(defaults.commonPlaySpeeds.joinToString(", ", transform = PlaybackSpeeds::label)),
             ).assertIsDisplayed()
-        rule.onNodeWithText("记录上次倍速设置").assertIsOff()
-        rule.onNodeWithText("过滤大于60帧的视频流").assertIsOff()
-        rule.onNodeWithText("过滤大于30帧的视频流").assertIsOff()
-        press("常用倍速", Key.DirectionUp, 6)
+        rule.onNodeWithText("沿用上次播放倍速").assertIsOff()
+        rule.onNodeWithText("帧率上限").assertExists()
+        rule.onNodeWithText("不限制；", substring = true).assertExists()
+        press("常用倍速", Key.DirectionUp, 5)
         focus("默认分辨率")
         rule.onNode(hasText("默认分辨率") and hasText(defaults.defaultQuality.displayName)).assertIsDisplayed()
     }

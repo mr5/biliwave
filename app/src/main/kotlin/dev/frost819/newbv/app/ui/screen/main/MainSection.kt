@@ -22,7 +22,7 @@ internal enum class MainSection(
     Live("直播", LeftNaviItem.Live, tabId = "live"),
     Popular("热门", LeftNaviItem.Home, HomeTopNavItem.Popular, "popular"),
     Dynamics("动态", LeftNaviItem.Home, HomeTopNavItem.Dynamics, "dynamics"),
-    Cinema("影视", LeftNaviItem.PGC, tabId = "cinema"),
+    Cinema("影视", LeftNaviItem.PGC, tabId = "cinema", pgcType = PgcType.Movie),
     Personal("我的", LeftNaviItem.Personal, tabId = "personal"),
     Search("搜索", LeftNaviItem.Search, tabId = "search"),
     Anime("番剧", LeftNaviItem.PGC, tabId = "anime", pgcType = PgcType.Anime),

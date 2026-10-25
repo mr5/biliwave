@@ -25,10 +25,12 @@ import java.util.UUID
  *
  * @param context 应用 Context（用于获取文件目录和包信息）
  * @param authToken Worker 认证 token（为空则不上传）
+ * @param enabledProvider 可选实时授权读取器；配置后每次上传检查均读取最新用户选择
  */
 class CrashUploader(
     private val context: Context,
     private val authToken: String,
+    private val enabledProvider: (() -> Boolean)? = null,
 ) {
     private val logger = Loggers.get("CrashUploader")
 
@@ -66,7 +68,7 @@ class CrashUploader(
         throwable: Throwable,
         logcatText: String,
     ) {
-        if (!enabled || authToken.isBlank()) return
+        if (!canUpload()) return
 
         val json = buildCrashJson(deviceInfo, thread, throwable, logcatText)
         val jsonFile = saveJsonFile(json)
@@ -86,7 +88,7 @@ class CrashUploader(
      * 逐个上传，成功后删除。
      */
     fun uploadPendingCrashLogs() {
-        if (!enabled || authToken.isBlank()) return
+        if (!canUpload()) return
 
         val logDir = File(context.filesDir, CrashHandler.LOG_DIR)
         val jsonFiles =
@@ -115,7 +117,7 @@ class CrashUploader(
     /**
      * 构建 CrashUploader 是否可用（enabled + token 非空）。
      */
-    fun canUpload(): Boolean = enabled && authToken.isNotBlank()
+    fun canUpload(): Boolean = (enabledProvider?.invoke() ?: enabled) && authToken.isNotBlank()
 
     // -----------------------------------------------------------------------
     // JSON 构建
@@ -198,6 +200,8 @@ class CrashUploader(
      * @return 是否上传成功
      */
     private fun uploadJson(json: String): Boolean {
+        // Re-check every queued request after a settings change, not only at process startup.
+        if (!canUpload()) return false
         var connection: HttpURLConnection? = null
         return try {
             val url = URL("$WORKER_URL$UPLOAD_PATH")

@@ -100,7 +100,7 @@ class PlaybackSpeedSettingsTest {
     }
 
     private fun openCommonSpeeds() {
-        press("默认分辨率", Key.DirectionDown, 6)
+        press("默认分辨率", Key.DirectionDown, 5)
         awaitFocus("常用倍速")
         press("常用倍速", Key.DirectionCenter)
         awaitFocus("0.5x")
@@ -109,7 +109,7 @@ class PlaybackSpeedSettingsTest {
     @Test
     fun defaultSpeedIncludesPointSevenFiveWithoutChangingCommonList() {
         openPlayback()
-        press("默认分辨率", Key.DirectionDown, 5)
+        press("默认分辨率", Key.DirectionDown, 4)
         awaitFocus("默认播放速度")
         press("默认播放速度", Key.DirectionCenter)
         awaitFocus("1x", withinDialog = true)
@@ -154,15 +154,15 @@ class PlaybackSpeedSettingsTest {
     @Test
     fun memorySwitchPersistsBothDirectionsAndOriginalShortcutEntryIsStillReachable() {
         openPlayback()
-        press("默认分辨率", Key.DirectionDown, 7)
-        awaitFocus("记录上次倍速设置")
-        press("记录上次倍速设置", Key.DirectionCenter)
+        press("默认分辨率", Key.DirectionDown, 6)
+        awaitFocus("沿用上次播放倍速")
+        press("沿用上次播放倍速", Key.DirectionCenter)
         rule.runOnIdle { assertThat(Prefs.rememberPlaySpeed).isTrue() }
         preferences.assertStored(booleanPreferencesKey("remember_play_speed"), true)
-        press("记录上次倍速设置", Key.DirectionCenter)
+        press("沿用上次播放倍速", Key.DirectionCenter)
         rule.runOnIdle { assertThat(Prefs.rememberPlaySpeed).isFalse() }
         preferences.assertStored(booleanPreferencesKey("remember_play_speed"), false)
-        press("记录上次倍速设置", Key.DirectionDown, 2)
+        press("沿用上次播放倍速", Key.DirectionDown)
         awaitFocus("自定义播放快捷键")
         rule.onNodeWithText("自定义播放快捷键").assertIsDisplayed()
     }

@@ -1170,6 +1170,35 @@ class PlayerViewModelTest {
             }
         }
 
+    @Test
+    fun `automatic countdown reports remaining seconds and cancellation clears it without switching`() =
+        runPlayerTest {
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayNext
+            every { Prefs.continuousRecommendations } returns false
+            every { videoInfoRepository.videoList } returns
+                MutableStateFlow(listOf(VideoListItem(10, 111, title = "P1"), VideoListItem(10, 222, title = "P2")))
+            updateUiState { it.copy(aid = 10, cid = 111) }
+            viewModel.checkAndPlayNext()
+            runCurrent()
+            assertThat(viewModel.uiState.value.playNextCountdownSeconds).isEqualTo(5)
+            advanceTimeBy(999L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.playNextCountdownSeconds).isEqualTo(5)
+            advanceTimeBy(1L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.playNextCountdownSeconds).isEqualTo(4)
+            advanceTimeBy(3_000L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.playNextCountdownSeconds).isEqualTo(1)
+            viewModel.cancelPlayNext()
+            assertThat(viewModel.uiState.value.playNextCountdownSeconds).isNull()
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+            advanceTimeBy(2_000L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.cid).isEqualTo(111L)
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+        }
+
     // ── cancelPlayNext test ───────────────────────────────────
 
     @Test

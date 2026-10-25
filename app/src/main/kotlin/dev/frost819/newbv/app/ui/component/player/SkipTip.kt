@@ -50,6 +50,7 @@ import dev.frost819.newbv.core.theme.BVTheme
  * @param showBackToStart 是否显示"回到开头"提示
  * @param showSkipToNextEp 是否显示"跳下集"提示
  * @param showPreviewTip 是否显示"试看"提示
+ * @param playNextCountdownSeconds 连播剩余秒数；0 表示正在加载下一条
  * @param shortcutTipText 最近一次快捷键提示文本，为 null 时不显示
  */
 @Composable
@@ -59,6 +60,7 @@ fun SkipTips(
     showSkipToNextEp: Boolean,
     showPreviewTip: Boolean,
     shortcutTipText: String? = null,
+    playNextCountdownSeconds: Int? = null,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -75,7 +77,12 @@ fun SkipTips(
             )
             PlayerTip(
                 show = showSkipToNextEp,
-                text = "播放结束，即将播放下一集",
+                text =
+                    when {
+                        playNextCountdownSeconds == 0 -> "正在加载下一个视频…"
+                        playNextCountdownSeconds != null -> "$playNextCountdownSeconds 秒后自动播放下一个视频"
+                        else -> "播放结束，即将播放下一个视频"
+                    },
                 icon = Icons.Outlined.SkipNext,
             )
             PlayerTip(

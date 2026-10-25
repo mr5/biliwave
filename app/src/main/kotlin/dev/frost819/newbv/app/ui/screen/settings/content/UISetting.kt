@@ -82,26 +82,32 @@ fun UISetting(
         )
         SettingListItem(
             title = "启动页",
-            supportText = "当前：${selectedLeftNavItem.displayName}",
+            supportText = "重启应用后打开${selectedLeftNavItem.displayName}；入口隐藏时转到可见页面",
             onClick = { showStartupPageDialog = true },
         )
         SettingListItem(
             title = "首页置顶 Tab",
-            supportText = "当前：${selectedFirstHomeTopNavItem.displayName}",
+            supportText = "${selectedFirstHomeTopNavItem.displayName}优先；仅调整推荐、热门、动态的顺序，不取消隐藏",
             onClick = { showHomepageDialog = true },
         )
         SettingListItem(
             title = "个人页置顶 Tab",
-            supportText = "当前：${selectedFirstPersonalTopNavItem.displayName}",
+            supportText = "重启应用后默认打开${selectedFirstPersonalTopNavItem.displayName}；快捷入口可指定其他栏目",
             onClick = { showPersonalPageDialog = true },
         )
-        SettingSectionTitle("外观设置")
+        SettingListItem(
+            modifier = Modifier.testTag("settings_tab_configuration"),
+            title = "Tab 配置",
+            supportText = "全局导航入口的显隐与组内排序",
+            onClick = onNavigateToTabConfiguration,
+        )
         SettingSwitchListItem(
             title = "Tab 图标",
             supportText = "",
             checked = appearance.showTabIcons,
             onCheckedChange = { Prefs.showTabIcons = it },
         )
+        SettingSectionTitle("外观与显示")
         SettingSwitchListItem(
             title = "减少动画效果",
             supportText = "减少页面转场和导航 / 卡片缩放，不改变播放速度",
@@ -114,21 +120,24 @@ fun UISetting(
             onClick = { showThemeDialog = true },
         )
         SettingListItem(
-            modifier = Modifier.testTag("settings_tab_configuration"),
-            title = "Tab 配置",
-            supportText = "",
-            onClick = onNavigateToTabConfiguration,
+            title = "界面缩放",
+            supportText = "当前：$density",
+            onClick = {
+                dialogDensity = density
+                showDensityDialog = true
+            },
         )
-        SettingSectionTitle("播放器界面")
+        SettingSectionTitle("浏览行为")
         SettingSwitchListItem(
             title = "显示视频详情",
-            supportText = "点击卡片时先进入详情页而非直接播放",
+            supportText = "普通视频卡片先打开详情；番剧卡片和详情操作始终打开详情",
             checked = showVideoInfo,
             onCheckedChange = {
                 showVideoInfo = it
                 Prefs.showVideoInfo = it
             },
         )
+        SettingSectionTitle("播放器界面")
         SettingSwitchListItem(
             title = "常显进度条",
             supportText = "播放器底部常驻迷你进度条",
@@ -136,14 +145,6 @@ fun UISetting(
             onCheckedChange = {
                 showPersistentSeek = it
                 Prefs.showPersistentSeek = it
-            },
-        )
-        SettingListItem(
-            title = "界面缩放",
-            supportText = "当前：$density",
-            onClick = {
-                dialogDensity = density
-                showDensityDialog = true
             },
         )
     }

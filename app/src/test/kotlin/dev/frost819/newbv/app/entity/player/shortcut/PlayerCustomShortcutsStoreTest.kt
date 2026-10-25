@@ -64,6 +64,19 @@ class PlayerCustomShortcutsStoreTest {
     }
 
     @Test
+    fun `default store leaves vertical navigation unbound and explicit legacy mappings survive`() {
+        assertThat(PlayerCustomShortcutsStore.getByKey()).doesNotContainKey(KeyEvent.KEYCODE_DPAD_UP)
+        assertThat(PlayerCustomShortcutsStore.getByKey()).doesNotContainKey(KeyEvent.KEYCODE_DPAD_DOWN)
+
+        // 旧数组格式中明确保存的上下键动作仍属于用户配置，不迁移为新的默认动作。
+        Prefs.playerCustomShortcuts =
+            """[{"k":19,"a":"open_settings","p":{}},{"k":20,"a":"toggle_danmaku","p":{}}]"""
+        val mappings = PlayerCustomShortcutsStore.getByKey()
+        assertThat(mappings[KeyEvent.KEYCODE_DPAD_UP]?.action).isEqualTo(PlayerCustomShortcutAction.OpenSettings)
+        assertThat(mappings[KeyEvent.KEYCODE_DPAD_DOWN]?.action).isEqualTo(PlayerCustomShortcutAction.ToggleDanmaku)
+    }
+
+    @Test
     fun `save persists shortcuts and returns normalized list`() {
         val shortcuts =
             listOf(

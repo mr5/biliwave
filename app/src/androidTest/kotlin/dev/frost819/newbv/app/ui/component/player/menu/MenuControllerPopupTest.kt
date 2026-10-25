@@ -247,13 +247,14 @@ class MenuControllerPopupTest {
     }
 
     @Test
-    fun complete_settings_keep_original_advanced_danmaku_and_picture_entries() {
+    fun complete_settings_keep_one_full_danmaku_entry_and_picture_entries() {
         setMenu(allSettings = true)
-        listOf("播放速度", "画质", "弹幕", "字幕", "高级弹幕").forEach {
+        listOf("播放速度", "画质", "弹幕", "字幕").forEach {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
-        composeRule.onNodeWithText("高级弹幕").performClick()
-        listOf("大小精调", "透明度", "速度", "区域").forEach {
+        composeRule.onNodeWithText("高级弹幕").assertDoesNotExist()
+        composeRule.onNodeWithText("弹幕").performClick()
+        listOf("样式", "屏蔽", "防遮挡", "显示范围", "大小精调", "弹幕滚动速度").forEach {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
         composeRule.onNodeWithText("大小精调").performKeyInput { pressKey(Key.Back) }

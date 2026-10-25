@@ -82,22 +82,21 @@ fun StorageSetting(modifier: Modifier = Modifier) {
         }
     }
 
+    val thresholdLabel =
+        if (cacheThreshold == CacheManager.THRESHOLD_UNLIMITED) "无限制" else "$cacheThreshold MB"
+
     SettingsColumn(modifier) {
         SettingSectionTitle("缓存管理")
         SettingListItem(
             title = "缓存上限",
             supportText =
-                "当前：" +
-                    if (cacheThreshold == CacheManager.THRESHOLD_UNLIMITED) {
-                        "无限制"
-                    } else {
-                        "$cacheThreshold MB"
-                    },
+                "当前：$thresholdLabel · 图片磁盘缓存容量策略需重启应用生效；" +
+                    "修改上限后会按当前自动清理设置立即检查缓存",
             onClick = { showThresholdDialog = true },
         )
         SettingSwitchListItem(
             title = "自动清空缓存",
-            supportText = "开启后缓存超过阈值时自动清理",
+            supportText = "开启后缓存超过上限时自动清理；图片磁盘缓存容量策略需重启应用生效",
             checked = autoCleanEnabled,
             onCheckedChange = {
                 autoCleanEnabled = it

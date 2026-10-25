@@ -25,7 +25,6 @@ import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
 import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.displayName
-import dev.frost819.newbv.data.datastore.ActionAfterPlay
 import dev.frost819.newbv.data.datastore.Audio
 import dev.frost819.newbv.data.datastore.PlaySpeed
 import dev.frost819.newbv.data.datastore.PlaybackSettingsSnapshot
@@ -40,7 +39,7 @@ import kotlinx.coroutines.launch
 /**
  * 音视频设置页。
  *
- * 画质/编码/音轨/倍速/播放结束动作/快捷键/软解/FFmpeg 音频。
+ * 画质、编码、音质、倍速、快捷键和播放器高级设置。
  */
 @Composable
 fun AudioVideoSetting(modifier: Modifier = Modifier) {
@@ -58,7 +57,7 @@ internal fun AudioVideoSettingsContent(
     var showVideoCodecDialog by remember { mutableStateOf(false) }
     var showPlaySpeedDialog by remember { mutableStateOf(false) }
     var showCommonSpeedsDialog by remember { mutableStateOf(false) }
-    var showActionAfterPlayDialog by remember { mutableStateOf(false) }
+    var showFrameRateLimitDialog by remember { mutableStateOf(false) }
     var showPlayerCustomShortcutsDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var resetPending by remember { mutableStateOf(false) }
@@ -76,17 +75,19 @@ internal fun AudioVideoSettingsContent(
     val selectedPlaySpeed = playback.defaultPlaySpeed
     val commonSpeeds = playback.commonPlaySpeeds
     val rememberPlaySpeed = playback.rememberPlaySpeed
-    val selectedActionAfterPlay = playback.actionAfterPlay
     val playerCustomShortcuts =
         remember(playback.playerCustomShortcuts) {
             PlayerCustomShortcutsCodec.parse(playback.playerCustomShortcuts)
         }
-    val enableFfmpegAudioRenderer = playback.enableFfmpegAudioRenderer
     val enableSoftwareVideoDecoder = playback.enableSoftwareVideoDecoder
     val showPlayerDebugInfo = playback.showPlayerDebugInfo
     val autoSelectCdn = playback.autoSelectCdn
-    val filterAbove60Fps = playback.filterAbove60Fps
-    val filterAbove30Fps = playback.filterAbove30Fps
+    val frameRateLimit =
+        when {
+            playback.filterAbove30Fps -> FrameRateLimit.Fps30
+            playback.filterAbove60Fps -> FrameRateLimit.Fps60
+            else -> FrameRateLimit.Unlimited
+        }
 
     LaunchedEffect(restoreEpoch) {
         if (restoreEpoch == 0) return@LaunchedEffect
@@ -116,26 +117,13 @@ internal fun AudioVideoSettingsContent(
             supportText = "当前：${selectedVideoCodec.displayName}",
             onClick = { showVideoCodecDialog = true },
         )
-        SettingSwitchListItem(
-            title = "过滤大于60帧的视频流",
-            supportText = "按已知 DASH 帧率过滤；未知帧率 / 试看流保留。下次加载或重试生效",
-            checked = filterAbove60Fps,
-            onCheckedChange = {
-                Prefs.filterAbove60Fps = it
-                playback = Prefs.playbackSettingsSnapshot()
-            },
-        )
-        SettingSwitchListItem(
-            title = "过滤大于30帧的视频流",
-            supportText = "旧设备卡顿时可尝试；双开按30帧。未知 / 试看保留，下次加载或重试生效",
-            checked = filterAbove30Fps,
-            onCheckedChange = {
-                Prefs.filterAbove30Fps = it
-                playback = Prefs.playbackSettingsSnapshot()
-            },
+        SettingListItem(
+            title = "帧率上限",
+            supportText = "${frameRateLimit.displayName}；按已知帧率过滤，未知帧率 / 试看流保留。下次加载或重试生效",
+            onClick = { showFrameRateLimitDialog = true },
         )
         SettingListItem(
-            title = "默认音频编码",
+            title = "默认音质",
             supportText = "当前：${selectedAudioCodec.displayName}",
             onClick = { showAudioCodecDialog = true },
         )
@@ -150,7 +138,7 @@ internal fun AudioVideoSettingsContent(
             onClick = { showCommonSpeedsDialog = true },
         )
         SettingSwitchListItem(
-            title = "记录上次倍速设置",
+            title = "沿用上次播放倍速",
             supportText = "新播放器使用上次选择的倍速；关闭后使用默认播放速度",
             checked = rememberPlaySpeed,
             onCheckedChange = {
@@ -158,12 +146,7 @@ internal fun AudioVideoSettingsContent(
                 playback = Prefs.playbackSettingsSnapshot()
             },
         )
-        SettingSectionTitle("连播与遥控器")
-        SettingListItem(
-            title = "播放结束动作",
-            supportText = "当前：${selectedActionAfterPlay.displayName}",
-            onClick = { showActionAfterPlayDialog = true },
-        )
+        SettingSectionTitle("遥控器")
         SettingListItem(
             title = "自定义播放快捷键",
             supportText = "当前：${playerCustomShortcuts.size} 个绑定",
@@ -172,19 +155,10 @@ internal fun AudioVideoSettingsContent(
         SettingSectionTitle("高级设置")
         SettingSwitchListItem(
             title = "软解视频",
-            supportText = "使用软件解码器（兼容性更好但性能较低）",
+            supportText = "点播优先使用软件解码器；无可用软件解码器时回退硬解，4K 性能可能降低",
             checked = enableSoftwareVideoDecoder,
             onCheckedChange = {
                 Prefs.enableSoftwareVideoDecoder = it
-                playback = Prefs.playbackSettingsSnapshot()
-            },
-        )
-        SettingSwitchListItem(
-            title = "FFmpeg 音频渲染",
-            supportText = "使用 FFmpeg 进行音频解码渲染",
-            checked = enableFfmpegAudioRenderer,
-            onCheckedChange = {
-                Prefs.enableFfmpegAudioRenderer = it
                 playback = Prefs.playbackSettingsSnapshot()
             },
         )
@@ -270,6 +244,20 @@ internal fun AudioVideoSettingsContent(
         )
     }
 
+    if (showFrameRateLimitDialog) {
+        OptionDialog(
+            options = FrameRateLimit.entries.toTypedArray(),
+            selectedOption = frameRateLimit,
+            onDismiss = { showFrameRateLimitDialog = false },
+            onSelect = {
+                Prefs.filterAbove60Fps = it.filterAbove60Fps
+                Prefs.filterAbove30Fps = it.filterAbove30Fps
+                playback = Prefs.playbackSettingsSnapshot()
+            },
+            getDisplayName = { it.displayName },
+        )
+    }
+
     if (showVideoCodecDialog) {
         OptionDialog(
             options = VideoCodec.entries.toTypedArray(),
@@ -320,23 +308,21 @@ internal fun AudioVideoSettingsContent(
         )
     }
 
-    if (showActionAfterPlayDialog) {
-        OptionDialog(
-            options = ActionAfterPlay.entries.toTypedArray(),
-            selectedOption = selectedActionAfterPlay,
-            onDismiss = { showActionAfterPlayDialog = false },
-            onSelect = {
-                Prefs.actionAfterPlay = it
-                playback = Prefs.playbackSettingsSnapshot()
-            },
-            getDisplayName = { it.displayName },
-        )
-    }
-
     if (showPlayerCustomShortcutsDialog) {
         PlayerCustomShortcutsDialog(
             onDismiss = { showPlayerCustomShortcutsDialog = false },
             onShortcutsChanged = { playback = Prefs.playbackSettingsSnapshot() },
         )
     }
+}
+
+/** 映射既有过滤标记；旧配置双开时按原消费逻辑展示 30fps。 */
+private enum class FrameRateLimit(
+    val displayName: String,
+    val filterAbove60Fps: Boolean,
+    val filterAbove30Fps: Boolean,
+) {
+    Unlimited("不限制", false, false),
+    Fps60("最高60fps", true, false),
+    Fps30("最高30fps", false, true),
 }

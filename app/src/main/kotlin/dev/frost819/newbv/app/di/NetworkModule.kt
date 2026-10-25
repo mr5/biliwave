@@ -33,6 +33,7 @@ import dev.frost819.newbv.biliapi.repositories.VideoPlayRepository
 import dev.frost819.newbv.core.interaction.InteractionTracker
 import dev.frost819.newbv.core.log.CrashHandler
 import dev.frost819.newbv.core.log.CrashUploader
+import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.db.dao.UserDao
 import dev.frost819.newbv.data.repository.AccountRepository
 import dev.frost819.newbv.data.repository.SearchHistoryRepository
@@ -68,7 +69,8 @@ object NetworkModule {
     @Singleton
     fun provideCrashUploader(
         @ApplicationContext context: Context,
-    ): CrashUploader = CrashUploader(context, BuildConfig.CRASH_REPORT_TOKEN)
+    ): CrashUploader =
+        CrashUploader(context, BuildConfig.CRASH_REPORT_TOKEN, enabledProvider = { Prefs.crashReportEnabled })
 
     /**
      * 提供 [CrashHandler] 单例。

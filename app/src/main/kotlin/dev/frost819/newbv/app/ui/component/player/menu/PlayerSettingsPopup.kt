@@ -253,7 +253,6 @@ internal fun PlayerSettingsPopup(
                     link("画质", SettingsPage.Picture),
                     link("弹幕", SettingsPage.Danmaku),
                     link("字幕", SettingsPage.Subtitle),
-                    link("高级弹幕", SettingsPage.AdvancedDanmaku),
                 )
             SettingsPage.Danmaku ->
                 listOf(

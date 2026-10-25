@@ -72,6 +72,16 @@ class MainSectionTest {
     }
 
     @Test
+    fun `anime and cinema explicitly select different pgc feeds including the saved cinema startup`() {
+        assertThat(MainSection.Anime.page).isEqualTo(LeftNaviItem.PGC)
+        assertThat(MainSection.Cinema.page).isEqualTo(LeftNaviItem.PGC)
+        assertThat(MainSection.Anime.pgcType).isEqualTo(PgcType.Anime)
+        assertThat(MainSection.Cinema.pgcType).isEqualTo(PgcType.Movie)
+        assertThat(MainSection.fromPreferences(LeftNaviItem.PGC, HomeTopNavItem.Recommend).pgcType)
+            .isEqualTo(PgcType.Movie)
+    }
+
+    @Test
     fun `hiding all tabs keeps real search and no unknown placeholder destination`() {
         val hidden = TabConfiguration(hidden = TabIds.all.toSet())
         assertThat(

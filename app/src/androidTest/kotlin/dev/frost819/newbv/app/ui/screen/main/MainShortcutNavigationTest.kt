@@ -247,6 +247,47 @@ class MainShortcutNavigationTest {
     }
 
     @Test
+    fun animeAndCinemaConfirmationSelectDifferentPgcTypesInTheSharedPageSlot() {
+        val requests = mutableListOf<PgcType>()
+        rule.setContent {
+            BVTheme(themeMode = ThemeMode.Dark, density = 2f, reduceMotion = true) {
+                var section by rememberSaveable { mutableStateOf(MainSection.Cinema) }
+                var serial by rememberSaveable { mutableStateOf(0L) }
+                val selected =
+                    rememberShortcutTabSelection(PgcType.Anime, section.pgcType, serial) { type, _ ->
+                        requests += type
+                    }
+                Column(Modifier.fillMaxSize()) {
+                    Text("入口分区：${selected.value.name}")
+                    FixtureButton("确认番剧入口") {
+                        section = MainSection.Anime
+                        serial++
+                    }
+                    FixtureButton("确认影视入口") {
+                        section = MainSection.Cinema
+                        serial++
+                    }
+                    FixtureButton("本地选择纪录片") { selected.value = PgcType.Documentary }
+                }
+            }
+        }
+        awaitDisplayedText("入口分区：Movie")
+        rule.onNodeWithText("确认番剧入口").performClick()
+        awaitDisplayedText("入口分区：Anime")
+        rule.onNodeWithText("确认影视入口").performClick()
+        awaitDisplayedText("入口分区：Movie")
+        rule.onNodeWithText("本地选择纪录片").performClick()
+        awaitDisplayedText("入口分区：Documentary")
+        rule.onNodeWithText("确认影视入口").performClick()
+        awaitDisplayedText("入口分区：Movie")
+        rule.runOnIdle {
+            assertThat(requests)
+                .containsExactly(PgcType.Movie, PgcType.Anime, PgcType.Movie, PgcType.Movie)
+                .inOrder()
+        }
+    }
+
+    @Test
     fun findMoviesOpensTheRealMovieIndexOnceAndBackKeepsTheOriginalMainSelection() {
         lateinit var nav: NavHostController
         val controls = mutableListOf<String>()

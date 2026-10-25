@@ -35,8 +35,8 @@ class SettingsMenuNavItemTest {
     @Test
     fun displayNames_knownValues() {
         assertThat(SettingsMenuNavItem.AudioVideo.displayName).isEqualTo("播放设置")
-        assertThat(SettingsMenuNavItem.UI.displayName).isEqualTo("界面设置")
-        assertThat(SettingsMenuNavItem.Other.displayName).isEqualTo("更多设置")
+        assertThat(SettingsMenuNavItem.UI.displayName).isEqualTo("界面与导航")
+        assertThat(SettingsMenuNavItem.Other.displayName).isEqualTo("接口与诊断")
         assertThat(SettingsMenuNavItem.Storage.displayName).isEqualTo("存储管理")
         assertThat(SettingsMenuNavItem.Info.displayName).isEqualTo("设备信息")
         assertThat(SettingsMenuNavItem.About.displayName).isEqualTo("关于")

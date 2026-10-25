@@ -14,7 +14,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dev.frost819.newbv.app.testutil.IsolatedPrefsFixture
 import dev.frost819.newbv.app.ui.screen.settings.content.AudioVideoSetting
@@ -28,7 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 真实音视频设置两项过滤的遥控切换、独立持久化与原有音频入口回归。 */
+/** 帧率上限的真实弹层、旧配置兼容、两标记持久化和音质入口回归。 */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class FrameRateFilterSettingsTest {
@@ -89,8 +88,7 @@ class FrameRateFilterSettingsTest {
         }
     }
 
-    @Test
-    fun switchesAreIndependentPersistedAndKeepTheOriginalAudioSettingsReachable() {
+    private fun openFrameRateLimit() {
         rule.setContent {
             BVTheme(themeMode = ThemeMode.Dark, density = 2f) {
                 SettingsBrowser { AudioVideoSetting() }
@@ -108,25 +106,56 @@ class FrameRateFilterSettingsTest {
         rule.onNodeWithTag("settings_category_AudioVideo").performKeyInput { pressKey(Key.DirectionCenter) }
         awaitFocus("默认分辨率")
         press("默认分辨率", Key.DirectionDown, 2)
-        awaitFocus("过滤大于60帧的视频流")
-        press("过滤大于60帧的视频流", Key.DirectionCenter)
-        assertStored(booleanPreferencesKey("filter_above_60_fps"), true)
-        press("过滤大于60帧的视频流", Key.DirectionDown)
-        awaitFocus("过滤大于30帧的视频流")
-        press("过滤大于30帧的视频流", Key.DirectionCenter)
-        assertStored(booleanPreferencesKey("filter_above_30_fps"), true)
-        rule.runOnIdle {
-            assertThat(Prefs.filterAbove60Fps).isTrue()
-            assertThat(Prefs.filterAbove30Fps).isTrue()
-        }
-        press("过滤大于30帧的视频流", Key.DirectionUp)
-        awaitFocus("过滤大于60帧的视频流")
-        press("过滤大于60帧的视频流", Key.DirectionCenter)
-        assertStored(booleanPreferencesKey("filter_above_60_fps"), false)
-        assertStored(booleanPreferencesKey("filter_above_30_fps"), true)
-        press("过滤大于60帧的视频流", Key.DirectionDown, 2)
-        awaitFocus("默认音频编码")
+        awaitFocus("帧率上限")
+    }
+
+    private fun assertFilters(
+        above60: Boolean,
+        above30: Boolean,
+    ) {
+        assertStored(booleanPreferencesKey("filter_above_60_fps"), above60)
+        assertStored(booleanPreferencesKey("filter_above_30_fps"), above30)
+    }
+
+    @Test
+    fun limitOptionsPersistExistingFlagsAndKeepAudioSettingsReachable() {
+        openFrameRateLimit()
+        press("帧率上限", Key.DirectionCenter)
+        awaitFocus("不限制")
+        press("不限制", Key.DirectionDown)
+        awaitFocus("最高60fps")
+        press("最高60fps", Key.DirectionCenter)
+        awaitFocus("帧率上限")
+        assertFilters(above60 = true, above30 = false)
+        press("帧率上限", Key.DirectionCenter)
+        awaitFocus("最高60fps")
+        press("最高60fps", Key.DirectionDown)
+        awaitFocus("最高30fps")
+        press("最高30fps", Key.DirectionCenter)
+        awaitFocus("帧率上限")
+        assertFilters(above60 = false, above30 = true)
+        press("帧率上限", Key.DirectionCenter)
+        awaitFocus("最高30fps")
+        press("最高30fps", Key.DirectionUp, 2)
+        awaitFocus("不限制")
+        press("不限制", Key.DirectionCenter)
+        awaitFocus("帧率上限")
+        assertFilters(above60 = false, above30 = false)
+        press("帧率上限", Key.DirectionDown)
+        awaitFocus("默认音质")
         pressBack()
         rule.onNodeWithTag("settings_category_AudioVideo").assertIsFocused()
+    }
+
+    @Test
+    fun legacyBothFlagsSelectThirtyAndOpeningDoesNotRewritePreferences() {
+        Prefs.filterAbove60Fps = true
+        Prefs.filterAbove30Fps = true
+        openFrameRateLimit()
+        press("帧率上限", Key.DirectionCenter)
+        awaitFocus("最高30fps")
+        pressBack()
+        awaitFocus("帧率上限")
+        assertFilters(above60 = true, above30 = true)
     }
 }

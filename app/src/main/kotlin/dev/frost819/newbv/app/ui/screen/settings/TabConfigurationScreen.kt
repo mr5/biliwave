@@ -299,7 +299,7 @@ internal fun TabConfigurationContent(
                     TabConfigurationRow(
                         id = "",
                         modifier = Modifier.testTag("tab_configuration_reset"),
-                        label = "恢复默认设置",
+                        label = "恢复 Tab 显隐与排序默认",
                         titleColor = Color(0xFFFFB2B2),
                         onClick = {
                             cancelDraft()

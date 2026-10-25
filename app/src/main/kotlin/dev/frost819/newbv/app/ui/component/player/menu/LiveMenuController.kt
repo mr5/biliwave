@@ -226,7 +226,6 @@ fun LiveMenuController(
                     link(LiveSettingsPage.Picture),
                     link(LiveSettingsPage.Line),
                     LiveOption("danmaku", "弹幕设置", submenu = true, onClick = { danmakuPage = 1 }),
-                    LiveOption("advanced", "高级弹幕", submenu = true, onClick = { danmakuPage = 2 }),
                     LiveOption(
                         "play",
                         "播放/暂停",

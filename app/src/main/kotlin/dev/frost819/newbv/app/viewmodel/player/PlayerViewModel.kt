@@ -1140,6 +1140,7 @@ class PlayerViewModel
                     onlineWatching = "",
                     showPreviewTip = false,
                     showSkipToNextEp = false,
+                    playNextCountdownSeconds = null,
                     showBackToStart = false,
                     shortcutTipText = null,
                     mediaProfileState =
@@ -1255,6 +1256,7 @@ class PlayerViewModel
                     isBuffering = true,
                     showBackToStart = false,
                     showSkipToNextEp = false,
+                    playNextCountdownSeconds = null,
                     showPreviewTip = false,
                 )
             }
@@ -2042,7 +2044,7 @@ class PlayerViewModel
             playNextCountdownJob = null
             automaticFinishJob?.cancel()
             automaticFinishJob = null
-            _uiState.update { it.copy(showSkipToNextEp = false) }
+            _uiState.update { it.copy(showSkipToNextEp = false, playNextCountdownSeconds = null) }
         }
 
         private fun finishAutomaticPlayback() {
@@ -2086,15 +2088,20 @@ class PlayerViewModel
             val action = Prefs.actionAfterPlay
             playNextCountdownJob =
                 viewModelScope.launch {
-                    _uiState.update { it.copy(showSkipToNextEp = true) }
+                    val countdownSeconds = (PlayerConstants.COUNTDOWN_DURATION_MS / 1_000L).toInt()
+                    _uiState.update { it.copy(showSkipToNextEp = true, playNextCountdownSeconds = countdownSeconds) }
                     try {
-                        delay(PlayerConstants.COUNTDOWN_DURATION_MS)
+                        for (remaining in countdownSeconds downTo 1) {
+                            _uiState.update { it.copy(playNextCountdownSeconds = remaining) }
+                            delay(1_000L)
+                        }
                         if (!automaticPlaybackIsCurrent(generation, identity, action)) return@launch
                         if (!continuousPlaybackOptions().allows(candidate.kind) ||
                             !candidateStillMatches(candidate)
                         ) {
                             return@launch
                         }
+                        _uiState.update { it.copy(playNextCountdownSeconds = 0) }
                         val resolution =
                             if (candidate is AutomaticCandidate.Related) {
                                 withTimeout(
@@ -2110,7 +2117,7 @@ class PlayerViewModel
                             return@launch
                         }
                         playNextCountdownJob = null
-                        _uiState.update { it.copy(showSkipToNextEp = false) }
+                        _uiState.update { it.copy(showSkipToNextEp = false, playNextCountdownSeconds = null) }
                         if (resolution != null) {
                             videoInfoRepository.updateVideoList(resolution.queue)
                             resolution.pgcSubType?.let { subType -> _uiState.update { it.copy(subType = subType) } }
@@ -2126,7 +2133,7 @@ class PlayerViewModel
                         reportAutomaticFailure(error, generation, identity, action)
                     } finally {
                         if (generation == automaticPlaybackGeneration) {
-                            _uiState.update { it.copy(showSkipToNextEp = false) }
+                            _uiState.update { it.copy(showSkipToNextEp = false, playNextCountdownSeconds = null) }
                         }
                     }
                 }

@@ -248,8 +248,8 @@ enum class SettingsMenuNavItem(
     val displayName: String,
 ) {
     AudioVideo("播放设置"),
-    UI("界面设置"),
-    Other("更多设置"),
+    UI("界面与导航"),
+    Other("接口与诊断"),
     Storage("存储管理"),
     Info("设备信息"),
     About("关于"),

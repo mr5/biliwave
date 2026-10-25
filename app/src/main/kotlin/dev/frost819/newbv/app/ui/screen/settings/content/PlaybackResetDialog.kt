@@ -77,14 +77,14 @@ internal fun PlaybackResetDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        "恢复本页播放设置默认？",
+                        "恢复播放设置默认？",
                         fontSize = 18.sp,
                         lineHeight = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                     )
                     Text(
-                        "将恢复画质、编码、帧率、倍速及记忆、播放结束动作、高级选项和自定义播放快捷键。" +
+                        "将恢复画质、编码、帧率、倍速及记忆、高级选项和自定义播放快捷键，并恢复连播设置页的播放结束动作。" +
                             "\n登录、观看记录、独立连播开关、弹幕和字幕保留。当前播放不会被重启。",
                         fontSize = 13.sp,
                         lineHeight = 19.sp,

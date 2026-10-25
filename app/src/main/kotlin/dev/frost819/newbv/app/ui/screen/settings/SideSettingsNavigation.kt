@@ -159,12 +159,7 @@ private fun SideSettingsButton(
 }
 
 private val SettingsMenuNavItem.sideLabel: String
-    get() =
-        when (this) {
-            SettingsMenuNavItem.UI -> "外观设置"
-            SettingsMenuNavItem.Other -> "其他"
-            else -> displayName
-        }
+    get() = displayName
 
 private val SettingsMenuNavItem.sideIcon: ImageVector
     get() =

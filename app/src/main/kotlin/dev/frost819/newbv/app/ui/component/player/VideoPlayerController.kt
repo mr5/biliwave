@@ -422,6 +422,21 @@ fun VideoPlayerController(
 
         // 覆盖层未打开时的按键（KeyUp 已被顶层过滤，此处均为 KeyDown）
         if (!showClickableControllers) {
+            if (
+                handlePlayerVerticalKey(
+                    key = event.key,
+                    onShowControlBar = { showInfoSeekController = true },
+                    onShowDetails = {
+                        when {
+                            uiState.videoList.isNotEmpty() -> openEpisodeSheet()
+                            !isPgc -> openInfoSheet()
+                            else -> showInfoSeekController = true
+                        }
+                    },
+                )
+            ) {
+                return true
+            }
             when (event.key) {
                 in confirmKeys -> {
                     if (event.type == KeyEventType.KeyDown) {
@@ -437,20 +452,6 @@ fun VideoPlayerController(
                         }
                         return true
                     }
-                }
-
-                Key.DirectionUp -> {
-                    when {
-                        uiState.videoList.isNotEmpty() -> openEpisodeSheet()
-                        !isPgc -> openInfoSheet()
-                        else -> showInfoSeekController = true
-                    }
-                    return true
-                }
-
-                Key.DirectionDown -> {
-                    showInfoSeekController = true
-                    return true
                 }
 
                 Key.DirectionLeft, Key.MediaRewind -> {
@@ -603,6 +604,7 @@ fun VideoPlayerController(
             SkipTips(
                 showBackToStart = uiState.showBackToStart,
                 showSkipToNextEp = uiState.showSkipToNextEp,
+                playNextCountdownSeconds = uiState.playNextCountdownSeconds,
                 showPreviewTip = uiState.showPreviewTip,
                 shortcutTipText = uiState.shortcutTipText,
             )

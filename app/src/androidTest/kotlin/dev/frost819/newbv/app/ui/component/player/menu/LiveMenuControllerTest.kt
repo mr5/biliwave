@@ -241,13 +241,14 @@ class LiveMenuControllerTest {
     }
 
     @Test
-    fun advanced_danmaku_uses_existing_video_popup_and_real_speed_action() {
+    fun shared_danmaku_uses_existing_video_popup_and_real_speed_action() {
         val actions = mutableListOf<String>()
         setContent(onAction = { actions += it })
-        composeRule.onNodeWithText("高级弹幕").performClick()
+        composeRule.onNodeWithText("高级弹幕").assertDoesNotExist()
+        composeRule.onNodeWithText("弹幕设置").performClick()
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
         composeRule.onNodeWithText("大小精调").assertIsDisplayed()
-        composeRule.onNodeWithText("速度").performClick()
+        composeRule.onNodeWithText("弹幕滚动速度").performClick()
         composeRule.onNodeWithText("增加").performClick()
         assertThat(actions.any { "SetSpeedFactor" in it }).isTrue()
         composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.Menu) }

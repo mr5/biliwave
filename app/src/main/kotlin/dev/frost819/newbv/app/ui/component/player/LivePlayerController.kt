@@ -177,6 +177,18 @@ fun LivePlayerController(
         }
 
         if (!showClickableControllers) {
+            if (
+                handlePlayerVerticalKey(
+                    key = event.key,
+                    onShowControlBar = { showInfoController = true },
+                    onShowDetails = {
+                        selectedMenu = LivePlayerMenuNavItem.Information
+                        showMenuController = true
+                    },
+                )
+            ) {
+                return true
+            }
             when (event.key) {
                 in confirmKeys -> {
                     if (event.type == KeyEventType.KeyDown) {
@@ -189,12 +201,6 @@ fun LivePlayerController(
                         onPlayPause()
                         return true
                     }
-                }
-
-                Key.DirectionDown -> {
-                    if (event.type == KeyEventType.KeyUp) return true
-                    showInfoController = true
-                    return true
                 }
             }
         }
