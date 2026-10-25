@@ -50,6 +50,7 @@ class RelatedVideoGrpcTest {
         assertThat(related.epid).isNull()
         assertThat(related.view).isEqualTo(100000)
         assertThat(related.danmaku).isEqualTo(500)
+        assertThat(related.pubdate).isNull()
     }
 
     @Test

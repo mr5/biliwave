@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -382,7 +381,7 @@ private fun CardCover(
  * 卡片信息区域。
  *
  * 圆形创作者头像旁展示标题与 UP 主名，缺失头像时使用身份图标。
- * 普通卡片的发布时间保留在无障碍描述中；作者空间关闭头像时将真实日期显示在名字旁。
+ * 有发布时间时在 UP 主名旁显示日期，长作者名省略以保留日期。
  */
 @Composable
 private fun CardInfo(
@@ -429,40 +428,26 @@ private fun CardInfo(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (showCreatorAvatar) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
                 Text(
-                    modifier =
-                        Modifier.semantics {
-                            if (!pubTime.isNullOrBlank()) stateDescription = pubTime
-                        },
                     text = upName,
+                    modifier = Modifier.weight(1f, fill = false),
                     style = BVTypography.videoCreator,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
                 )
-            } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
+                if (!pubTime.isNullOrBlank()) {
                     Text(
-                        text = upName,
-                        modifier = Modifier.weight(1f, fill = false),
+                        text = pubTime,
+                        modifier = Modifier.testTag("video_creator_date"),
                         style = BVTypography.videoCreator,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
                     )
-                    if (!pubTime.isNullOrBlank()) {
-                        Text(
-                            text = pubTime,
-                            modifier = Modifier.testTag("video_creator_date"),
-                            style = BVTypography.videoCreator,
-                            maxLines = 1,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
-                        )
-                    }
                 }
             }
         }

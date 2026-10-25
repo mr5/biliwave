@@ -37,6 +37,7 @@ import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
+import dev.frost819.newbv.biliapi.http.util.toSmartDate
 import dev.frost819.newbv.data.datastore.LeftNaviItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -148,6 +149,7 @@ fun FavoriteScreen(
                             upName = item.upper.name,
                             upMid = item.upper.mid,
                             upAvatar = item.upper.face,
+                            pubTime = item.pubtime.toSmartDate(),
                         )
                     }
                 SmallVideoCard(

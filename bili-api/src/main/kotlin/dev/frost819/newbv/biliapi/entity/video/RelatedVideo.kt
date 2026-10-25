@@ -14,6 +14,8 @@ data class RelatedVideo(
     val epid: Int?,
     val view: Int,
     val danmaku: Int,
+    /** 稿件发布时间（秒）；接口未提供时保持 null。 */
+    val pubdate: Long? = null,
 ) {
     companion object {
         fun fromRelate(relate: bilibili.app.view.v1.Relate): RelatedVideo {
@@ -47,6 +49,7 @@ data class RelatedVideo(
                 epid = epId,
                 view = relate.stat.view,
                 danmaku = relate.stat.danmaku,
+                pubdate = relate.pubdate.takeIf { it > 0 }?.toLong(),
             )
         }
     }

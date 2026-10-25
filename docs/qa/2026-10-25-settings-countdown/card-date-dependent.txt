@@ -1,0 +1,101 @@
+> Task :buildSrc:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :buildSrc:compileKotlin UP-TO-DATE
+> Task :buildSrc:compileJava NO-SOURCE
+> Task :buildSrc:compileGroovy NO-SOURCE
+> Task :buildSrc:pluginDescriptors UP-TO-DATE
+> Task :buildSrc:processResources NO-SOURCE
+> Task :buildSrc:classes UP-TO-DATE
+> Task :buildSrc:jar UP-TO-DATE
+> Task :data:preBuild UP-TO-DATE
+> Task :data:preDebugBuild UP-TO-DATE
+> Task :core:preBuild UP-TO-DATE
+> Task :bili-api:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :bili-api-grpc:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:preDebugBuild UP-TO-DATE
+> Task :bili-api-grpc:protobufDummy UP-TO-DATE
+> Task :bili-api:processResources NO-SOURCE
+> Task :core:generateDebugBuildConfig UP-TO-DATE
+> Task :data:generateDebugBuildConfig UP-TO-DATE
+> Task :core:generateDebugResources UP-TO-DATE
+> Task :data:generateDebugResources UP-TO-DATE
+> Task :core:packageDebugResources UP-TO-DATE
+> Task :data:packageDebugResources UP-TO-DATE
+> Task :data:processDebugNavigationResources UP-TO-DATE
+> Task :core:processDebugNavigationResources UP-TO-DATE
+> Task :data:parseDebugLocalResources UP-TO-DATE
+> Task :core:parseDebugLocalResources UP-TO-DATE
+> Task :data:generateDebugRFile UP-TO-DATE
+> Task :core:generateDebugRFile UP-TO-DATE
+> Task :bili-api-grpc:extractIncludeProto UP-TO-DATE
+> Task :bili-api-grpc:extractProto UP-TO-DATE
+> Task :bili-api-grpc:generateProto UP-TO-DATE
+> Task :data:javaPreCompileDebug UP-TO-DATE
+> Task :data:generateDebugUnitTestAssets UP-TO-DATE
+> Task :data:generateDebugAssets UP-TO-DATE
+> Task :data:mergeDebugAssets UP-TO-DATE
+> Task :data:preDebugUnitTestBuild UP-TO-DATE
+> Task :bili-api-grpc:compileKotlin UP-TO-DATE
+> Task :bili-api-grpc:compileJava UP-TO-DATE
+> Task :bili-api-grpc:processResources UP-TO-DATE
+> Task :bili-api-grpc:classes UP-TO-DATE
+> Task :bili-api-grpc:jar UP-TO-DATE
+> Task :core:compileDebugKotlin UP-TO-DATE
+> Task :core:javaPreCompileDebug UP-TO-DATE
+> Task :core:compileDebugJavaWithJavac UP-TO-DATE
+> Task :core:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :core:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :core:preDebugUnitTestBuild UP-TO-DATE
+> Task :data:mergeDebugUnitTestAssets UP-TO-DATE
+> Task :data:writeDebugAarMetadata UP-TO-DATE
+> Task :bili-api:compileKotlin UP-TO-DATE
+> Task :bili-api:compileJava NO-SOURCE
+> Task :bili-api:classes UP-TO-DATE
+> Task :data:checkDebugUnitTestAarMetadata UP-TO-DATE
+> Task :bili-api:jar UP-TO-DATE
+> Task :data:mapDebugSourceSetPaths UP-TO-DATE
+> Task :core:generateDebugUnitTestStubRFile UP-TO-DATE
+> Task :data:kspDebugKotlin UP-TO-DATE
+> Task :core:compileDebugUnitTestKotlin UP-TO-DATE
+> Task :core:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :data:compileDebugKotlin UP-TO-DATE
+> Task :core:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :core:processDebugJavaRes UP-TO-DATE
+> Task :data:compileDebugJavaWithJavac UP-TO-DATE
+> Task :core:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :data:transformDebugClassesWithAsm UP-TO-DATE
+> Task :data:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :data:compileDebugLibraryResources UP-TO-DATE
+> Task :data:mapDebugUnitTestSourceSetPaths UP-TO-DATE
+> Task :data:generateDebugUnitTestResources UP-TO-DATE
+> Task :core:testDebugUnitTest UP-TO-DATE
+> Task :data:mergeDebugUnitTestResources UP-TO-DATE
+> Task :data:extractDeepLinksDebug UP-TO-DATE
+> Task :data:processDebugManifest UP-TO-DATE
+> Task :data:processDebugUnitTestManifest UP-TO-DATE
+> Task :data:processDebugUnitTestResources UP-TO-DATE
+> Task :data:packageDebugUnitTestForUnitTest UP-TO-DATE
+> Task :data:generateDebugUnitTestConfig UP-TO-DATE
+> Task :data:processDebugJavaRes UP-TO-DATE
+> Task :data:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :data:kspDebugUnitTestKotlin SKIPPED
+> Task :data:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :data:compileDebugUnitTestKotlin
+> Task :data:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :data:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :data:hiltCollectClassesDebugUnitTest
+> Task :data:hiltAggregateDepsDebugUnitTest UP-TO-DATE
+> Task :data:hiltJavaCompileDebugUnitTest NO-SOURCE
+> Task :data:transformDebugUnitTestClassesWithAsm
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+> Task :data:testDebugUnitTest
+
+[Incubating] Problems report is available at: file:///Users/devin/opt/private/biliwave/newBV/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 6s
+64 actionable tasks: 3 executed, 61 up-to-date

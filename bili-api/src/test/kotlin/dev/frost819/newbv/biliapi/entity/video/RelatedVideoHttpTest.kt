@@ -35,6 +35,14 @@ class RelatedVideoHttpTest {
         assertThat(related.epid).isNull()
     }
 
+    @Test
+    fun `http publication timestamp is retained and invalid timestamp stays absent`() {
+        val info = json.decodeFromString<RelatedVideoInfo>(REAL_RELATED_ITEM)
+
+        assertThat(RelatedVideo.fromRelate(info).pubdate).isEqualTo(1761907200L)
+        assertThat(RelatedVideo.fromRelate(info.copy(pubdate = 0)).pubdate).isNull()
+    }
+
     private companion object {
         /**
          * 真实 `Related` 条目（aid=115467863852754），仅追加了 OGV 条目的 `redirect_url` 字段。

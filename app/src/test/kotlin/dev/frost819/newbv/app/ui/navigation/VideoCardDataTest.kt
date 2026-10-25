@@ -5,6 +5,7 @@ import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
 import dev.frost819.newbv.app.ui.component.videocard.isPgc
 import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
+import dev.frost819.newbv.biliapi.http.util.toSmartDate
 import org.junit.jupiter.api.Test
 
 /**
@@ -49,6 +50,16 @@ class VideoCardDataTest {
         val source = related(epid = null, jumpToSeason = false).copy(author = Author(1L, "UP", ""))
 
         assertThat(VideoCardData.fromRelatedVideo(source).upAvatar).isNull()
+    }
+
+    @Test
+    fun `related publication date reaches card and missing date stays absent`() {
+        val source = related(epid = null, jumpToSeason = false)
+        val timestamp = 1761907200L
+
+        assertThat(VideoCardData.fromRelatedVideo(source.copy(pubdate = timestamp)).pubTime)
+            .isEqualTo(timestamp.toSmartDate())
+        assertThat(VideoCardData.fromRelatedVideo(source).pubTime).isNull()
     }
 
     private fun videoCard(epid: Int?): VideoCardData =

@@ -166,6 +166,49 @@ class SmallVideoCardTest {
         assertThat(layouts.single().hasVisualOverflow).isTrue()
     }
 
+    @Test
+    fun publication_date_follows_creator_on_regular_card_without_overflow() {
+        val creator = "这是一个很长很长的作者名称用来验证日期完整显示"
+        setContent {
+            Box(modifier = Modifier.width(180.dp)) {
+                SmallVideoCard(data = fakeData.copy(upName = creator), onClick = {})
+            }
+        }
+
+        val date = composeRule.onNodeWithTag("video_creator_date")
+        date.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        date.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertThat(layouts.single().hasVisualOverflow).isFalse()
+        assertThat(date.fetchSemanticsNode().boundsInRoot.left)
+            .isAtLeast(
+                composeRule
+                    .onNodeWithText(creator)
+                    .fetchSemanticsNode()
+                    .boundsInRoot.right,
+            )
+    }
+
+    @Test
+    fun absent_publication_date_is_not_rendered() {
+        setContent {
+            SmallVideoCard(data = fakeData.copy(pubTime = null), onClick = {})
+        }
+
+        composeRule.onNodeWithTag("video_creator_date").assertDoesNotExist()
+    }
+
+    @Test
+    fun publication_date_remains_visible_when_creator_avatar_is_hidden() {
+        setContent {
+            Box(modifier = Modifier.width(180.dp)) {
+                SmallVideoCard(data = fakeData, onClick = {}, showCreatorAvatar = false)
+            }
+        }
+
+        composeRule.onNodeWithTag("video_creator_date").assertIsDisplayed()
+    }
+
     private fun assertCoverStatisticsDoNotOverflow() {
         val bounds =
             listOf("video_cover_play", "video_cover_danmaku", "video_cover_duration").map { tag ->
