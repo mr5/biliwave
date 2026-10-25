@@ -429,12 +429,13 @@ private fun CardInfo(
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     text = upName,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f),
                     style = BVTypography.videoCreator,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

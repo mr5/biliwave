@@ -2,6 +2,7 @@ package dev.frost819.newbv.biliapi.http.util
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
+import java.util.Calendar
 import java.util.TimeZone
 
 /**
@@ -49,6 +50,21 @@ class DateUtilTest {
         val ts = 946684800L
         val result = ts.toSmartDate(utc)
         assertThat(result).contains("2000年")
+    }
+
+    @Test
+    fun `current year date omits year while last year preserves it`() {
+        val currentYear = Calendar.getInstance(utc).get(Calendar.YEAR)
+
+        fun timestamp(year: Int) =
+            Calendar
+                .getInstance(utc)
+                .apply {
+                    clear()
+                    set(year, Calendar.JUNE, 15, 12, 0, 0)
+                }.timeInMillis
+        assertThat(timestamp(currentYear).toSmartDate(utc)).isEqualTo("6月15日")
+        assertThat(timestamp(currentYear - 1).toSmartDate(utc)).isEqualTo("${currentYear - 1}年6月15日")
     }
 
     @Test

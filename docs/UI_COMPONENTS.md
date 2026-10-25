@@ -95,3 +95,4 @@ python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
 发现页分类使用 `TopNav(animateTransitions = false)`：关闭默认滑动胶囊指示器和间距动画，既有分类背景即时切换；减少动画偏好同样关闭这两类动画。
 
 视频卡片作者行在作者名后显示已有真实发布日期，使用既有videoCreator字体角色。作者名可省略，日期保留可读宽度；缺日期时不显示占位，不使用观看/收藏时间冒充发布日期，也不为卡片逐条额外查询。
+日期固定右对齐，作者占剩余宽度并可省略；今年显示月日，非今年保留真实年份。

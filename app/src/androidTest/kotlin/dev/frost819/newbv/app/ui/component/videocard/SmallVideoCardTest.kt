@@ -76,6 +76,7 @@ class SmallVideoCardTest {
             }
         }
         composeRule.onNodeWithText("测试UP主").assertIsDisplayed()
+        assertPublicationDateAtTrailingEdge()
     }
 
     @Test
@@ -207,6 +208,21 @@ class SmallVideoCardTest {
         }
 
         composeRule.onNodeWithTag("video_creator_date").assertIsDisplayed()
+        assertPublicationDateAtTrailingEdge()
+    }
+
+    private fun assertPublicationDateAtTrailingEdge() {
+        val dateRight =
+            composeRule
+                .onNodeWithTag("video_creator_date")
+                .fetchSemanticsNode()
+                .boundsInRoot.right
+        val columnRight =
+            composeRule
+                .onNodeWithText("测试视频标题")
+                .fetchSemanticsNode()
+                .boundsInRoot.right
+        assertThat(dateRight).isWithin(1f).of(columnRight)
     }
 
     private fun assertCoverStatisticsDoNotOverflow() {
