@@ -306,11 +306,14 @@ internal fun SearchInputColumn(
             withFrameNanos { }
             if (inputFocused && !imeDismissRequested) {
                 keyboardController?.show()
-                // Hardware-keyboard TV settings can reject an implicit Compose show.
-                // A user pressing the keyboard action requests this editor's IME explicitly, once.
-                inputView.context
-                    .getSystemService(InputMethodManager::class.java)
-                    ?.showSoftInput(inputView, 0)
+                // Compose queues show/restartInput asynchronously. Sony Android 10 can
+                // reject a same-frame explicit show before that input connection exists.
+                withFrameNanos { }
+                if (inputFocused && !imeDismissRequested && inputView.hasWindowFocus()) {
+                    inputView.context
+                        .getSystemService(InputMethodManager::class.java)
+                        ?.showSoftInput(inputView, 0)
+                }
             }
         }
     }
