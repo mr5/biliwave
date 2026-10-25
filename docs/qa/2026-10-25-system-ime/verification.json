@@ -1,0 +1,13 @@
+{
+  "utc": "2026-10-25T13:23:30.182524+00:00",
+  "nativeTests": 23,
+  "iconTests": 4,
+  "uiAuditTests": 18,
+  "actualEmulatorImeCases": 2,
+  "sourceSha256": {
+    "app/src/main/kotlin/dev/frost819/newbv/app/ui/component/search/SoftKeyboard.kt": "8de6b5d92c37d76bc251a044f80216058fa21846c3cc1fdad16730ec8943edad",
+    "app/src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt": "67f768f2e784cc0209c2ce362d1c66d3662a88dbd96b219fa8f898beb4f255e5",
+    "app/src/main/kotlin/dev/frost819/newbv/app/ui/component/TvIcons.kt": "5128ddfce8f6cbeb6bc789b5dcf2bddbbb58c60e00937e770624e3665a719408",
+    "scripts/check_system_ime.py": "35298ca87bca3d2958e922ba749c72c7b8df1ac227d3290fd4082d351c05fe4f"
+  }
+}

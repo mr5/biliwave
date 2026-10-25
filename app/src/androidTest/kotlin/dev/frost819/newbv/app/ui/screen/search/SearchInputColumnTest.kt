@@ -566,6 +566,151 @@ class SearchInputColumnTest {
     }
 
     @Test
+    fun functionIconsExposeAccessibleLabels_whileCharacterKeysKeepText() {
+        composeRule.setContent {
+            MaterialTheme {
+                SearchInputColumn(
+                    focusRequester = remember { FocusRequester() },
+                    searchButtonModifier = Modifier,
+                    imeVisible = false,
+                    keyword = "",
+                    onKeywordChange = { 0L },
+                    onSearch = {},
+                    onPhoneInput = {},
+                )
+            }
+        }
+        val labels =
+            mapOf(
+                "clear" to "清空",
+                "delete" to "删除",
+                "space" to "空格",
+                "system" to "键盘",
+                "phone" to "手机",
+                "search" to "搜索",
+            )
+        for (prefix in listOf("keyboard", "keyboard_bottom")) {
+            labels.forEach { (action, label) ->
+                composeRule
+                    .onNodeWithTag("${prefix}_$action")
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(label)))
+                    .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+            }
+        }
+        composeRule.onNodeWithTag("keyboard_key_A").assertTextEquals("A")
+        composeRule.onNodeWithTag("keyboard_key_0").assertTextEquals("0")
+    }
+
+    @Test
+    fun systemActionsInBothRowsFocusEditorAndShowIme_withoutSubmittingOrEditing() {
+        var shows = 0
+        var searches = 0
+        var edits = 0
+        val keyboard =
+            object : SoftwareKeyboardController {
+                override fun show() {
+                    shows++
+                }
+
+                override fun hide() = Unit
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                MaterialTheme {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = "中文 原有内容",
+                        onKeywordChange = {
+                            edits++
+                            1L
+                        },
+                        onSearch = { searches++ },
+                        onPhoneInput = {},
+                    )
+                }
+            }
+        }
+        for (prefix in listOf("keyboard", "keyboard_bottom")) {
+            val space = composeRule.onNodeWithTag("${prefix}_space").fetchSemanticsNode().boundsInRoot
+            val system = composeRule.onNodeWithTag("${prefix}_system").fetchSemanticsNode().boundsInRoot
+            val phone = composeRule.onNodeWithTag("${prefix}_phone").fetchSemanticsNode().boundsInRoot
+            val search = composeRule.onNodeWithTag("${prefix}_search").fetchSemanticsNode().boundsInRoot
+            assertThat(space.right).isAtMost(system.left)
+            assertThat(system.right).isAtMost(phone.left)
+            assertThat(phone.right).isAtMost(search.left)
+            var before = 0
+            composeRule.runOnIdle { before = shows }
+            composeRule
+                .onNodeWithTag("${prefix}_system")
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            composeRule.onNodeWithTag("${prefix}_system").performKeyInput {
+                keyDown(Key.DirectionCenter)
+                keyUp(Key.DirectionCenter)
+            }
+            composeRule.onNodeWithTag("search_input").assertIsFocused().assertTextEquals("中文 原有内容")
+            composeRule.runOnIdle {
+                assertThat(shows).isGreaterThan(before)
+                assertThat(searches).isEqualTo(0)
+                assertThat(edits).isEqualTo(0)
+            }
+        }
+        composeRule.onNodeWithTag("keyboard_key_A").assertIsDisplayed()
+    }
+
+    @Test
+    fun ordinaryEditorFocusKeepsImeHidden_andSystemActionOpensAndReopensIt() {
+        var shows = 0
+        var hides = 0
+        var searches = 0
+        val keyboard =
+            object : SoftwareKeyboardController {
+                override fun show() {
+                    shows++
+                }
+
+                override fun hide() {
+                    hides++
+                }
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                MaterialTheme {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = "保留输入",
+                        onKeywordChange = { 0L },
+                        onSearch = { searches++ },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        var initialShows = 0
+        composeRule.runOnIdle { assertThat(shows).isEqualTo(0) }
+        // A semantics/touch action opens the IME without first moving editor focus.
+        composeRule.onNodeWithTag("keyboard_system").performClick()
+        composeRule.onNodeWithTag("search_input").assertIsFocused()
+        composeRule.runOnIdle {
+            assertThat(shows).isGreaterThan(0)
+            initialShows = shows
+            keyboard.hide()
+        }
+        // A repeated explicit action also reopens an IME hidden while the editor retained focus.
+        composeRule.onNodeWithTag("keyboard_system").performClick()
+        composeRule.onNodeWithTag("search_input").assertIsFocused().assertTextEquals("保留输入")
+        composeRule.runOnIdle {
+            assertThat(shows).isGreaterThan(initialShows)
+            assertThat(hides).isEqualTo(1)
+            assertThat(searches).isEqualTo(0)
+        }
+    }
+
+    @Test
     fun verticalArrowsLeaveEditor_andDownTargetsTopSearch() {
         val focusChanges = mutableListOf<Boolean>()
         var hides = 0

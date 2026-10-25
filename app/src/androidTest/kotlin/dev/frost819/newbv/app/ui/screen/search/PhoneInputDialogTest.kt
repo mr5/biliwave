@@ -72,6 +72,8 @@ class PhoneInputDialogTest {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag("keyboard_search").assertIsDisplayed()
         rule.onNodeWithTag("keyboard_key_A").assertIsDisplayed()
+        rule.onNodeWithTag("keyboard_system").assertIsDisplayed()
+        rule.onNodeWithTag("keyboard_bottom_system").assertIsDisplayed()
         assertThat(opens).isEqualTo(2)
         assertThat(searches).isEqualTo(0)
         assertThat(edits).isEqualTo(0)

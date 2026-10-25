@@ -37,6 +37,8 @@ class TvIconsTest {
             TvIcons.Delete,
             TvIcons.History,
             TvIcons.Keyboard,
+            TvIcons.SpaceBar,
+            TvIcons.Phone,
             TvIcons.Heart,
             TvIcons.Subscriptions,
             TvIcons.ChevronRight,

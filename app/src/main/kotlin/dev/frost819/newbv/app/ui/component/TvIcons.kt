@@ -459,6 +459,25 @@ internal object TvIcons {
         }
     }
 
+    /** 空格：两端上折的水平空格键。 */
+    val SpaceBar: ImageVector by lazy {
+        outlineIcon("SpaceBar") {
+            moveTo(4f, 10f)
+            verticalLineTo(16f)
+            horizontalLineTo(20f)
+            verticalLineTo(10f)
+        }
+    }
+
+    /** 手机：圆角机身与底部指示线。 */
+    val Phone: ImageVector by lazy {
+        outlineIcon("Phone") {
+            roundedRectangle(6f, 2.5f, 18f, 21.5f, 2f)
+            moveTo(10f, 18f)
+            horizontalLineTo(14f)
+        }
+    }
+
     /** 关注与追番：爱心轮廓。 */
     val Heart: ImageVector by lazy {
         outlineIcon("Heart") {

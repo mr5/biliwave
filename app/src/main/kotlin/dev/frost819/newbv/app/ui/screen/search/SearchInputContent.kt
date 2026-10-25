@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.ui.screen.search
 
 import android.os.SystemClock
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -55,6 +56,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -284,12 +286,34 @@ internal fun SearchInputColumn(
     }
     var latestLocalRevision by remember { mutableLongStateOf(-1) }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val inputView = LocalView.current
+    val editorFocusRequester = remember { FocusRequester() }
+    var systemKeyboardRequest by remember { mutableLongStateOf(0) }
+    var handledSystemKeyboardRequest by remember { mutableLongStateOf(0) }
     val focusManager = LocalFocusManager.current
     val submissionPolicy = remember { SearchSubmissionPolicy() }
     var imeWasVisible by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     var imeDismissRequested by remember { mutableStateOf(false) }
     var handledCancelInputSignal by remember { mutableLongStateOf(cancelInputSignal) }
+
+    LaunchedEffect(inputFocused, systemKeyboardRequest, inputView) {
+        val explicitRequest = systemKeyboardRequest != handledSystemKeyboardRequest
+        if (inputFocused && explicitRequest) {
+            handledSystemKeyboardRequest = systemKeyboardRequest
+            // Keep ordinary editor focus available for phone input and direct TV search.
+            // The keyboard action waits until the editor's text input session is installed.
+            withFrameNanos { }
+            if (inputFocused && !imeDismissRequested) {
+                keyboardController?.show()
+                // Hardware-keyboard TV settings can reject an implicit Compose show.
+                // A user pressing the keyboard action requests this editor's IME explicitly, once.
+                inputView.context
+                    .getSystemService(InputMethodManager::class.java)
+                    ?.showSoftInput(inputView, 0)
+            }
+        }
+    }
 
     LaunchedEffect(cancelInputSignal) {
         if (cancelInputSignal != handledCancelInputSignal) {
@@ -356,6 +380,7 @@ internal fun SearchInputColumn(
             OutlinedTextField(
                 modifier =
                     inputModifier
+                        .focusRequester(editorFocusRequester)
                         .width(258.dp)
                         .testTag("search_input")
                         .onFocusChanged {
@@ -424,7 +449,7 @@ internal fun SearchInputColumn(
                 placeholder = { Text("搜索视频、UP 主") },
             )
             Text(
-                text = "遥控器输入 · 确认搜索 · 上下键离开输入框",
+                text = "键盘图标打开系统输入法 · 确认搜索 · 上下键离开",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(258.dp),
@@ -433,6 +458,11 @@ internal fun SearchInputColumn(
                 firstButtonFocusRequester = focusRequester,
                 searchButtonModifier = searchButtonModifier,
                 phoneButtonModifier = phoneButtonModifier,
+                onSystemInput = {
+                    imeDismissRequested = false
+                    systemKeyboardRequest += 1
+                    editorFocusRequester.requestFocus()
+                },
                 onPhoneInput =
                     onPhoneInput?.let { open ->
                         {

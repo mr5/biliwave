@@ -1,0 +1,23 @@
+{
+  "serial": "emulator-5554",
+  "scriptSha256": "35298ca87bca3d2958e922ba749c72c7b8df1ac227d3290fd4082d351c05fe4f",
+  "cases": [
+    {
+      "name": "top_system_action",
+      "hardwareKeyboardImeSetting": 0,
+      "inputShown": true,
+      "inputViewShown": true,
+      "passed": true
+    },
+    {
+      "name": "bottom_system_action",
+      "hardwareKeyboardImeSetting": 0,
+      "inputShown": true,
+      "inputViewShown": true,
+      "passed": true
+    }
+  ],
+  "scope": "Real emulator InputMethodManager/service state, not TV hardware verification",
+  "passed": true,
+  "originalSettingRestored": true
+}

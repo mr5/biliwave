@@ -1,0 +1,9 @@
+{
+  "serial": "emulator-5554",
+  "scriptSha256": "7be17bc1f1dccaffbd32775055708aa1e958e1e7cbbb4d7cbedc09506e6eff3e",
+  "cases": [],
+  "scope": "Real emulator InputMethodManager/service state, not TV hardware verification",
+  "passed": false,
+  "failure": "StopIteration: ",
+  "originalSettingRestored": true
+}
