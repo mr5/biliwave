@@ -111,3 +111,38 @@ body[data-editing="true"] .utilities { display:none; }
   .volume { margin-top:0; }
   .utilities { grid-column:1/-1; margin-top:8px; }
 }
+
+:root { --brand:#e6e7e9; --tint:#404347; }
+.connection[data-state="ready"] .dot { background:#c4c7cc; box-shadow:0 0 0 4px #ffffff08; }
+.editor { border-color:#565b62; box-shadow:0 8px 28px #00000028; }
+.send { background:#e6e7e9; color:#1b1d20; }
+.remote-heading { display:flex; justify-content:center; padding:0; }
+.mode-switch { display:grid; grid-template-columns:1fr 1fr; width:220px; gap:3px; padding:3px; border-radius:14px; background:#202327; }
+.mode-switch button { min-height:38px; padding:6px 16px; border:0; border-radius:11px; background:transparent; color:#a2a8b0; font-size:12px; }
+.mode-switch button[aria-pressed="true"] { background:#42464c; color:#f2f4f7; }
+.control-surface { height:min(54vw,260px,36vh); height:min(54vw,260px,36dvh); min-height:150px; margin:10px 0 12px; }
+.control-surface .touchpad { height:100%; min-height:0; margin:0; }
+.control-surface .dpad { --pad:100%; width:min(100%,260px); height:100%; min-height:0; min-width:0; margin:0 auto; border-radius:30px; background:#202327; padding:7px; grid-column:auto; grid-row:auto; }
+.control-surface .dpad .key { min-height:0; border:0; background:#34383d; color:#f2f4f7; }
+.control-surface .dpad .ok { background:#565b62; color:#fff; }
+.actions { grid-template-columns:1fr 1.65fr 1fr; align-items:center; gap:12px; }
+.actions .key { min-height:52px; border-radius:20px; background:#282c31; }
+.actions #back { min-height:76px; border-radius:26px; background:#454a51; }
+.actions #back svg { width:34px; height:34px; stroke-width:2; }
+.actions #playPause svg,.actions #menu svg { width:22px; height:22px; }
+.utilities { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (max-height:700px) { .control-surface { height:min(48vw,210px,30vh); height:min(48vw,210px,30dvh); margin:8px 0; } .actions #back { min-height:64px; border-radius:22px; } .actions .key { min-height:44px; } .mode-switch { padding:0; } .mode-switch button { min-height:44px; } .volume { margin-top:8px; } .volume .key { min-height:44px; } }
+@media (orientation:landscape) and (max-height:500px) {
+  .remote { grid-template-columns:minmax(180px,1.2fr) 1fr; }
+  .remote-heading { display:flex; grid-column:1; grid-row:1; }
+  .mode-switch { width:220px; }
+  .control-surface { grid-column:1; grid-row:2/5; height:150px; margin:0; }
+  .actions { grid-column:2; grid-row:1/3; align-self:center; }
+  .actions #back { min-height:76px; }
+  .volume { grid-column:2; grid-row:3; }
+  .remote .feedback { grid-column:2; grid-row:4; }
+}
+
+.control-surface { min-height:158px; }
+.control-surface .dpad .key { min-height:44px; }
+@media (orientation:landscape) and (max-height:500px) { .control-surface { height:158px; } }

@@ -33,14 +33,23 @@
       <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
     </form>
     <section class="remote" aria-label="应用遥控器">
-      <div class="remote-heading"><h1>遥控器</h1><span>方向移动 · 确认选择</span></div>
+      <div class="remote-heading"><div class="mode-switch" role="group" aria-label="遥控方式"><button id="mode-touch" type="button" aria-pressed="true">触控板</button><button id="mode-direction" type="button" aria-pressed="false">方向键</button></div></div>
+      <div class="control-surface">
       <div id="touchpad" class="touchpad" role="group" tabindex="0" aria-label="触控板：滑动移动，轻点确认；也可使用方向键和回车">
         <span class="touchpad-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 10 4-4 4 4m-8 4 4 4 4-4"/></svg></span>
         <span class="touchpad-hint" aria-hidden="true">滑动移动 · 轻点确认</span>
       </div>
+      <div id="direction-pad" class="dpad" role="group" aria-label="方向键" hidden>
+        <button id="up" class="key up" type="button" aria-label="向上" disabled title="向上"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button id="left" class="key left" type="button" aria-label="向左" disabled title="向左"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button id="ok" class="key ok" type="button" aria-label="确认" disabled title="确认"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 12 4 4 8-8"/></svg></button>
+        <button id="right" class="key right" type="button" aria-label="向右" disabled title="向右"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button id="down" class="key down" type="button" aria-label="向下" disabled title="向下"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      </div>
       <div class="actions">
-        <button id="back" class="key" type="button" aria-label="返回" disabled title="返回"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5-6 6 6 6"/><path d="M3 11h11a7 7 0 0 1 7 7v1"/></svg></button>
         <button id="playPause" class="key" type="button" aria-label="播放或暂停" disabled title="播放或暂停"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m4 4 10 8-10 8Z"/><path d="M18 5v14M22 5v14"/></svg></button>
+        <button id="back" class="key" type="button" aria-label="返回" disabled title="返回"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5-6 6 6 6"/><path d="M3 11h11a7 7 0 0 1 7 7v1"/></svg></button>
         <button id="menu" class="key" type="button" aria-label="菜单" disabled title="菜单"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
       </div>
       <div class="volume" role="group" aria-label="电视系统音量"><button id="volumeDown" class="key" type="button" aria-label="降低系统音量" disabled title="降低系统音量"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m11 4-6 5H2v6h3l6 5Z"/><path d="M16 12h6"/></svg></button><button id="mute" class="key" type="button" aria-label="切换系统静音" disabled title="切换系统静音"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m11 4-6 5H2v6h3l6 5Z"/><path d="m16 9 6 6m0-6-6 6"/></svg></button><button id="volumeUp" class="key" type="button" aria-label="提高系统音量" disabled title="提高系统音量"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m11 4-6 5H2v6h3l6 5Z"/><path d="M16 12h6m-3-3v6"/></svg></button></div>
@@ -48,15 +57,6 @@
 
     </section>
     <div class="utilities">
-    <details class="precision"><summary>方向键</summary>
-      <div class="dpad">
-        <button id="up" class="key up" type="button" aria-label="向上" disabled title="向上"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 15 6-6 6 6"/></svg></button>
-        <button id="left" class="key left" type="button" aria-label="向左" disabled title="向左"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button>
-        <button id="ok" class="key ok" type="button" aria-label="确认" disabled title="确认"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 12 4 4 8-8"/></svg></button>
-        <button id="right" class="key right" type="button" aria-label="向右" disabled title="向右"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button>
-        <button id="down" class="key down" type="button" aria-label="向下" disabled title="向下"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>
-      </div>
-    </details>
     <details class="device-settings">
       <summary>当前设备名称</summary>
       <form id="device-form">

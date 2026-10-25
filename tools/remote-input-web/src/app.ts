@@ -15,6 +15,10 @@
   const repair = element<HTMLButtonElement>("#repair");
   const controlFeedback = element("#control-feedback");
   const touchpad = element("#touchpad");
+  const directionPad = element("#direction-pad");
+  const modeTouch = element<HTMLButtonElement>("#mode-touch");
+  const modeDirection = element<HTMLButtonElement>("#mode-direction");
+  let controlMode: "touch" | "direction" = "touch";
   const deviceForm = element<HTMLFormElement>("#device-form");
   const deviceName = element<HTMLInputElement>("#device-name");
   const saveName = element<HTMLButtonElement>("#save-name");
@@ -69,6 +73,11 @@
     saveName.textContent = nameSaving ? "正在保存…" : "保存设备名称";
     for (const { button } of buttons) button.disabled = state !== "ready" || document.hidden;
     touchpad.setAttribute("aria-disabled", String(state !== "ready" || document.hidden));
+    document.body.dataset.mode = controlMode;
+    touchpad.hidden = controlMode !== "touch";
+    directionPad.hidden = controlMode !== "direction";
+    modeTouch.setAttribute("aria-pressed", String(controlMode === "touch"));
+    modeDirection.setAttribute("aria-pressed", String(controlMode === "direction"));
     count.textContent = `${input.value.length} / 200`;
     count.dataset.over = String(input.value.length > 200);
   }
@@ -220,12 +229,19 @@
     gesture = undefined;
     touchpad.dataset.pressed = "false";
   }
+  function setControlMode(mode: "touch" | "direction"): void {
+    controlMode = mode;
+    stopGesture(); pointers.clear(); suppressGesture = false;
+    render();
+  }
+  modeTouch.addEventListener("click", () => setControlMode("touch"));
+  modeDirection.addEventListener("click", () => setControlMode("direction"));
   touchpad.addEventListener("pointerdown", event => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     pointers.add(event.pointerId);
     try { touchpad.setPointerCapture(event.pointerId); } catch { suppressGesture = true; stopGesture(); return; }
     if (pointers.size > 1 || event.isPrimary === false) { suppressGesture = true; stopGesture(); return; }
-    if (state !== "ready" || document.hidden || suppressGesture) return;
+    if (state !== "ready" || document.hidden || suppressGesture || controlMode !== "touch") return;
     event.preventDefault();
     gesture = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, residualX: 0, residualY: 0, started: Date.now(), dragged: false, axis: "x" };
     touchpad.dataset.pressed = "true";

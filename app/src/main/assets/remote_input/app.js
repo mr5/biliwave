@@ -15,6 +15,10 @@
     const repair = element("#repair");
     const controlFeedback = element("#control-feedback");
     const touchpad = element("#touchpad");
+    const directionPad = element("#direction-pad");
+    const modeTouch = element("#mode-touch");
+    const modeDirection = element("#mode-direction");
+    let controlMode = "touch";
     const deviceForm = element("#device-form");
     const deviceName = element("#device-name");
     const saveName = element("#save-name");
@@ -69,6 +73,11 @@
         for (const { button } of buttons)
             button.disabled = state !== "ready" || document.hidden;
         touchpad.setAttribute("aria-disabled", String(state !== "ready" || document.hidden));
+        document.body.dataset.mode = controlMode;
+        touchpad.hidden = controlMode !== "touch";
+        directionPad.hidden = controlMode !== "direction";
+        modeTouch.setAttribute("aria-pressed", String(controlMode === "touch"));
+        modeDirection.setAttribute("aria-pressed", String(controlMode === "direction"));
         count.textContent = `${input.value.length} / 200`;
         count.dataset.over = String(input.value.length > 200);
     }
@@ -268,6 +277,15 @@
         gesture = undefined;
         touchpad.dataset.pressed = "false";
     }
+    function setControlMode(mode) {
+        controlMode = mode;
+        stopGesture();
+        pointers.clear();
+        suppressGesture = false;
+        render();
+    }
+    modeTouch.addEventListener("click", () => setControlMode("touch"));
+    modeDirection.addEventListener("click", () => setControlMode("direction"));
     touchpad.addEventListener("pointerdown", event => {
         if (event.pointerType === "mouse" && event.button !== 0)
             return;
@@ -285,7 +303,7 @@
             stopGesture();
             return;
         }
-        if (state !== "ready" || document.hidden || suppressGesture)
+        if (state !== "ready" || document.hidden || suppressGesture || controlMode !== "touch")
             return;
         event.preventDefault();
         gesture = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, residualX: 0, residualY: 0, started: Date.now(), dragged: false, axis: "x" };

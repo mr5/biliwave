@@ -386,3 +386,13 @@ test("touchpad can turn axes through several small movements without diagonal ji
 for(const [x,y,command] of [[-30,0,"left"],[30,0,"right"],[0,-30,"up"],[0,30,"down"]] as const) test(`touchpad swipe maps to ${command}`,async()=>{
   const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",100,100);pointer(app,"pointermove",100+x,100+y);pointer(app,"pointerup",100+x,100+y);await app.flush();assert.deepEqual(controlCommands(app),[command]);
 });
+
+test("control mode switch shows a single input surface and retains directional buttons",async()=>{
+  const app=setup();await app.flush();assert.equal(app.document.body.dataset.mode,"touch");assert.equal(app.elements.get("#touchpad").hidden,false);assert.equal(app.elements.get("#direction-pad").hidden,true);
+  app.click("mode-direction");assert.equal(app.document.body.dataset.mode,"direction");assert.equal(app.elements.get("#touchpad").hidden,true);assert.equal(app.elements.get("#direction-pad").hidden,false);assert.equal(app.elements.get("#mode-direction")["aria-pressed"],"true");
+  app.respond(200,{ok:true});app.click("left");await app.flush();assert.deepEqual(controlCommands(app),["left"]);
+  app.click("mode-touch");assert.equal(app.elements.get("#touchpad").hidden,false);assert.equal(app.elements.get("#direction-pad").hidden,true);
+});
+test("switching direction mode during a gesture cancels its pending tap",async()=>{
+  const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",20,20);app.click("mode-direction");pointer(app,"pointerup",20,20);await app.flush();assert.deepEqual(controlCommands(app),[]);
+});

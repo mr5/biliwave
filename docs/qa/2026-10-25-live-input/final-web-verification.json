@@ -1,0 +1,13 @@
+{
+  "utc": "2026-10-25T08:00:11.458268+00:00",
+  "webTests": 56,
+  "viewportModes": 10,
+  "directionModeScreenshot": true,
+  "sourceSha256": {
+    "app/src/main/assets/remote_input/app.js": "63546b206740ed07bfb7a170167d69875d8815308e07553e2abae793e2f588b0",
+    "app/src/main/assets/remote_input/index.html": "68d8f79df239c0ddb69fc6bdc1b5525611272a5bce380509ade4136adaa263d7",
+    "app/src/main/assets/remote_input/style.css": "c38b5e23fb4d58a723856cc945f8aae568e280bea172e3ca58d0569423d4c017",
+    "scripts/check_remote_web_layout.ts": "8d66b96d452cd3a273dbe4613cd4bebdf130f5fe6b5bc4f09638504d0e276dbe"
+  },
+  "scope": "Final web visual/mode adjustment only; native protocol unchanged since verified 17-case emulator run."
+}

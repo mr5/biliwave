@@ -39,7 +39,16 @@ try{
    if(result.scrollWidth>width+1||result.editorVisible!==editing)throw Error(JSON.stringify({width,height,editing,result}));
    if(!editing&&result.scrollHeight>height+1)throw Error('Remote mode scrolls '+JSON.stringify({width,height,result}));
    cases.push({width,height,editing,...result});
-   if(width===390){const s=await call('Page.captureScreenshot',{format:'png'});writeFileSync(output+`/web-${editing?'input':'remote'}-390.png`,Buffer.from(s.data,'base64'));}
+   if(width===390){
+    const s=await call('Page.captureScreenshot',{format:'png'});writeFileSync(output+`/web-${editing?'input':'remote'}-390.png`,Buffer.from(s.data,'base64'));
+    if(!editing){
+     await evaluate(`document.querySelector('#mode-direction').click()`);await delay(120);
+     const geometry=await evaluate(`(()=>{const b=document.querySelector('#back').getBoundingClientRect(),p=document.querySelector('#playPause').getBoundingClientRect(),m=document.querySelector('#menu').getBoundingClientRect();return {back:b.width,play:p.width,menu:m.width,backX:b.x,playX:p.x,menuX:m.x,width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight}})()`);
+     if(!(geometry.back>geometry.play&&geometry.backX>geometry.playX&&geometry.backX<geometry.menuX)||geometry.width>width+1||geometry.height>height+1)throw Error('Direction mode layout '+JSON.stringify(geometry));
+     const d=await call('Page.captureScreenshot',{format:'png'});writeFileSync(output+'/web-direction-390.png',Buffer.from(d.data,'base64'));
+     await evaluate(`document.querySelector('#mode-touch').click()`);
+    }
+   }
   }
  }
  ready=true; text='电视初始'; revision++;

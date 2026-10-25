@@ -24,19 +24,54 @@
       "focused": "",
       "buttons": [
         {
-          "id": "back",
-          "width": 81.140625,
-          "height": 46
+          "id": "mode-touch",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "mode-direction",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 121.703125,
-          "height": 46
+          "width": 75.609375,
+          "height": 44
+        },
+        {
+          "id": "back",
+          "width": 124.765625,
+          "height": 64
         },
         {
           "id": "menu",
-          "width": 81.15625,
-          "height": 46
+          "width": 75.625,
+          "height": 44
         },
         {
           "id": "volumeDown",
@@ -60,25 +95,60 @@
       "height": 568,
       "editing": true,
       "scrollWidth": 320,
-      "scrollHeight": 568,
+      "scrollHeight": 573,
       "editorVisible": true,
       "editorTop": 8,
       "focused": "text",
       "buttons": [
         {
-          "id": "back",
-          "width": 81.140625,
-          "height": 46
+          "id": "mode-touch",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "mode-direction",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 121.703125,
-          "height": 46
+          "width": 75.609375,
+          "height": 44
+        },
+        {
+          "id": "back",
+          "width": 124.765625,
+          "height": 64
         },
         {
           "id": "menu",
-          "width": 81.15625,
-          "height": 46
+          "width": 75.625,
+          "height": 44
         },
         {
           "id": "volumeDown",
@@ -108,34 +178,69 @@
       "focused": "",
       "buttons": [
         {
-          "id": "back",
-          "width": 93.421875,
-          "height": 52
+          "id": "mode-touch",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "mode-direction",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 140.140625,
-          "height": 52
+          "width": 87.390625,
+          "height": 44
+        },
+        {
+          "id": "back",
+          "width": 144.203125,
+          "height": 64
         },
         {
           "id": "menu",
-          "width": 93.4375,
-          "height": 52
+          "width": 87.390625,
+          "height": 44
         },
         {
           "id": "volumeDown",
           "width": 109,
-          "height": 48
+          "height": 44
         },
         {
           "id": "mute",
           "width": 109,
-          "height": 48
+          "height": 44
         },
         {
           "id": "volumeUp",
           "width": 109,
-          "height": 48
+          "height": 44
         }
       ]
     },
@@ -150,34 +255,69 @@
       "focused": "text",
       "buttons": [
         {
-          "id": "back",
-          "width": 93.421875,
-          "height": 52
+          "id": "mode-touch",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "mode-direction",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 140.140625,
-          "height": 52
+          "width": 87.390625,
+          "height": 44
+        },
+        {
+          "id": "back",
+          "width": 144.203125,
+          "height": 64
         },
         {
           "id": "menu",
-          "width": 93.4375,
-          "height": 52
+          "width": 87.390625,
+          "height": 44
         },
         {
           "id": "volumeDown",
           "width": 109,
-          "height": 48
+          "height": 44
         },
         {
           "id": "mute",
           "width": 109,
-          "height": 48
+          "height": 44
         },
         {
           "id": "volumeUp",
           "width": 109,
-          "height": 48
+          "height": 44
         }
       ]
     },
@@ -192,18 +332,53 @@
       "focused": "",
       "buttons": [
         {
-          "id": "back",
-          "width": 97.703125,
-          "height": 52
+          "id": "mode-touch",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "mode-direction",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 146.578125,
+          "width": 91.5,
           "height": 52
         },
         {
+          "id": "back",
+          "width": 150.984375,
+          "height": 76
+        },
+        {
           "id": "menu",
-          "width": 97.703125,
+          "width": 91.5,
           "height": 52
         },
         {
@@ -234,18 +409,53 @@
       "focused": "text",
       "buttons": [
         {
-          "id": "back",
-          "width": 97.703125,
-          "height": 52
+          "id": "mode-touch",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "mode-direction",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 146.578125,
+          "width": 91.5,
           "height": 52
         },
         {
+          "id": "back",
+          "width": 150.984375,
+          "height": 76
+        },
+        {
           "id": "menu",
-          "width": 97.703125,
+          "width": 91.5,
           "height": 52
         },
         {
@@ -276,18 +486,53 @@
       "focused": "",
       "buttons": [
         {
-          "id": "back",
-          "width": 109.140625,
-          "height": 52
+          "id": "mode-touch",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "mode-direction",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 163.703125,
+          "width": 102.453125,
           "height": 52
         },
         {
+          "id": "back",
+          "width": 169.078125,
+          "height": 76
+        },
+        {
           "id": "menu",
-          "width": 109.15625,
+          "width": 102.453125,
           "height": 52
         },
         {
@@ -318,18 +563,53 @@
       "focused": "text",
       "buttons": [
         {
-          "id": "back",
-          "width": 109.140625,
-          "height": 52
+          "id": "mode-touch",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "mode-direction",
+          "width": 105.5,
+          "height": 38
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 163.703125,
+          "width": 102.453125,
           "height": 52
         },
         {
+          "id": "back",
+          "width": 169.078125,
+          "height": 76
+        },
+        {
           "id": "menu",
-          "width": 109.15625,
+          "width": 102.453125,
           "height": 52
         },
         {
@@ -360,19 +640,54 @@
       "focused": "",
       "buttons": [
         {
-          "id": "back",
-          "width": 53.046875,
-          "height": 46
+          "id": "mode-touch",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "mode-direction",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 74.265625,
-          "height": 46
+          "width": 47.21875,
+          "height": 44
+        },
+        {
+          "id": "back",
+          "width": 77.921875,
+          "height": 76
         },
         {
           "id": "menu",
-          "width": 53.046875,
-          "height": 46
+          "width": 47.21875,
+          "height": 44
         },
         {
           "id": "volumeDown",
@@ -396,25 +711,60 @@
       "height": 390,
       "editing": true,
       "scrollWidth": 844,
-      "scrollHeight": 419,
+      "scrollHeight": 449,
       "editorVisible": true,
       "editorTop": 8,
       "focused": "text",
       "buttons": [
         {
-          "id": "back",
-          "width": 53.046875,
-          "height": 46
+          "id": "mode-touch",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "mode-direction",
+          "width": 108.5,
+          "height": 44
+        },
+        {
+          "id": "up",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "ok",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "down",
+          "width": 0,
+          "height": 0
         },
         {
           "id": "playPause",
-          "width": 74.265625,
-          "height": 46
+          "width": 47.21875,
+          "height": 44
+        },
+        {
+          "id": "back",
+          "width": 77.921875,
+          "height": 76
         },
         {
           "id": "menu",
-          "width": 53.046875,
-          "height": 46
+          "width": 47.21875,
+          "height": 44
         },
         {
           "id": "volumeDown",
