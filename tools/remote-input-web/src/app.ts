@@ -1,4 +1,12 @@
 (() => {
+  // Safari's visible viewport also shrinks when its software keyboard opens.
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const fitViewport = (): void => document.documentElement.style.setProperty("--remote-viewport-height", `${viewport.height}px`);
+    fitViewport();
+    viewport.addEventListener("resize", fitViewport);
+  }
+
   type Connection = "checking" | "ready" | "waiting" | "unpaired" | "offline";
   const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(id)!;
   const form = element<HTMLFormElement>("#input-form");
@@ -128,7 +136,7 @@
         const data = response.data;
         if (!data || typeof data !== "object" || !("ready" in data) || typeof data.ready !== "boolean" || !("controlReady" in data) || typeof data.controlReady !== "boolean") throw new Error("status");
         if (!("text" in data) || typeof data.text !== "string" || !("revision" in data) || !Number.isSafeInteger(data.revision) || (data.revision as number) < 0) throw new Error("status");
-        const activated = data.ready && !textReady;
+        const activated = data.ready && (!textReady || state === "checking" || state === "offline");
         textReady = data.ready;
         state = data.controlReady ? "ready" : "waiting";
         // A poll may update the revision, but never replace a draft or IME composition.
@@ -139,7 +147,7 @@
           if (!composing && input.value === data.text) dirty = false;
         }
         render();
-        if (activated && state === "ready" && !document.hidden) {
+        if (activated && !document.hidden) {
           // Safari may require a deliberate tap to display the software keyboard.
           input.focus({ preventScroll: true });
         }

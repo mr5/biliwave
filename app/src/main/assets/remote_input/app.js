@@ -1,5 +1,12 @@
 "use strict";
 (() => {
+    // Safari's visible viewport also shrinks when its software keyboard opens.
+    const viewport = window.visualViewport;
+    if (viewport) {
+        const fitViewport = () => document.documentElement.style.setProperty("--remote-viewport-height", `${viewport.height}px`);
+        fitViewport();
+        viewport.addEventListener("resize", fitViewport);
+    }
     const element = (id) => document.querySelector(id);
     const form = element("#input-form");
     const input = element("#text");
@@ -138,7 +145,7 @@
                     throw new Error("status");
                 if (!("text" in data) || typeof data.text !== "string" || !("revision" in data) || !Number.isSafeInteger(data.revision) || data.revision < 0)
                     throw new Error("status");
-                const activated = data.ready && !textReady;
+                const activated = data.ready && (!textReady || state === "checking" || state === "offline");
                 textReady = data.ready;
                 state = data.controlReady ? "ready" : "waiting";
                 // A poll may update the revision, but never replace a draft or IME composition.
@@ -151,7 +158,7 @@
                         dirty = false;
                 }
                 render();
-                if (activated && state === "ready" && !document.hidden) {
+                if (activated && !document.hidden) {
                     // Safari may require a deliberate tap to display the software keyboard.
                     input.focus({ preventScroll: true });
                 }

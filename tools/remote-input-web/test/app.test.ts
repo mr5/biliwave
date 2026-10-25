@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 
 const script = readFileSync(new URL("../../../app/src/main/assets/remote_input/app.js", import.meta.url), "utf8");
 
-function setup() {
+function setup(viewportHeight?: number) {
   const elements = new Map<string, any>();
   const listeners = new Map<string, () => void>();
   const timers = new Map<number, { fn: () => void; delay: number }>();
@@ -15,6 +15,7 @@ function setup() {
   let currentName = "iPhone";
   let response: (signal?: AbortSignal | null, path?: string, init?: RequestInit) => Promise<any> = async () => ({ status: 200, ok: true, json: async () => ({ ready: true, controlReady: true, text: "", revision: 0 }) });
   const document = {
+    documentElement: { style: { setProperty(name: string, value: string) { elements.set(name, value); } } },
     body: { dataset: {} as Record<string,string> },
     hidden: false,
     querySelector(selector: string) {
@@ -26,6 +27,7 @@ function setup() {
   let reloads = 0;
   let confirm = true;
   const window = {
+    visualViewport: viewportHeight === undefined ? undefined : { height: viewportHeight, addEventListener(name: string, fn: () => void) { listeners.set(`viewport:${name}`, fn); } },
     location: { reload() { reloads++; } },
     confirm() { return confirm; },
     setTimeout(fn: () => void, delay: number) { timers.set(++nextTimer, { fn, delay }); return nextTimer; },
@@ -37,7 +39,7 @@ function setup() {
     fetch(path: string, init: RequestInit) { calls.push({ path, init }); if (path === "/api/pairing/device") return Promise.resolve({ status: 200, ok: true, json: async () => ({ name: currentName }) }); return response(init.signal, path, init); },
   });
   return {
-    document, elements, calls, timers,
+    document, elements, calls, timers, viewport: window.visualViewport,
     handler(fn: typeof response) { response = fn; },
     type(text: string) { elements.get("#text").value = text; elements.get("#text").handlers.input(); },
     trigger(id: string, name: string, event: unknown = {}) { elements.get(`#${id}`).handlers[name](event); },
@@ -395,4 +397,24 @@ test("control mode switch shows a single input surface and retains directional b
 });
 test("switching direction mode during a gesture cancels its pending tap",async()=>{
   const app=setup();await app.flush();app.respond(200,{ok:true});pointer(app,"pointerdown",20,20);app.click("mode-direction");pointer(app,"pointerup",20,20);await app.flush();assert.deepEqual(controlCommands(app),[]);
+});
+
+test("visible viewport height follows keyboard and orientation changes", async () => {
+  const app = setup(844); await app.flush();
+  assert.equal(app.elements.get("--remote-viewport-height"), "844px");
+  app.viewport!.height = 390; app.event("viewport:resize");
+  assert.equal(app.elements.get("--remote-viewport-height"), "390px");
+});
+test("TV editor activation focuses browser even while the native IME owns window focus", async () => {
+  const app = setup(); await app.flush();
+  app.respond(200, {ready:false, controlReady:true, text:"", revision:0}); app.poll(); await app.flush();
+  const before = app.elements.get("#text").focusCount;
+  app.respond(200, {ready:true, controlReady:false, text:"电视文字", revision:1}); app.poll(); await app.flush();
+  assert.equal(app.elements.get("#text").focusCount, before + 1);
+});
+test("returning to browser re-focuses an already active TV editor", async () => {
+  const app = setup(); await app.flush(); const before=app.elements.get("#text").focusCount;
+  app.document.hidden=true; app.event("visibilitychange");
+  app.document.hidden=false; app.event("visibilitychange"); await app.flush();
+  assert.equal(app.elements.get("#text").focusCount, before + 1);
 });

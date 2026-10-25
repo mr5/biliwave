@@ -35,9 +35,11 @@ try{
   ready=false;await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await call('Page.navigate',{url:'http://127.0.0.1:9434/input'});await delay(450);
   for(const editing of [false,true]){
    ready=editing;await delay(editing?1200:100);
-   const result=await evaluate(`(()=>{const f=document.querySelector('#input-form'),r=f.getBoundingClientRect();return {width:innerWidth,scrollWidth:document.documentElement.scrollWidth,height:innerHeight,scrollHeight:document.documentElement.scrollHeight,editorVisible:!f.hidden,editorTop:r.top,focused:document.activeElement?.id,buttons:[...document.querySelectorAll('.remote button')].map(x=>({id:x.id,width:x.getBoundingClientRect().width,height:x.getBoundingClientRect().height}))}})()`);
+   const result=await evaluate(`(()=>{const f=document.querySelector('#input-form'),r=f.getBoundingClientRect();const t=document.querySelector('#touchpad').getBoundingClientRect(),b=document.querySelector('#send').getBoundingClientRect(),i=document.querySelector('#text').getBoundingClientRect();return {touchHeight:t.height,searchWidth:b.width,searchHeight:b.height,searchRightGap:i.right-b.right,width:innerWidth,scrollWidth:document.documentElement.scrollWidth,height:innerHeight,scrollHeight:document.documentElement.scrollHeight,editorVisible:!f.hidden,editorTop:r.top,focused:document.activeElement?.id,buttons:[...document.querySelectorAll('.remote button')].map(x=>({id:x.id,width:x.getBoundingClientRect().width,height:x.getBoundingClientRect().height}))}})()`);
    if(result.scrollWidth>width+1||result.editorVisible!==editing)throw Error(JSON.stringify({width,height,editing,result}));
    if(!editing&&result.scrollHeight>height+1)throw Error('Remote mode scrolls '+JSON.stringify({width,height,result}));
+   if(editing&&(Math.abs(result.searchWidth-88)>1||Math.abs(result.searchHeight-44)>1||Math.abs(result.searchRightGap)>1))throw Error('Editor search geometry '+JSON.stringify({width,height,result}));
+   if(width===390&&height===844&&!editing&&result.touchHeight<300)throw Error('Touchpad does not fill remaining height');
    cases.push({width,height,editing,...result});
    if(width===390){
     const s=await call('Page.captureScreenshot',{format:'png'});writeFileSync(output+`/web-${editing?'input':'remote'}-390.png`,Buffer.from(s.data,'base64'));

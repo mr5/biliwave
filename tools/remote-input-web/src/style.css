@@ -146,3 +146,22 @@ body[data-editing="true"] .utilities { display:none; }
 .control-surface { min-height:158px; }
 .control-surface .dpad .key { min-height:44px; }
 @media (orientation:landscape) and (max-height:500px) { .control-surface { height:158px; } }
+
+/* Keep controls at their natural size and give the touch surface all remaining space. */
+main { display:flex; flex-direction:column; height:100vh; height:var(--remote-viewport-height, 100dvh); min-height:0; }
+main > :not(.remote) { flex-shrink:0; }
+.remote { display:flex; flex-direction:column; flex:1 0 auto; min-height:0; padding:0; }
+.remote-heading,.actions,.volume,.remote > .feedback { flex-shrink:0; }
+.control-surface { display:grid; flex:1 0 158px; height:auto; min-height:158px; }
+.control-surface .touchpad { width:100%; height:100%; min-height:0; }
+.control-surface .dpad { height:100%; max-height:300px; align-self:center; }
+@media (orientation:landscape) and (max-height:500px) {
+  .remote { display:grid; flex:1 0 auto; grid-template-columns:minmax(180px,1.2fr) 1fr; grid-template-rows:44px minmax(0,1fr) auto auto; }
+  .control-surface { height:auto; min-height:158px; grid-column:1; grid-row:2/5; }
+}
+
+/* The editor action row never inherits the flexible touch surface sizing. */
+.editor-actions { min-height:44px; margin:8px 0 6px; gap:8px; }
+.editor-actions .send { appearance:none; -webkit-appearance:none; flex:0 0 88px; width:88px; min-width:88px; max-width:88px; height:44px; min-height:44px; max-height:44px; margin:0 0 0 auto; padding:0 12px; align-self:center; white-space:nowrap; }
+#send-label { line-height:20px; }
+#clear { flex:0 0 44px; width:44px; padding:0; }

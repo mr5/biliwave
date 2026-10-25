@@ -390,17 +390,16 @@ internal fun SearchInputColumn(
                                 event.key != Key.Search &&
                                     event.key != Key.DirectionCenter &&
                                     fieldValue.composition != null -> true
-                                event.type == KeyEventType.KeyDown -> {
-                                    // IME/window focus can change before KeyUp reaches this field.
-                                    if (event.nativeKeyEvent.repeatCount == 0) {
-                                        submitSearch(
-                                            finishComposition =
-                                                event.key == Key.Search || event.key == Key.DirectionCenter,
-                                        )
-                                    }
+                                // Submission may navigate and focus a different control. Keep focus
+                                // here until release so that control cannot receive this key's KeyUp.
+                                event.type == KeyEventType.KeyDown -> true
+                                event.type == KeyEventType.KeyUp -> {
+                                    submitSearch(
+                                        finishComposition =
+                                            event.key == Key.Search || event.key == Key.DirectionCenter,
+                                    )
                                     true
                                 }
-                                event.type == KeyEventType.KeyUp -> true
                                 else -> false
                             }
                         },

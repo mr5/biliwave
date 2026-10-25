@@ -47,6 +47,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.ui.component.design.BiliButton
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -256,7 +257,7 @@ class SearchInputColumnTest {
             }
         composeRule.runOnIdle {
             assertThat(deliveredKeys).contains(KeyEventType.KeyDown)
-            assertThat(submissions).containsExactly("Android TV")
+            assertThat(submissions).isEmpty()
         }
         composeRule
             .onNodeWithTag("search_input")
@@ -265,6 +266,64 @@ class SearchInputColumnTest {
             }
 
         composeRule.runOnIdle { assertThat(submissions).containsExactly("Android TV") }
+    }
+
+    @Test
+    fun centerReleaseSubmitsOnce_withoutActivatingNewlyFocusedUserButton() {
+        val submissions = mutableListOf<String>()
+        val userButtonKeys = mutableListOf<KeyEventType>()
+        val userButtonFocus = FocusRequester()
+        var userButtonClicks = 0
+        val keyboard =
+            object : SoftwareKeyboardController {
+                override fun show() = Unit
+
+                override fun hide() = Unit
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                MaterialTheme {
+                    Column {
+                        BiliButton(
+                            modifier =
+                                Modifier
+                                    .testTag("user_management")
+                                    .focusRequester(userButtonFocus)
+                                    .onPreviewKeyEvent {
+                                        if (it.key == Key.DirectionCenter) userButtonKeys += it.type
+                                        false
+                                    },
+                            onClick = { userButtonClicks++ },
+                        ) { Text("用户管理") }
+                        SearchInputColumn(
+                            focusRequester = remember { FocusRequester() },
+                            searchButtonModifier = Modifier,
+                            imeVisible = false,
+                            keyword = "电视搜索",
+                            onKeywordChange = { 0L },
+                            onSearch = {
+                                submissions += it
+                                userButtonFocus.requestFocus()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("search_input").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        composeRule.onNodeWithTag("search_input").performKeyInput { keyDown(Key.DirectionCenter) }
+        composeRule.onNodeWithTag("search_input").assertIsFocused()
+        composeRule.runOnIdle {
+            assertThat(submissions).isEmpty()
+            assertThat(userButtonClicks).isEqualTo(0)
+        }
+        composeRule.onNodeWithTag("search_input").performKeyInput { keyUp(Key.DirectionCenter) }
+        composeRule.onNodeWithTag("user_management").assertIsFocused()
+        composeRule.runOnIdle {
+            assertThat(submissions).containsExactly("电视搜索")
+            assertThat(userButtonClicks).isEqualTo(0)
+            assertThat(userButtonKeys).isEmpty()
+        }
     }
 
     @Test
