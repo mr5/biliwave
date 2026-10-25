@@ -1,0 +1,41 @@
+{
+  "serial": "192.168.2.203:5555",
+  "hardwareIme": "1",
+  "cases": [
+    {
+      "name": "top_first_click",
+      "request": true,
+      "view": true,
+      "connection": true,
+      "passed": true
+    },
+    {
+      "name": "bottom_first_click",
+      "request": true,
+      "view": true,
+      "connection": true,
+      "passed": true
+    },
+    {
+      "name": "top_reopen",
+      "request": true,
+      "view": true,
+      "connection": true,
+      "passed": true
+    },
+    {
+      "name": "physical_dpad_center",
+      "request": true,
+      "view": true,
+      "connection": true,
+      "passed": true
+    },
+    {
+      "name": "input_connection_text_and_delete",
+      "passed": true,
+      "originalTextRestored": true
+    }
+  ],
+  "passed": true,
+  "version": "0.1.9.r208.103ded3"
+}
