@@ -17,3 +17,5 @@ r207 真机复现两个独立问题：首次点击键盘动作后编辑连接建
 已启用并选择电视预装的 com.google.android.leanback.ime/com.google.leanback.ime.LeanbackImeService；没有安装新输入法或修改固件。四方向循环后确定能通过系统键盘实际提交一个字符，删除恢复原查询，结果见 sony-ime-navigation.json。google-ime-before/after.png 展示一次右键使焦点从 t 移到 y。保留 Google 输入法作为此电视的当前可用方案；可在系统键盘设置切回 Sony，但 USB 接收器仍被识别为字母键盘时，该固件限制会再次出现。此测试不代表中文候选或所有输入语言均验收。
 
 网页遥控器只向应用窗口派发按键，不能操作另一个进程的系统 IME；上述真机方向测试使用系统 DPAD 事件。手机输入推荐使用网页文本同步，与系统键盘导航是不同路径。
+
+用户反馈系统设置中不易切回后，已通过 ADB 恢复 Sony 为默认，并取消本轮新增的 Google IME 启用状态；实测 default_input_method 与 enabled_input_methods 均只指向原 Sony 输入法。上述 Google 当前默认状态为历史测试状态，不代表最终设备配置。show_ime_with_hard_keyboard 仍为前轮已开启的 1，此处只还原输入法选择。
