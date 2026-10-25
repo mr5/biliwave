@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="BLGB application icon with antenna and play symbol">
+  <title>BLGB · App icon</title>
+  <desc>Minimal Bilibili blue TV with two antennas and a white play symbol. The mark is optically centered with a smaller play symbol.</desc>
+  <defs><symbol id="blgb-mark" viewBox="0 0 620 620">
+  <g id="antenna" stroke="#1296DB" stroke-width="36" stroke-linecap="round" fill="none">
+    <path d="M238 210 L174 136"/>
+    <path d="M382 210 L446 136"/>
+  </g>
+  <path id="tv-body" fill="#1296DB" d="M151 202 C99 202 69 225 61 271 C51 328 51 431 61 479 C70 520 100 536 151 536 C240 541 380 541 469 536 C521 533 551 514 559 474 C570 425 570 327 559 271 C550 226 523 202 470 202 C393 195 227 195 151 202 Z"/>
+  <path id="play" fill="#FFFFFF" d="M241 282 C241 264 260 254 275 263 L426 348 C443 357 443 374 426 383 L275 469 C260 478 241 469 241 450 Z" transform="translate(310 368) scale(0.65) translate(-310 -368)"/>
+<g id="debug-ribbon" transform="translate(488 196) rotate(45)"><path fill="#25282D" d="M-120 -35H120V35H-120Z"/><g fill="none" stroke="white" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><path transform="translate(-88 -20)" d="M0 0V40H10C34 40 34 0 10 0Z"/><path transform="translate(-50 -20)" d="M28 0H0V40H28M0 20H23"/><path transform="translate(-12 -20)" d="M0 0V40H14C33 40 33 20 14 20H0M14 20C33 20 33 0 14 0H0"/><path transform="translate(26 -20)" d="M0 0V26C0 45 28 45 28 26V0"/><path transform="translate(64 -20)" d="M28 7C20 -3 0 -3 0 20C0 43 28 43 28 33V22H17"/></g></g></symbol></defs>
+  <rect x="0" y="0" width="1024" height="1024" fill="none"/>
+  <use xlink:href="#blgb-mark" x="202" y="154" width="620" height="620"/>
+</svg>

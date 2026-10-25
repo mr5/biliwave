@@ -1784,7 +1784,7 @@ BVTheme(themeMode = ThemeMode.Dark, density = ..., surfaceColor = Color.Black) {
 
 ## 用户数据与版本迁移（BiliWave）
 
-适用范围仅当前 `io.github.mr5.biliwave` 包名下已发布版本的升级；Debug 的 `.debug` 数据独立。不导入其他项目或旧包名的数据。完整规范与格式基线见 [DATA_MIGRATIONS.md](docs/DATA_MIGRATIONS.md)。用户当前电视的设置、账号和手机配对必须在正常覆盖升级后保留。
+适用范围仅当前 `io.github.mr5.biliwave` 包名下已发布版本的升级；Debug 的 `.debug` 数据独立。Debug 构建名称固定为 `BiliWave Debug`，启动器图标和电视横幅的 DEBUG 斜标通过 `src/debug` 独立资源提供，不修改正式版素材。不导入其他项目或旧包名的数据。完整规范与格式基线见 [DATA_MIGRATIONS.md](docs/DATA_MIGRATIONS.md)。用户当前电视的设置、账号和手机配对必须在正常覆盖升级后保留。
 
 - APK 版本、Room schema、设置格式与配对 JSON 格式独立管理。当前 Room=4、设置=1（已发布的无版本设置视为0）、配对=1；不得因发版或新增普通设置随意改存储版本。
 - 数据库结构变化必须保留历史 `data/schemas/`，递增 Room 版本，在 `AppDatabaseMigrations` 注册真实迁移，并验证现有基线跨版本升级。禁止 `fallbackToDestructiveMigration`、删库重建或用更换文件名/包名绕过迁移。
