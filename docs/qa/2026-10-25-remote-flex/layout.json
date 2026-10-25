@@ -17,6 +17,12 @@
       "width": 320,
       "height": 568,
       "editing": false,
+      "direction": {
+        "width": 244,
+        "height": 244,
+        "confirmWidth": 74,
+        "confirmHeight": 74
+      },
       "touchHeight": 244,
       "searchWidth": 0,
       "searchHeight": 0,
@@ -98,6 +104,12 @@
       "width": 320,
       "height": 568,
       "editing": true,
+      "direction": {
+        "width": 158,
+        "height": 158,
+        "confirmWidth": 45.328125,
+        "confirmHeight": 45.328125
+      },
       "touchHeight": 158,
       "searchWidth": 88,
       "searchHeight": 44,
@@ -179,6 +191,12 @@
       "width": 375,
       "height": 667,
       "editing": false,
+      "direction": {
+        "width": 260,
+        "height": 260,
+        "confirmWidth": 78,
+        "confirmHeight": 78
+      },
       "touchHeight": 325,
       "searchWidth": 0,
       "searchHeight": 0,
@@ -260,6 +278,12 @@
       "width": 375,
       "height": 667,
       "editing": true,
+      "direction": {
+        "width": 243.625,
+        "height": 243.625,
+        "confirmWidth": 72.546875,
+        "confirmHeight": 72.546875
+      },
       "touchHeight": 243.625,
       "searchWidth": 88,
       "searchHeight": 44,
@@ -341,6 +365,12 @@
       "width": 390,
       "height": 844,
       "editing": false,
+      "direction": {
+        "width": 260,
+        "height": 260,
+        "confirmWidth": 78,
+        "confirmHeight": 78
+      },
       "touchHeight": 478,
       "searchWidth": 0,
       "searchHeight": 0,
@@ -422,6 +452,12 @@
       "width": 390,
       "height": 844,
       "editing": true,
+      "direction": {
+        "width": 260,
+        "height": 260,
+        "confirmWidth": 78,
+        "confirmHeight": 78
+      },
       "touchHeight": 396.625,
       "searchWidth": 88,
       "searchHeight": 44,
@@ -503,6 +539,12 @@
       "width": 430,
       "height": 932,
       "editing": false,
+      "direction": {
+        "width": 260,
+        "height": 260,
+        "confirmWidth": 78,
+        "confirmHeight": 78
+      },
       "touchHeight": 566,
       "searchWidth": 0,
       "searchHeight": 0,
@@ -584,6 +626,12 @@
       "width": 430,
       "height": 932,
       "editing": true,
+      "direction": {
+        "width": 260,
+        "height": 260,
+        "confirmWidth": 78,
+        "confirmHeight": 78
+      },
       "touchHeight": 484.625,
       "searchWidth": 88,
       "searchHeight": 44,
@@ -665,6 +713,12 @@
       "width": 844,
       "height": 390,
       "editing": false,
+      "direction": {
+        "width": 198,
+        "height": 198,
+        "confirmWidth": 58.671875,
+        "confirmHeight": 58.671875
+      },
       "touchHeight": 198,
       "searchWidth": 0,
       "searchHeight": 0,
@@ -746,6 +800,12 @@
       "width": 844,
       "height": 390,
       "editing": true,
+      "direction": {
+        "width": 158,
+        "height": 158,
+        "confirmWidth": 45.328125,
+        "confirmHeight": 45.328125
+      },
       "touchHeight": 158,
       "searchWidth": 88,
       "searchHeight": 44,

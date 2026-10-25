@@ -165,3 +165,7 @@ main > :not(.remote) { flex-shrink:0; }
 .editor-actions .send { appearance:none; -webkit-appearance:none; flex:0 0 88px; width:88px; min-width:88px; max-width:88px; height:44px; min-height:44px; max-height:44px; margin:0 0 0 auto; padding:0 12px; align-self:center; white-space:nowrap; }
 #send-label { line-height:20px; }
 #clear { flex:0 0 44px; width:44px; padding:0; }
+
+/* Only the touchpad stretches; directional keys keep equal rows and columns. */
+.control-surface .dpad { width:auto; height:100%; max-height:260px; max-width:100%; aspect-ratio:1; justify-self:center; align-self:center; }
+.control-surface .dpad .ok { border-radius:50%; }

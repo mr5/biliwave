@@ -40,7 +40,11 @@ try{
    if(!editing&&result.scrollHeight>height+1)throw Error('Remote mode scrolls '+JSON.stringify({width,height,result}));
    if(editing&&(Math.abs(result.searchWidth-88)>1||Math.abs(result.searchHeight-44)>1||Math.abs(result.searchRightGap)>1))throw Error('Editor search geometry '+JSON.stringify({width,height,result}));
    if(width===390&&height===844&&!editing&&result.touchHeight<300)throw Error('Touchpad does not fill remaining height');
-   cases.push({width,height,editing,...result});
+   await evaluate(`document.querySelector('#mode-direction').click()`);
+   const direction=await evaluate(`(()=>{const r=document.querySelector('#direction-pad').getBoundingClientRect(),c=document.querySelector('#ok').getBoundingClientRect();return {width:r.width,height:r.height,confirmWidth:c.width,confirmHeight:c.height}})()`);
+   if(Math.abs(direction.width-direction.height)>1||Math.abs(direction.confirmWidth-direction.confirmHeight)>1||direction.confirmWidth<44)throw Error('Direction keys stretched '+JSON.stringify({width,height,editing,direction}));
+   await evaluate(`document.querySelector('#mode-touch').click()`);
+   cases.push({width,height,editing,direction,...result});
    if(width===390){
     const s=await call('Page.captureScreenshot',{format:'png'});writeFileSync(output+`/web-${editing?'input':'remote'}-390.png`,Buffer.from(s.data,'base64'));
     if(!editing){
