@@ -1,0 +1,13 @@
+{
+  "utc": "2026-10-25T08:39:44.243421+00:00",
+  "jvmTests": 53,
+  "nativePairingTests": 4,
+  "webTests": 59,
+  "viewportModes": 10,
+  "sourceSha256": {
+    "app/src/main/kotlin/dev/frost819/newbv/app/network/RemotePairingStore.kt": "2ea6030ff702e60486bdaf224246cbb8b1e4c82b485ea8a3253715dbe30e91e7",
+    "app/src/main/kotlin/dev/frost819/newbv/app/network/RemoteInputServer.kt": "4f64a97a36a6148d8aec03c90c1286196a63c05915adc7df7d388aa99ce32dac",
+    "tools/remote-input-web/src/style.css": "c8c44a002962c4dc2ff10d2513e5bb3752b6387a277df220a9dc2b2fcc3f75b4",
+    "scripts/check_remote_web_layout.ts": "8c3fad745126f5281e4bb6ba6f078ca9b8bbc2514f96891699b02cf6c6dc9556"
+  }
+}

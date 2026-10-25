@@ -55,6 +55,7 @@ class RemotePairingStoreTest {
                 .name,
         ).isEqualTo("网页设备")
         assertThat(store.devices.value.map { it.pairedAt }).containsExactly(42L, 42L)
+        assertThat(store.devices.value.map { it.lastUsedAt }).containsExactly(42L, 42L)
         assertThat(saved).doesNotContain(first)
         assertThat(saved).doesNotContain(second)
         assertThat(store.devices.value.toString()).doesNotContain("tokenHash")
@@ -166,6 +167,7 @@ class RemotePairingStoreTest {
                 alteredRecord("tokenHash", JsonPrimitive("invalid digest")),
                 alteredRecord("id", JsonPrimitive("invalid id")),
                 alteredRecord("pairedAt", JsonPrimitive(-1)),
+                alteredRecord("lastUsedAt", JsonPrimitive(-1)),
                 alteredRecord("name", JsonPrimitive("手机\u202E")),
                 withRecords(listOf(JsonObject(record - "tokenHash"))),
             )
@@ -237,6 +239,137 @@ class RemotePairingStoreTest {
         store.remove(before.single().id)
         assertThat(store.rename(token, "撤销后不能改名")).isFalse()
         assertThat(store.findDevice(token)).isNull()
+    }
+
+    @Test
+    fun `version one records missing use time keep credentials and fill time on first use`() {
+        var saved = ""
+        val original = RemotePairingStore(persist = { saved = it }, clock = { 42L })
+        val token = original.remember(null, "旧手机")
+        val state = Json.parseToJsonElement(saved).jsonObject
+        val oldRecords = state.getValue("devices").jsonArray.map { JsonObject(it.jsonObject - "lastUsedAt") }
+        val oldState = JsonObject(state + ("devices" to JsonArray(oldRecords))).toString()
+        val migrated = RemotePairingStore(oldState, persist = { saved = it }, clock = { 100L })
+        assertThat(migrated.isAuthorized(token)).isTrue()
+        assertThat(migrated.findDevice(token)?.lastUsedAt).isNull()
+        assertThat(migrated.findDevice(token)?.pairedAt).isEqualTo(42L)
+        migrated.markUsed(token)
+        assertThat(migrated.findDevice(token)?.lastUsedAt).isEqualTo(100L)
+        val reloaded = RemotePairingStore(saved)
+        assertThat(reloaded.isAuthorized(token)).isTrue()
+        assertThat(reloaded.devices.value).isEqualTo(migrated.devices.value)
+    }
+
+    @Test
+    fun `frequent status uses persist once per minute per device and reload last use`() {
+        var now = 1_000L
+        var saves = 0
+        var saved = ""
+        val store =
+            RemotePairingStore(persist = {
+                saved = it
+                saves++
+            }, clock = { now })
+        val first = store.remember(null, "手机")
+        val second = store.remember(null, "平板")
+        repeat(120) {
+            store.markUsed(first)
+            now += 500L
+        }
+        assertThat(saves).isEqualTo(2)
+        assertThat(store.findDevice(first)?.lastUsedAt).isEqualTo(1_000L)
+        store.markUsed(first)
+        store.markUsed(first)
+        store.markUsed(second)
+        assertThat(saves).isEqualTo(4)
+        assertThat(store.devices.value.map { it.lastUsedAt }).containsExactly(61_000L, 61_000L)
+        val reloaded = RemotePairingStore(saved, persist = { saves++ }, clock = { now })
+        reloaded.markUsed(first)
+        assertThat(saves).isEqualTo(4)
+        assertThat(reloaded.devices.value).isEqualTo(store.devices.value)
+        now += 60_000L
+        reloaded.markUsed(first)
+        assertThat(reloaded.findDevice(first)?.lastUsedAt).isEqualTo(121_000L)
+        assertThat(saves).isEqualTo(5)
+    }
+
+    @Test
+    fun `usage keeps FIFO order original pairing time and monotonic display during wall clock rollback`() {
+        var now = 100_000L
+        val store = RemotePairingStore(clock = { now })
+        val first = store.remember(null, "最早设备")
+        repeat(9) { store.remember(null, "设备 $it") }
+        val before = store.devices.value
+        now = 160_000L
+        store.markUsed(first)
+        assertThat(store.devices.value.map { it.id }).containsExactlyElementsIn(before.map { it.id }).inOrder()
+        assertThat(store.findDevice(first)?.pairedAt).isEqualTo(100_000L)
+        assertThat(store.findDevice(first)?.lastUsedAt).isEqualTo(160_000L)
+        now = 1L
+        store.markUsed(first)
+        assertThat(store.findDevice(first)?.lastUsedAt).isEqualTo(160_000L)
+        assertThat(store.isAuthorized(first)).isTrue()
+        now = 220_000L
+        store.markUsed(first)
+        assertThat(store.findDevice(first)?.lastUsedAt).isEqualTo(220_000L)
+        store.remember(null, "新设备")
+        assertThat(store.isAuthorized(first)).isFalse()
+        assertThat(
+            store.devices.value
+                .map { it.id }
+                .take(9),
+        ).containsExactlyElementsIn(before.drop(1).map { it.id }).inOrder()
+    }
+
+    @Test
+    fun `failed use bookkeeping is throttled preserves durable metadata and never breaks authorization`() {
+        var now = 0L
+        var fail = false
+        var attempts = 0
+        var saved = ""
+        val store =
+            RemotePairingStore(persist = {
+                attempts++
+                if (fail) error("disk unavailable")
+                saved = it
+            }, clock = { now })
+        val token = store.remember(null, "手机")
+        val before = store.devices.value
+        val durableBefore = saved
+        now = 60_000L
+        fail = true
+        store.markUsed(token)
+        repeat(120) { store.markUsed(token) }
+        assertThat(attempts).isEqualTo(2)
+        assertThat(store.devices.value).isEqualTo(before)
+        assertThat(saved).isEqualTo(durableBefore)
+        assertThat(store.isAuthorized(token)).isTrue()
+        fail = false
+        now = 120_000L
+        store.markUsed(token)
+        assertThat(attempts).isEqualTo(3)
+        assertThat(store.findDevice(token)?.lastUsedAt).isEqualTo(120_000L)
+        assertThat(RemotePairingStore(saved).findDevice(token)?.lastUsedAt).isEqualTo(120_000L)
+    }
+
+    @Test
+    fun `unknown malformed and revoked tokens cannot record usage or write storage`() {
+        var now = 0L
+        var saves = 0
+        val store = RemotePairingStore(persist = { saves++ }, clock = { now })
+        val token = store.remember(null, "手机")
+        now = 60_000L
+        listOf("unknown", "", "0".repeat(64), token.uppercase()).forEach(store::markUsed)
+        assertThat(saves).isEqualTo(1)
+        assertThat(store.findDevice(token)?.lastUsedAt).isEqualTo(0L)
+        store.remove(
+            store.devices.value
+                .single()
+                .id,
+        )
+        store.markUsed(token)
+        assertThat(saves).isEqualTo(2)
+        assertThat(store.devices.value).isEmpty()
     }
 
     @Test

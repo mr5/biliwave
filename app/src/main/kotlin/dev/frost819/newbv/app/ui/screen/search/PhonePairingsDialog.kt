@@ -65,6 +65,17 @@ internal fun PhonePairingsDialog(
                                     ).format(Date(device.pairedAt))
                                 }
                             Text("配对于 $date", style = MaterialTheme.typography.labelSmall)
+                            val lastUsed =
+                                remember(device.lastUsedAt) {
+                                    device.lastUsedAt?.let {
+                                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(it))
+                                    } ?: "暂无记录"
+                                }
+                            Text(
+                                "最后使用：$lastUsed",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.testTag("pairing_last_used_${device.id}"),
+                            )
                         }
                         BiliOutlinedButton(
                             onClick = { onRemove(device.id) },

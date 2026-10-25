@@ -30,7 +30,7 @@ class RemoteInputServerTest {
     @BeforeEach
     fun open() =
         runBlocking {
-            pairings = RemotePairingStore()
+            pairings = RemotePairingStore(clock = now::get)
             server = RemoteInputServer(pairings = pairings, clock = now::get)
             session = server.open("127.0.0.1")
         }
@@ -87,6 +87,64 @@ class RemoteInputServerTest {
             http(statusUrl(), headers = pairedHeaders()).body,
         ).isEqualTo("{\"ready\":false,\"controlReady\":false,\"text\":\"\",\"revision\":0}")
     }
+
+    @Test
+    fun `only authenticated status and acknowledged input or control update browser last use`() =
+        runBlocking {
+            pair()
+            assertThat(
+                pairings.devices.value
+                    .single()
+                    .lastUsedAt,
+            ).isEqualTo(0L)
+            now.set(60_000L)
+            assertThat(http(statusUrl()).status).isEqualTo(403)
+            assertThat(post("text=unfocused", pairedHeaders()).status).isEqualTo(409)
+            assertThat(control("up").status).isEqualTo(409)
+            assertThat(
+                pairings.devices.value
+                    .single()
+                    .lastUsedAt,
+            ).isEqualTo(0L)
+            assertThat(http(statusUrl(), headers = pairedHeaders()).status).isEqualTo(200)
+            assertThat(
+                pairings.devices.value
+                    .single()
+                    .lastUsedAt,
+            ).isEqualTo(60_000L)
+            now.set(120_000L)
+            session.setInputAvailable(true)
+            val input =
+                async(Dispatchers.Default) {
+                    withTimeout(5000) { session.received.first() }.accept { }
+                }
+            assertThat(post("text=used", pairedHeaders()).status).isEqualTo(200)
+            assertThat(input.await()).isTrue()
+            assertThat(
+                pairings.devices.value
+                    .single()
+                    .lastUsedAt,
+            ).isEqualTo(120_000L)
+            now.set(180_000L)
+            session.setControlAvailable(true)
+            assertThat(control("invalid").status).isEqualTo(400)
+            assertThat(
+                pairings.devices.value
+                    .single()
+                    .lastUsedAt,
+            ).isEqualTo(120_000L)
+            val command =
+                async(Dispatchers.Default) {
+                    withTimeout(5000) { session.commands.first() }.accept { }
+                }
+            assertThat(control("ok").status).isEqualTo(200)
+            assertThat(command.await()).isTrue()
+            assertThat(
+                pairings.devices.value
+                    .single()
+                    .lastUsedAt,
+            ).isEqualTo(180_000L)
+        }
 
     @Test
     fun `Chinese emoji whitespace empty input and repeated same input survive acknowledgement`() =

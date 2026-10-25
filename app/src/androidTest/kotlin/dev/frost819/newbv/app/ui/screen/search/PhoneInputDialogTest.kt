@@ -10,6 +10,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -127,7 +129,12 @@ class PhoneInputDialogTest {
                 PhoneInputUiState(
                     pairedDevices =
                         listOf(
-                            RemotePairedDevice("one", "我的 iPhone 16 Pro", 1_760_000_000_000),
+                            RemotePairedDevice(
+                                "one",
+                                "我的 iPhone 16 Pro",
+                                1_760_000_000_000,
+                                lastUsedAt = 1_760_100_000_000,
+                            ),
                             RemotePairedDevice("two", "Pixel 8 Pro · Chrome", 1_760_000_001_000),
                         ),
                 ),
@@ -147,6 +154,8 @@ class PhoneInputDialogTest {
         }
         rule.onNodeWithText("我的 iPhone 16 Pro").assertIsDisplayed()
         rule.onNodeWithText("Pixel 8 Pro · Chrome").assertIsDisplayed()
+        rule.onNodeWithTag("pairing_last_used_one").assertTextContains("2025-", substring = true)
+        rule.onNodeWithTag("pairing_last_used_two").assertTextEquals("最后使用：暂无记录")
         rule.onNodeWithTag("remove_pairing_one").performClick()
         rule.onNodeWithTag("remove_pairing_one").assertIsNotEnabled()
         rule.onNodeWithTag("remove_pairing_two").assertIsNotEnabled()

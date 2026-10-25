@@ -160,10 +160,12 @@ main > :not(.remote) { flex-shrink:0; }
   .control-surface { height:auto; min-height:158px; grid-column:1; grid-row:2/5; }
 }
 
-/* The editor action row never inherits the flexible touch surface sizing. */
-.editor-actions { min-height:44px; margin:8px 0 6px; gap:8px; }
-.editor-actions .send { appearance:none; -webkit-appearance:none; flex:0 0 88px; width:88px; min-width:88px; max-width:88px; height:44px; min-height:44px; max-height:44px; margin:0 0 0 auto; padding:0 12px; align-self:center; white-space:nowrap; }
-#send-label { line-height:20px; }
+/* Compact visible button with breathing room and a larger invisible tap target. */
+.editor-actions { min-height:52px; margin:8px 0; gap:8px; align-items:center; }
+.editor-actions .send { position:relative; appearance:none; -webkit-appearance:none; flex:0 0 76px; width:76px; min-width:76px; max-width:76px; height:36px; min-height:36px; max-height:36px; margin:8px 0 8px auto; padding:0 10px; border-radius:10px; align-self:center; white-space:nowrap; font-size:13px; }
+.editor-actions .send::before { content:""; position:absolute; inset:-4px 0; }
+.editor-actions .send svg { width:16px; height:16px; }
+#send-label { line-height:18px; }
 #clear { flex:0 0 44px; width:44px; padding:0; }
 
 /* Only the touchpad stretches; directional keys keep equal rows and columns. */

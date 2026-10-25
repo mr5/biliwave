@@ -16,14 +16,17 @@ data class RemotePairedDevice(
     val id: String,
     val name: String,
     val pairedAt: Long,
+    /** 最近成功使用的墙上时钟毫秒；旧版配对记录尚未使用时为 null。 */
+    val lastUsedAt: Long? = null,
 )
 
 /**
  * 永久保存最多十台浏览器的配对资格，新增设备按插入顺序淘汰最早的一台。
  *
  * [persist] 必须同步保存并在失败时抛出异常；只有持久化成功后才更新授权与设备列表。
+ * 使用时间写入失败由 [markUsed] 忽略，不影响已有授权。
  * 损坏或不受支持的 [initialState] 整体视为空，下一次成功配对可覆盖恢复。
- * [clock] 仅记录展示用的配对时间，不参与授权有效性判断。
+ * [clock] 为展示用的墙上时钟，记录配对与使用时间，不参与授权有效性判断。
  */
 class RemotePairingStore(
     initialState: String? = null,
@@ -33,6 +36,11 @@ class RemotePairingStore(
     private val lock = Any()
     private val random = SecureRandom()
     private var records = load(initialState)
+    private val usageWriteAttempts =
+        records
+            .mapNotNull { record -> record.lastUsedAt?.let { record.id to it } }
+            .toMap()
+            .toMutableMap()
     private val mutableDevices = MutableStateFlow(metadata(records))
 
     /** 当前设备按最早配对到最新配对排序，仅公开显示信息。 */
@@ -49,14 +57,16 @@ class RemotePairingStore(
         synchronized(lock) {
             if (existingToken != null && authorized(existingToken)) return@synchronized existingToken
             val token = ByteArray(TOKEN_BYTES).also(random::nextBytes).toHex()
+            val now = clock().coerceAtLeast(0L)
             val next =
                 (
                     records +
                         PairingRecord(
                             id = UUID.randomUUID().toString(),
                             name = safeName(label),
-                            pairedAt = clock().coerceAtLeast(0L),
+                            pairedAt = now,
                             tokenHash = hash(token),
+                            lastUsedAt = now,
                         )
                 ).takeLast(MAX_DEVICES)
             replace(next)
@@ -66,10 +76,31 @@ class RemotePairingStore(
     /** 验证此浏览器仍在配对列表中；不根据时间自动过期。 */
     fun isAuthorized(token: String): Boolean = synchronized(lock) { authorized(token) }
 
+    /**
+     * 记录已授权浏览器的使用时间；未知或撤销凭据无效，不改变配对顺序或授权有效期。
+     * 每台设备最多每60秒尝试一次同步保存，失败保留原元数据并忽略异常，避免状态轮询反复写盘。
+     * 墙上时钟回拨时保留较新的时间，等待时钟追上后再更新；旧记录首次使用时补全未知时间。
+     */
+    fun markUsed(token: String) {
+        synchronized(lock) {
+            val record = findRecord(token) ?: return
+            val now = clock().coerceAtLeast(0L)
+            val previousAttempt = usageWriteAttempts[record.id]
+            if (previousAttempt != null && now - previousAttempt < USAGE_WRITE_INTERVAL_MS) return
+            if (record.lastUsedAt != null && now <= record.lastUsedAt) return
+            usageWriteAttempts[record.id] = now
+            try {
+                replace(records.map { if (it.id == record.id) it.copy(lastUsedAt = now) else it })
+            } catch (_: Exception) {
+                // 使用时间只是显示信息；存储暂时失败不能让已配对的遥控器失去授权。
+            }
+        }
+    }
+
     /** 返回此凭据对应设备的公开显示信息；未知或已撤销凭据返回 null。 */
     fun findDevice(token: String): RemotePairedDevice? =
         synchronized(lock) {
-            findRecord(token)?.let { RemotePairedDevice(it.id, it.name, it.pairedAt) }
+            findRecord(token)?.let { RemotePairedDevice(it.id, it.name, it.pairedAt, it.lastUsedAt) }
         }
 
     /**
@@ -111,11 +142,14 @@ class RemotePairingStore(
         // A failed disk write must not leave the UI or authorization ahead of durable state.
         persist(Json.encodeToString(PairingState(version = FORMAT_VERSION, devices = next)))
         records = next
+        usageWriteAttempts.keys.retainAll(next.map { it.id }.toSet())
+        next.forEach { record -> record.lastUsedAt?.let { usageWriteAttempts.putIfAbsent(record.id, it) } }
         mutableDevices.value = metadata(next)
     }
 
     private companion object {
         const val MAX_DEVICES = 10
+        const val USAGE_WRITE_INTERVAL_MS = 60_000L
         const val TOKEN_BYTES = 32
         const val FORMAT_VERSION = 1
         const val MAX_STATE_LENGTH = 32_768
@@ -143,6 +177,7 @@ class RemotePairingStore(
                     require(UUID.fromString(it.id).toString() == it.id)
                     require(it.name.isNotBlank() && safeName(it.name) == it.name)
                     require(it.pairedAt >= 0L)
+                    require(it.lastUsedAt == null || it.lastUsedAt >= 0L)
                     require(HEX_TOKEN.matches(it.tokenHash))
                 }
                 state.devices
@@ -152,7 +187,7 @@ class RemotePairingStore(
         }
 
         fun metadata(records: List<PairingRecord>): List<RemotePairedDevice> =
-            Collections.unmodifiableList(records.map { RemotePairedDevice(it.id, it.name, it.pairedAt) })
+            Collections.unmodifiableList(records.map { RemotePairedDevice(it.id, it.name, it.pairedAt, it.lastUsedAt) })
 
         fun safeName(label: String): String {
             val clean = cleanName(label)
@@ -189,4 +224,5 @@ private data class PairingRecord(
     val name: String,
     val pairedAt: Long,
     val tokenHash: String,
+    val lastUsedAt: Long? = null,
 )

@@ -298,7 +298,11 @@ class RemoteInputServer(
                 call.respondText("{\"ok\":true}", ContentType.Application.Json)
             }
             get("/api/input/status") {
-                if (!isPaired(call)) return@get call.inputError(HttpStatusCode.Forbidden)
+                val browserToken =
+                    pairingCookie(call)
+                        ?.takeIf(pairings::isAuthorized)
+                        ?: return@get call.inputError(HttpStatusCode.Forbidden)
+                pairings.markUsed(browserToken)
                 call.respondText(
                     state.statusJson(),
                     ContentType.Application.Json,
@@ -349,6 +353,7 @@ class RemoteInputServer(
                         if (!state.matchesRevision(revision)) return@post call.inputConflict(state)
                         return@post call.inputError(HttpStatusCode.ServiceUnavailable)
                     }
+                    pairings.markUsed(browserToken)
                     if (call.wantsJson()) {
                         call.respondText(state.inputJson(ok = true), ContentType.Application.Json)
                     } else {
@@ -399,6 +404,7 @@ class RemoteInputServer(
                     }
                     val accepted = withTimeoutOrNull(ACK_TIMEOUT_MS) { request.acknowledgement.await() } == true
                     if (!accepted) return@post call.inputError(HttpStatusCode.ServiceUnavailable)
+                    pairings.markUsed(browserToken)
                     call.respondText("{\"ok\":true}", ContentType.Application.Json)
                 } finally {
                     request.cancel()
