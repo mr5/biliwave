@@ -36,11 +36,13 @@ private val keyboardKeys =
 /**
  * TV 软键盘。
  *
- * 上下两排清除/删除/空格/搜索操作 + 6×6 字母数字网格。
+ * 上下两排清除/删除/空格/手机（可选）/搜索操作 + 6×6 字母数字网格。
  * D-Pad 焦点导航，内容区入口绑定顶部搜索键 [firstButtonFocusRequester]，避免误触清除。
  *
  * @param firstButtonFocusRequester 内容区入口搜索键的焦点请求器
  * @param searchButtonModifier 搜索按钮的额外 modifier（用于焦点恢复）
+ * @param phoneButtonModifier 顶部手机键的焦点恢复修饰符
+ * @param onPhoneInput 手机遥控配对入口，为空时不显示手机键
  * @param onClick 字符键点击回调
  * @param onClear 清除全部
  * @param onDelete 删除选区或光标前的完整字符
@@ -55,6 +57,8 @@ fun SoftKeyboard(
     onClear: () -> Unit,
     onDelete: () -> Unit,
     onSearch: () -> Unit,
+    phoneButtonModifier: Modifier = Modifier,
+    onPhoneInput: (() -> Unit)? = null,
 ) {
     Column(
         modifier =
@@ -65,6 +69,8 @@ fun SoftKeyboard(
     ) {
         SoftKeyboardActions(
             searchModifier = Modifier.focusRequester(firstButtonFocusRequester).then(searchButtonModifier),
+            phoneModifier = phoneButtonModifier,
+            onPhoneInput = onPhoneInput,
             onClick = onClick,
             onClear = onClear,
             onDelete = onDelete,
@@ -83,6 +89,7 @@ fun SoftKeyboard(
         }
         SoftKeyboardActions(
             tagPrefix = "keyboard_bottom",
+            onPhoneInput = onPhoneInput,
             onClick = onClick,
             onClear = onClear,
             onDelete = onDelete,
@@ -99,6 +106,8 @@ private fun SoftKeyboardActions(
     onClear: () -> Unit,
     onDelete: () -> Unit,
     onSearch: () -> Unit,
+    phoneModifier: Modifier = Modifier,
+    onPhoneInput: (() -> Unit)? = null,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap)) {
         SoftKeyboardButton(
@@ -116,6 +125,13 @@ private fun SoftKeyboardActions(
             key = "空格",
             onClick = { onClick(" ") },
         )
+        if (onPhoneInput != null) {
+            SoftKeyboardButton(
+                modifier = Modifier.weight(1f).then(phoneModifier).testTag("${tagPrefix}_phone"),
+                key = "手机",
+                onClick = onPhoneInput,
+            )
+        }
         SoftKeyboardButton(
             modifier = Modifier.weight(1f).then(searchModifier).testTag("${tagPrefix}_search"),
             key = "搜索",

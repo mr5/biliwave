@@ -1,0 +1,9 @@
+{
+  "editorFocusedViaDpadUp": true,
+  "imeShownAfterDpadConfirm": true,
+  "imeVisibilityFields": [
+    "mInputShown=true",
+    "mIsInputViewShown=true mStatusIcon=0"
+  ],
+  "serial": "emulator-5554"
+}

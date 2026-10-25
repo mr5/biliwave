@@ -4,6 +4,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +14,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.network.RemotePairedDevice
@@ -22,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** 核查手机输入入口不提交搜索，配对弹窗焦点、固定书签网址与错误重试可用。 */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class PhoneInputDialogTest {
     @get:Rule
@@ -48,10 +55,22 @@ class PhoneInputDialogTest {
                 )
             }
         }
-        rule.onNodeWithTag("search_phone_input").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("keyboard_search").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag("keyboard_search").performKeyInput { pressKey(Key.DirectionLeft) }
+        rule
+            .onNodeWithTag("keyboard_phone")
+            .assertIsFocused()
+            .assertIsDisplayed()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithTag("keyboard_bottom_search").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag("keyboard_bottom_search").performKeyInput { pressKey(Key.DirectionLeft) }
+        rule
+            .onNodeWithTag("keyboard_bottom_phone")
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag("keyboard_search").assertIsDisplayed()
         rule.onNodeWithTag("keyboard_key_A").assertIsDisplayed()
-        assertThat(opens).isEqualTo(1)
+        assertThat(opens).isEqualTo(2)
         assertThat(searches).isEqualTo(0)
         assertThat(edits).isEqualTo(0)
     }

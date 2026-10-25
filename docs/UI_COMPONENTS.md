@@ -110,6 +110,6 @@ LazyColumn 只在 contentPadding 的首尾增加 `FocusInset`（6dp）；行的�
 
 ## 网页遥控与配对管理
 
-搜索框「手机输入」、二维码与配对管理沿用 BiliOutlinedButton / BiliButton / BiliModalDialog，配对列表保持单设备移除、防重复提交与可滚动布局。关闭二维码不关闭已配对浏览器的遥控入口；离开搜索页面即时撤销文字接收资格。
+搜索键盘功能行「手机」、二维码与配对管理沿用 BiliOutlinedButton / BiliButton / BiliModalDialog，配对列表保持单设备移除、防重复提交与可滚动布局。关闭二维码不关闭已配对浏览器的遥控入口；离开搜索页面即时撤销文字接收资格。
 
 仅分发本应用白名单按键，Activity、Dialog与Popup按实际窗口焦点选择目标。`RegisterAppRemoteWindow`由共享BiliDialogSurface和特殊窗口内部注册，不在窗口外绑定Activity根视图；新增专用窗口应同步接入。返回通过当前窗口自己的回调兼容预测返回；其余按键发送完整按下/抬起。所有请求由主线程实际派发或输入状态更新后才确认，后台、超时、撤销配对后的陈旧请求不能更新UI。网络、设备名与配对凭据不混入组件外观。

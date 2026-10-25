@@ -24,7 +24,7 @@
     const labels = { up: "向上", down: "向下", left: "向左", right: "向右", ok: "确认", back: "返回", playPause: "播放 / 暂停", menu: "菜单" };
     const messages = {
         checking: "正在连接电视…", ready: "应用已连接，可遥控", waiting: "电视应用未在前台，暂不可遥控",
-        unpaired: "需要重新配对，请在电视打开手机输入", offline: "与电视连接已断开，正在尝试重新连接…",
+        unpaired: "需要重新配对，请在电视打开「手机」", offline: "与电视连接已断开，正在尝试重新连接…",
     };
     let state = "checking";
     let textReady = false;
@@ -155,7 +155,7 @@
             if (response.status === 401 || response.status === 403) {
                 state = "unpaired";
                 queue.length = 0;
-                controlReport("需要重新配对，请在电视打开手机输入", true);
+                controlReport("需要重新配对，请在电视打开「手机」", true);
             }
             else if (response.status === 409) {
                 state = "waiting";
@@ -215,7 +215,7 @@
             if (response.status === 401 || response.status === 403) {
                 state = "unpaired";
                 cancelControls();
-                deviceReport("需要重新配对，请在电视打开手机输入", true);
+                deviceReport("需要重新配对，请在电视打开「手机」", true);
             }
             else {
                 const data = response.data;
@@ -256,7 +256,7 @@
             if (response.status === 401 || response.status === 403) {
                 state = "unpaired";
                 cancelControls();
-                deviceReport("需要重新配对，请在电视打开手机输入", true);
+                deviceReport("需要重新配对，请在电视打开「手机」", true);
             }
             else if (response.status === 400 || response.status === 413)
                 deviceReport("请输入 1 至 64 个字符的设备名称", true);
@@ -310,7 +310,7 @@
             if (response.status === 401 || response.status === 403) {
                 state = "unpaired";
                 cancelControls();
-                report("请在电视打开手机输入，重新配对后再发送", true);
+                report("请在电视打开「手机」，重新配对后再发送", true);
             }
             else if (response.status === 409) {
                 textReady = false;

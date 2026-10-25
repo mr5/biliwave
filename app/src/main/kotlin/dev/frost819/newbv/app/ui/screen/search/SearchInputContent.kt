@@ -72,7 +72,6 @@ import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.design.BiliIconButton
-import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.search.SearchKeyword
 import dev.frost819.newbv.app.ui.component.search.SoftKeyboard
@@ -351,6 +350,12 @@ internal fun SearchInputColumn(
                             val submits =
                                 event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Search
                             when {
+                                event.key == Key.DirectionCenter && inputFocused -> {
+                                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                        keyboardController?.show()
+                                    }
+                                    true
+                                }
                                 !submits -> false
                                 // IMEs handle candidates before keys reach the view. Consume any remaining
                                 // Enter here so TextField cannot translate candidate confirmation into Search.
@@ -372,21 +377,6 @@ internal fun SearchInputColumn(
                     fieldValue = it
                     if (textChanged) latestLocalRevision = onKeywordChange(it.text)
                 },
-                trailingIcon =
-                    if (onPhoneInput == null) {
-                        null
-                    } else {
-                        {
-                            BiliOutlinedButton(
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onPhoneInput()
-                                },
-                                modifier = phoneButtonModifier.testTag("search_phone_input"),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            ) { Text("手机输入", style = MaterialTheme.typography.labelSmall) }
-                        }
-                    },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submitSearch(finishComposition = true) }),
@@ -410,6 +400,14 @@ internal fun SearchInputColumn(
             SoftKeyboard(
                 firstButtonFocusRequester = focusRequester,
                 searchButtonModifier = searchButtonModifier,
+                phoneButtonModifier = phoneButtonModifier,
+                onPhoneInput =
+                    onPhoneInput?.let { open ->
+                        {
+                            keyboardController?.hide()
+                            open()
+                        }
+                    },
                 onClick = {
                     fieldValue = insertSearchText(fieldValue, it)
                     latestLocalRevision = onKeywordChange(fieldValue.text)

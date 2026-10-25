@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -452,5 +453,51 @@ class SearchInputColumnTest {
 
         composeRule.onNodeWithTag("search_input").assertTextEquals("zhong")
         composeRule.runOnIdle { assertThat(submissions).isEmpty() }
+    }
+
+    @Test
+    fun dpad_can_focus_editor_and_open_system_keyboard_with_phone_action_present() {
+        var shows = 0
+        var searches = 0
+        val controller =
+            object : SoftwareKeyboardController {
+                override fun show() {
+                    shows++
+                }
+
+                override fun hide() = Unit
+            }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) {
+                MaterialTheme {
+                    SearchInputColumn(
+                        focusRequester = remember { FocusRequester() },
+                        searchButtonModifier = Modifier,
+                        imeVisible = false,
+                        keyword = "原有文字",
+                        onKeywordChange = { 0L },
+                        onSearch = { searches++ },
+                        onPhoneInput = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("keyboard_search").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        composeRule.onNodeWithTag("keyboard_search").performKeyInput {
+            keyDown(Key.DirectionUp)
+            keyUp(Key.DirectionUp)
+        }
+        composeRule.onNodeWithTag("search_input").assertIsFocused()
+        var before = 0
+        composeRule.runOnIdle { before = shows }
+        composeRule.onNodeWithTag("search_input").performKeyInput {
+            keyDown(Key.DirectionCenter)
+            keyUp(Key.DirectionCenter)
+        }
+        composeRule.runOnIdle {
+            assertThat(shows).isGreaterThan(before)
+            assertThat(searches).isEqualTo(0)
+        }
+        composeRule.onNodeWithTag("search_input").assertTextEquals("原有文字")
     }
 }
