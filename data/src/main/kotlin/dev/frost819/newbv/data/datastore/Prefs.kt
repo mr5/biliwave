@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
@@ -666,35 +665,15 @@ object Prefs {
      */
     fun init(dataStore: DataStore<Preferences>) {
         check(!initialized) { "Prefs 已经初始化，禁止重复调用 init()" }
+        val initialPrefs = runBlocking { SettingsMigrations.migrate(dataStore) }
         dataStoreRef = dataStore
         initialized = true
-
-        val initialPrefs = runBlocking { dataStore.data.first() }
         delegateMap.forEach { (key, delegate) ->
             if (initialPrefs.contains(key)) {
                 (delegate as PrefDelegate<Any?, Any?>).flow.value = initialPrefs[key]
             }
         }
-        migrateDanmakuMaster(initialPrefs)
         checkAndInitBuvid(initialPrefs)
-    }
-
-    /** Preserve old installations whose empty type list represented the master switch. */
-    private fun migrateDanmakuMaster(initialPrefs: Preferences) {
-        if (initialPrefs.contains(PrefKeys.defaultDanmakuEnabled)) return
-        val legacyTypes = defaultDanmakuTypes
-        val enabled = legacyTypes.isNotEmpty()
-        val retained = if (enabled) legacyTypes else DanmakuType.entries
-        // One startup transaction avoids persisting half of the master/filter migration.
-        val encoded = retained.joinToString(",") { it.ordinal.toString() }
-        runBlocking {
-            dataStore.edit {
-                it[PrefKeys.defaultDanmakuEnabled] = enabled
-                it[PrefKeys.defaultDanmakuTypes] = encoded
-            }
-        }
-        delegateMap[PrefKeys.defaultDanmakuEnabled]?.flow?.value = enabled
-        delegateMap[PrefKeys.defaultDanmakuTypes]?.flow?.value = encoded
     }
 
     /** 检查 buvid / buvid3 是否缺失，缺失则自动生成并持久化。 */

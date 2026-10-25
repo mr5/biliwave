@@ -138,7 +138,7 @@ class RemotePairingStoreTest {
     }
 
     @Test
-    fun `malformed persisted state fails closed as a whole and a new pairing repairs it`() {
+    fun `malformed or future state fails closed and cannot be silently overwritten`() {
         var saved = ""
         val valid = RemotePairingStore(persist = { saved = it })
         val token = valid.remember(null, "手机")
@@ -160,7 +160,11 @@ class RemotePairingStoreTest {
         val corruptions =
             listOf(
                 "not json",
+                "",
+                " ",
                 "{}",
+                "x".repeat(32_769),
+                JsonObject(state + ("version" to JsonPrimitive("1"))).toString(),
                 JsonObject(state + ("version" to JsonPrimitive(2))).toString(),
                 withRecords(listOf(record, record)),
                 withRecords(List(11) { record }),
@@ -172,14 +176,111 @@ class RemotePairingStoreTest {
                 withRecords(listOf(JsonObject(record - "tokenHash"))),
             )
         corruptions.forEach { raw ->
-            var repaired = raw
-            val store = RemotePairingStore(raw, persist = { repaired = it })
+            var durable = raw
+            var saves = 0
+            val store =
+                RemotePairingStore(raw, persist = {
+                    durable = it
+                    saves++
+                })
             assertThat(store.isAuthorized(token)).isFalse()
             assertThat(store.devices.value).isEmpty()
-            val next = store.remember(null, "恢复")
-            assertThat(RemotePairingStore(repaired).isAuthorized(next)).isTrue()
-            assertThat(RemotePairingStore(repaired).isAuthorized(token)).isFalse()
+            assertThrows(IllegalStateException::class.java) { store.remember(null, "恢复") }
+            assertThrows(IllegalStateException::class.java) { store.remember(token, "已有设备") }
+            store.markUsed(token)
+            store.remove("unknown")
+            assertThat(store.rename(token, "重命名")).isFalse()
+            assertThat(store.devices.value).isEmpty()
+            assertThat(durable).isEqualTo(raw)
+            assertThat(saves).isEqualTo(0)
         }
+    }
+
+    @Test
+    fun `additive version one fields survive usage rename pairing removal and reload`() {
+        var saved = ""
+        var now = 0L
+        val original = RemotePairingStore(persist = { saved = it }, clock = { now })
+        val token = original.remember(null, "手机")
+        val state = Json.parseToJsonElement(saved).jsonObject
+        val extension = JsonObject(mapOf("nested" to JsonArray(listOf(JsonPrimitive("保留"), JsonPrimitive(42)))))
+        val record =
+            state
+                .getValue("devices")
+                .jsonArray
+                .single()
+                .jsonObject
+        val extendedRecord = JsonObject(record + ("futureDeviceMetadata" to extension))
+        val extendedState =
+            JsonObject(
+                state +
+                    mapOf(
+                        "futureRootMetadata" to extension,
+                        "devices" to JsonArray(listOf(extendedRecord)),
+                    ),
+            )
+        val store = RemotePairingStore(extendedState.toString(), persist = { saved = it }, clock = { now })
+        assertThat(store.isAuthorized(token)).isTrue()
+        assertThat(store.devices.value).isEqualTo(original.devices.value)
+        now = 60_000L
+        store.markUsed(token)
+        assertThat(store.rename(token, "客厅手机")).isTrue()
+        val second = store.remember(null, "平板")
+        store.remove(requireNotNull(store.findDevice(second)).id)
+        val after = Json.parseToJsonElement(saved).jsonObject
+        assertThat(after["futureRootMetadata"]).isEqualTo(extension)
+        assertThat(
+            after
+                .getValue("devices")
+                .jsonArray
+                .single()
+                .jsonObject["futureDeviceMetadata"],
+        ).isEqualTo(extension)
+        val reloaded = RemotePairingStore(saved)
+        assertThat(reloaded.isAuthorized(token)).isTrue()
+        assertThat(reloaded.isAuthorized(second)).isFalse()
+        assertThat(reloaded.findDevice(token)?.name).isEqualTo("客厅手机")
+        assertThat(reloaded.findDevice(token)?.lastUsedAt).isEqualTo(60_000L)
+    }
+
+    @Test
+    fun `preserved extension data cannot grow a persisted state beyond the readable limit`() {
+        var saved = ""
+        val original = RemotePairingStore(persist = { saved = it })
+        val token = original.remember(null, "手机")
+        val state = Json.parseToJsonElement(saved).jsonObject
+        val envelope = JsonObject(state + ("extension" to JsonPrimitive(""))).toString()
+        val extended =
+            JsonObject(
+                state + ("extension" to JsonPrimitive("x".repeat(32_767 - envelope.length))),
+            ).toString()
+        var saves = 0
+        val store = RemotePairingStore(extended, persist = { saves++ })
+        assertThat(store.isAuthorized(token)).isTrue()
+        assertThrows(IllegalStateException::class.java) { store.remember(null, "新设备") }
+        assertThat(saves).isEqualTo(0)
+        assertThat(store.devices.value).isEqualTo(original.devices.value)
+        assertThat(store.isAuthorized(token)).isTrue()
+    }
+
+    @Test
+    fun `failed write retains unknown fields for a later successful mutation`() {
+        var saved = ""
+        var fail = true
+        val original = RemotePairingStore(persist = { saved = it })
+        val token = original.remember(null, "手机")
+        val state = Json.parseToJsonElement(saved).jsonObject
+        val extended = JsonObject(state + ("futureField" to JsonPrimitive("preserve"))).toString()
+        val store =
+            RemotePairingStore(extended, persist = {
+                if (fail) error("disk unavailable")
+                saved = it
+            })
+        assertThrows(IllegalStateException::class.java) { store.rename(token, "失败") }
+        assertThat(store.findDevice(token)?.name).isEqualTo("手机")
+        fail = false
+        assertThat(store.rename(token, "成功")).isTrue()
+        assertThat(Json.parseToJsonElement(saved).jsonObject["futureField"]).isEqualTo(JsonPrimitive("preserve"))
     }
 
     @Test

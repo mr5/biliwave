@@ -52,6 +52,8 @@ class PlaybackSettingsResetTest {
             store = ControlledStore(disk)
             Prefs.resetForTesting()
             Prefs.init(store)
+            // Count only reset/setter transactions after the startup migration has completed.
+            store.commits.clear()
         }
 
     @AfterEach

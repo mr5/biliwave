@@ -37,6 +37,8 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("test").resources.srcDir("schemas")
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

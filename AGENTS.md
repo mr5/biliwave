@@ -1781,3 +1781,17 @@ BVTheme(themeMode = ThemeMode.Dark, density = ..., surfaceColor = Color.Black) {
 新增或调整基础交互时遵循 [UI_COMPONENTS.md](docs/UI_COMPONENTS.md)，按钮、选项、图标按钮及普通弹窗使用 `ui/component/design` 共享组件。尺寸与状态常量集中在 `core/theme/BiliWaveDesign.kt`；不得在业务页面重新引入裸 Material 交互控件来绕开样式。无默认外观的窗口壳可保留，但其内容必须复用 `BiliDialogSurface`；输入法平台控件与专用导航/卡片布局按文档单独走查。提交前运行 `python3 scripts/audit_ui_components.py --check`，CI 同步检查。
 
 项目级 UI skill：[`biliwave-ui`](.agents/skills/biliwave-ui/SKILL.md)。新增、迁移或审查 UI 组件时使用；可显式通过 `$biliwave-ui` 调用，细节以 `docs/UI_COMPONENTS.md` 与实际共享实现为准。
+
+## 用户数据与版本迁移（BiliWave）
+
+适用范围仅当前 `io.github.mr5.biliwave` 包名下已发布版本的升级；Debug 的 `.debug` 数据独立。不导入其他项目或旧包名的数据。完整规范与格式基线见 [DATA_MIGRATIONS.md](docs/DATA_MIGRATIONS.md)。用户当前电视的设置、账号和手机配对必须在正常覆盖升级后保留。
+
+- APK 版本、Room schema、设置格式与配对 JSON 格式独立管理。当前 Room=4、设置=1（已发布的无版本设置视为0）、配对=1；不得因发版或新增普通设置随意改存储版本。
+- 数据库结构变化必须保留历史 `data/schemas/`，递增 Room 版本，在 `AppDatabaseMigrations` 注册真实迁移，并验证现有基线跨版本升级。禁止 `fallbackToDestructiveMigration`、删库重建或用更换文件名/包名绕过迁移。
+- 设置格式转换集中在 `SettingsMigrations`，在 Prefs 发布初始值之前执行。转换和版本号必须同一原子事务提交，步骤按版本顺序执行、可重复进入且结果幂等；失败不写入半成品，不把失败初始化标记为完成。
+- 保留用户显式选择、未知键和账号凭据。新默认值只影响未设置的项，不得借迁移强制覆盖用户画质、字体、主题、弹幕、导航等配置。已有 key/枚举持久编码不得改义或重排；确需变更必须显式转换并测试。
+- 配对新可选字段可留在同一格式版本，但必须有旧记录缺省值并保留未知字段。改变鉴权、字段或淘汰语义必须升版本并有迁移。未知未来版本或损坏数据应拒绝授权/覆盖并保留原始文件，禁止 decode 失败后自动存空或偷偷重新配对。
+- 敏感凭据不进入日志、截图、测试夹具、Git 或 CI 产物。测试使用虚构 token/auth。Room 与 DataStore 目前仍是应用私有存储，不能声称已加密；将来引入加密也必须提供现有凭据的原子迁移与失败保留测试。
+- 当前不提供系统自动云备份或设备转移：Manifest 与两代备份规则必须同步排除含凭据的数据库、DataStore 和配对存储。恢复默认/清数据必须是明确用户操作，不能当作升级修复手段。此策略不影响同包覆盖安装保留数据。
+- 每次改持久化格式，必须测试当前发布版夹具升级、账号/设置/配对完整保留、重复启动、失败后重试、未知未来格式不被覆盖。迁移与备份规则回归已接入 CI；schema 快照不可直接改写以掩盖升级不兼容。
+- 真机升级只用相同包名与签名覆盖安装；不得通过卸载、`pm clear`、恢复默认或未授权降级让测试通过。更改包名、签名或存储路径前必须明确说明现有数据的影响。

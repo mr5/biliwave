@@ -12,7 +12,8 @@ import dev.frost819.newbv.data.db.entity.UserEntity
  * 应用主数据库。
  *
  * 持久化搜索历史与多账户信息，由 Hilt 注入，禁止手动构建单例。
- * 数据库版本 4（相对原版 BV 的版本 3 新增了 newBV 的 schema 起始）。
+ * 当前 BiliWave 的 schema 基线为版本 4，保证同一应用包升级时保留现有数据。
+ * 已验证迁移统一通过 [AppDatabaseMigrations] 注册，不支持的格式拒绝打开并保留原文件。
  *
  * 实体列表：
  * - [SearchHistoryEntity]：搜索历史

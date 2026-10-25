@@ -42,14 +42,16 @@ BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115
 
 ## 安装与更新
 
-从私有仓库的 [Releases](https://github.com/mr5/biliwave/releases) 下载 APK，需要使用有仓库访问权限的 GitHub 账号。0.1.8 的说明见 [发布记录](docs/RELEASE_0.1.8.md)。请选择 `BiliWave_` 前缀、`release` 类型的附件：
+从私有仓库的 [Releases](https://github.com/mr5/biliwave/releases) 下载 APK，需要使用有仓库访问权限的 GitHub 账号。0.1.9 的说明见 [发布记录](docs/RELEASE_0.1.9.md)。请选择 `BiliWave_` 前缀、`release` 类型的附件：
 
 | 附件后缀 | 字体版本 |
 |---|---|
 | `-system-fonts.apk` | 使用系统字体，不包含苹果字体；支持 CI 自动构建 |
 | `-apple-fonts.apk` | macOS 本机构建，使用本地苹果字体资产 |
 
-同一版本的两种 release APK 使用相同包名、版本码与签名，可以相互覆盖安装。正式包名为 `io.github.mr5.biliwave`，调试包名为 `io.github.mr5.biliwave.debug`。
+同一版本的两种 release APK 使用相同包名、版本码与签名，可以相互覆盖安装。正式包名为 `io.github.mr5.biliwave`，调试包名为 `io.github.mr5.biliwave.debug`，应用名称固定为 **BiliWave Debug**，与正式版并排安装，账号和设置独立。
+
+同包覆盖升级会保留当前设置、账号、搜索历史与手机配对。数据格式迁移及保留规则见 [DATA_MIGRATIONS.md](docs/DATA_MIGRATIONS.md)；卸载或清除数据不属于覆盖升级。
 
 旧 BV-ATV 使用不同包名，BiliWave 首次安装是独立应用，需要重新登录；不会自动继承旧应用数据。旧 `newBV_` / `BV-ATV_` 附件不属于当前包名，请勿混装。
 

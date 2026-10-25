@@ -62,6 +62,16 @@ jobs:
           pnpm check
           pnpm test
           git diff --exit-code -- ../../app/src/main/assets/remote_input
+      - name: Verify existing user data survives upgrades
+        run: |
+          ./gradlew --no-daemon --no-parallel --max-workers=2 -PprivateFonts=false \
+            :data:testDebugUnitTest \
+            --tests '*.SettingsMigrationsTest' \
+            --tests '*.DanmakuMasterPrefsTest' \
+            --tests '*.AppDatabasePersistenceTest' \
+            :app:testDebugUnitTest \
+            --tests '*.RemotePairingStoreTest' \
+            --tests '*.BackupRulesTest'
       - name: Decode release signing config
         if: env.RELEASE_BUILD == 'true'
         env:

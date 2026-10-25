@@ -4,8 +4,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Collections
@@ -25,7 +32,8 @@ data class RemotePairedDevice(
  *
  * [persist] 必须同步保存并在失败时抛出异常；只有持久化成功后才更新授权与设备列表。
  * 使用时间写入失败由 [markUsed] 忽略，不影响已有授权。
- * 损坏或不受支持的 [initialState] 整体视为空，下一次成功配对可覆盖恢复。
+ * 同版本新增字段在读写时保留；缺省字段通过明确的版本迁移入口补全。
+ * 损坏或未来版本的 [initialState] 不授权任何浏览器，并禁止写入以保留原始数据供恢复。
  * [clock] 为展示用的墙上时钟，记录配对与使用时间，不参与授权有效性判断。
  */
 class RemotePairingStore(
@@ -35,7 +43,9 @@ class RemotePairingStore(
 ) {
     private val lock = Any()
     private val random = SecureRandom()
-    private var records = load(initialState)
+    private val loadedState = load(initialState)
+    private var records = loadedState.records
+    private var persistedDocument = loadedState.document
     private val usageWriteAttempts =
         records
             .mapNotNull { record -> record.lastUsedAt?.let { record.id to it } }
@@ -49,6 +59,7 @@ class RemotePairingStore(
     /**
      * 已授权的 [existingToken] 原样复用；否则保存新设备并返回独立随机凭据。
      * [label] 过滤为最多64个可显示字符；持久化失败抛出异常且不会授权新设备。
+     * 原始数据损坏或版本较新时抛出 [IllegalStateException]，禁止覆盖尚不可读取的授权。
      */
     fun remember(
         existingToken: String?,
@@ -139,8 +150,27 @@ class RemotePairingStore(
     }
 
     private fun replace(next: List<PairingRecord>) {
+        check(loadedState.writable) { "配对数据版本不受支持或已损坏，已保留原始数据，禁止覆盖" }
+        // Merge known fields into their original objects so older apps preserve additive v1 fields.
+        val encoded = codec.encodeToJsonElement(PairingState(version = FORMAT_VERSION, devices = next)).jsonObject
+        val oldDevices =
+            persistedDocument?.get("devices")?.jsonArray.orEmpty().associateBy {
+                it.jsonObject
+                    .getValue("id")
+                    .jsonPrimitive.content
+            }
+        val devices =
+            encoded.getValue("devices").jsonArray.map { device ->
+                val fields = device.jsonObject
+                val original = oldDevices[fields.getValue("id").jsonPrimitive.content]?.jsonObject.orEmpty()
+                JsonObject(original + fields)
+            }
+        val document = JsonObject(persistedDocument.orEmpty() + encoded + ("devices" to JsonArray(devices)))
+        val serialized = document.toString()
+        check(serialized.length <= MAX_STATE_LENGTH) { "配对数据超过存储上限，已保留原始数据" }
         // A failed disk write must not leave the UI or authorization ahead of durable state.
-        persist(Json.encodeToString(PairingState(version = FORMAT_VERSION, devices = next)))
+        persist(serialized)
+        persistedDocument = document
         records = next
         usageWriteAttempts.keys.retainAll(next.map { it.id }.toSet())
         next.forEach { record -> record.lastUsedAt?.let { usageWriteAttempts.putIfAbsent(record.id, it) } }
@@ -155,11 +185,14 @@ class RemotePairingStore(
         const val MAX_STATE_LENGTH = 32_768
         val HEX_TOKEN = Regex("[0-9a-f]{64}")
 
-        fun load(raw: String?): List<PairingRecord> {
-            if (raw.isNullOrBlank() || raw.length > MAX_STATE_LENGTH) return emptyList()
+        val codec = Json { ignoreUnknownKeys = true }
+
+        fun load(raw: String?): LoadedPairingState {
+            if (raw == null) return LoadedPairingState(emptyList(), null, writable = true)
             return try {
-                val state = Json.decodeFromString<PairingState>(raw)
-                require(state.version == FORMAT_VERSION)
+                require(raw.length <= MAX_STATE_LENGTH)
+                val document = codec.parseToJsonElement(raw).jsonObject
+                val state = migrate(document)
                 require(state.devices.size <= MAX_DEVICES)
                 require(
                     state.devices
@@ -180,9 +213,19 @@ class RemotePairingStore(
                     require(it.lastUsedAt == null || it.lastUsedAt >= 0L)
                     require(HEX_TOKEN.matches(it.tokenHash))
                 }
-                state.devices
+                LoadedPairingState(state.devices, document, writable = true)
             } catch (_: IllegalArgumentException) {
-                emptyList()
+                LoadedPairingState(emptyList(), null, writable = false)
+            }
+        }
+
+        /** v1 的 lastUsedAt 缺省为 null；将来的破坏性格式变更必须在此逐版本迁移。 */
+        fun migrate(document: JsonObject): PairingState {
+            val version = requireNotNull(document["version"]).jsonPrimitive
+            require(!version.isString)
+            return when (version.intOrNull) {
+                FORMAT_VERSION -> codec.decodeFromJsonElement<PairingState>(document)
+                else -> throw IllegalArgumentException("Unsupported pairing state version")
             }
         }
 
@@ -211,6 +254,12 @@ class RemotePairingStore(
         fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
     }
 }
+
+private data class LoadedPairingState(
+    val records: List<PairingRecord>,
+    val document: JsonObject?,
+    val writable: Boolean,
+)
 
 @Serializable
 private data class PairingState(

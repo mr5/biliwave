@@ -19,6 +19,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
  * - FPS 显示：`sf`（调试用，非用户功能）
  */
 internal object PrefKeys {
+    /** Persistent storage format; unrelated to APK versionCode or Room version. */
+    val storageVersion = intPreferencesKey("settings_storage_version")
+
     // ===== 账号 & 认证 =====
     val isLogin = booleanPreferencesKey("il")
     val uid = longPreferencesKey("uid")

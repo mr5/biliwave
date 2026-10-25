@@ -11,6 +11,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.frost819.newbv.data.db.AppDatabase
+import dev.frost819.newbv.data.db.AppDatabaseMigrations
 import dev.frost819.newbv.data.db.dao.SearchHistoryDao
 import dev.frost819.newbv.data.db.dao.UserDao
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +32,8 @@ object DatabaseModule {
      * 提供 [AppDatabase] 单例。
      *
      * 使用应用上下文构建，数据库名由 [AppDatabase.DATABASE_NAME] 定义。
-     * 不使用手动单例（区别于原版 BV），由 Hilt 管理生命周期。
+     * 迁移只取 [AppDatabaseMigrations] 的已验证路径；缺少路径时拒绝打开且不删除原文件。
+     * 不使用手动单例，由 Hilt 管理生命周期。
      */
     @Provides
     @Singleton
@@ -40,6 +42,7 @@ object DatabaseModule {
     ): AppDatabase =
         Room
             .databaseBuilder(context, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
+            .apply { AppDatabaseMigrations.migrations.forEach { addMigrations(it) } }
             .build()
 
     /** 提供搜索历史 DAO。 */
