@@ -1,0 +1,13 @@
+{
+  "device": "192.168.2.203:5555",
+  "appVersion": "0.1.9.r210.dc4ec90",
+  "sonyImePhysicalKeyboardNavigation": "requires hardKeyboardHidden=2; device reports 1",
+  "externalAlphabeticDevice": "2.4G Composite Devic USB",
+  "selectedIme": "com.google.android.leanback.ime/com.google.leanback.ime.LeanbackImeService",
+  "cases": {
+    "fourDirectionsKeepImeAndReturnToInitialKey": true,
+    "dpadCenterCommitsOneCharacter": true,
+    "deleteRestoresOriginalInput": true
+  },
+  "extraSoftwareInstalled": false
+}
