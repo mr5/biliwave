@@ -48,6 +48,54 @@ object BiliWaveDesign {
     /** 获得焦点时的轻微放大。 */
     const val FocusScale = 1.025f
 
+    /** 播放器锚定浮层的固定宽度。 */
+    val OverlayPanelWidth = 220.dp
+
+    /** 播放器浮层外壳与选项行之间的留白。 */
+    val OverlayPanelPadding = 7.dp
+
+    /** 播放器选项主行高度；辅助说明另占空间。 */
+    val OverlayRowHeight = 34.dp
+
+    /** 播放器行内容距左右边缘的距离。 */
+    val OverlayRowPadding = 12.dp
+
+    /** 播放器行内固定槽之间的间距。 */
+    val OverlayRowGap = 6.dp
+
+    /** 播放器行左侧勾选槽宽度。 */
+    val OverlayMarkerSize = 13.dp
+
+    /** 播放器行右侧导航箭头槽宽度。 */
+    val OverlayArrowSize = 12.dp
+
+    /** 播放器行尾值的最大宽度，保留标签空间。 */
+    val OverlayValueMaxWidth = 64.dp
+
+    /** 播放器标签、值与辅助说明的紧凑文字尺寸。 */
+    val OverlayLabelTextSize = 12.sp
+
+    /** 播放器主标签行高。 */
+    val OverlayLabelLineHeight = 16.sp
+
+    /** 播放器行尾值及辅助说明字号。 */
+    val OverlayDetailTextSize = 10.sp
+
+    /** 播放器行尾值及辅助说明行高。 */
+    val OverlayDetailLineHeight = 14.sp
+
+    /** 播放器面板标题字号。 */
+    val OverlayHeaderTextSize = 10.5.sp
+
+    /** 播放器面板标题的纵向留白。 */
+    val OverlayHeaderVerticalPadding = 6.dp
+
+    /** 播放器辅助说明与行底的距离。 */
+    val OverlayDescriptionBottomPadding = 8.dp
+
+    /** 播放器标签列的统一起点，包含勾选槽及间隔。 */
+    val OverlayLabelStart = OverlayRowPadding + OverlayMarkerSize + OverlayRowGap
+
     /** 紧凑播放器浮层的焦点放大，避免影响相邻选项。 */
     const val OverlayFocusScale = 1.015f
 

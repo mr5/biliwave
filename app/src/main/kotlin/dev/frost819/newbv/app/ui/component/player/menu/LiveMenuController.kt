@@ -6,14 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,10 +47,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -62,17 +55,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Icon
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
 import dev.frost819.newbv.app.ui.component.TvIcons
-import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
+import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuHeader
+import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuRow
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
 import dev.frost819.newbv.app.viewmodel.player.VideoPlayerMenuNavItem
 import dev.frost819.newbv.biliapi.repositories.LivePlayLine
-import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.theme.BiliWaveDesign
 import dev.frost819.newbv.danmaku.config.DanmakuState
 import kotlinx.coroutines.flow.first
@@ -303,7 +293,7 @@ fun LiveMenuController(
                 Column(
                     modifier =
                         Modifier
-                            .width(220.dp)
+                            .width(BiliWaveDesign.OverlayPanelWidth)
                             .testTag("live_settings_popup")
                             .shadow(18.dp, RoundedCornerShape(BiliWaveDesign.PanelRadius))
                             .clip(RoundedCornerShape(BiliWaveDesign.PanelRadius))
@@ -316,7 +306,7 @@ fun LiveMenuController(
                                 0.5.dp,
                                 Color.White.copy(alpha = 0.18f),
                                 RoundedCornerShape(BiliWaveDesign.PanelRadius),
-                            ).padding(7.dp)
+                            ).padding(BiliWaveDesign.OverlayPanelPadding)
                             .onPreviewKeyEvent { event ->
                                 when (event.key) {
                                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> onPlaybackKeyEvent(event)
@@ -332,16 +322,16 @@ fun LiveMenuController(
                                 }
                             },
                 ) {
-                    Text(
-                        page.title,
-                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        style = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.68f),
-                    )
+                    PlayerSettingsMenuHeader(page.title)
                     if (page == LiveSettingsPage.Information) {
                         Text(
                             title,
-                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            Modifier.padding(
+                                start = BiliWaveDesign.OverlayLabelStart,
+                                end = BiliWaveDesign.OverlayRowPadding,
+                                top = 6.dp,
+                                bottom = 6.dp,
+                            ),
                             color = Color.White,
                             style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp),
                             maxLines = 4,
@@ -350,7 +340,12 @@ fun LiveMenuController(
                         if (areaName.isNotBlank()) {
                             Text(
                                 areaName,
-                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                Modifier.padding(
+                                    start = BiliWaveDesign.OverlayLabelStart,
+                                    end = BiliWaveDesign.OverlayRowPadding,
+                                    top = 4.dp,
+                                    bottom = 4.dp,
+                                ),
                                 color = Color.White.copy(alpha = .8f),
                                 fontSize = 12.sp,
                             )
@@ -358,7 +353,12 @@ fun LiveMenuController(
                         if (onlineCount.isNotBlank()) {
                             Text(
                                 "人气 $onlineCount",
-                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                Modifier.padding(
+                                    start = BiliWaveDesign.OverlayLabelStart,
+                                    end = BiliWaveDesign.OverlayRowPadding,
+                                    top = 4.dp,
+                                    bottom = 4.dp,
+                                ),
                                 color = Color.White.copy(alpha = .8f),
                                 fontSize = 12.sp,
                             )
@@ -367,6 +367,7 @@ fun LiveMenuController(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.heightIn(max = 330.dp),
+                        contentPadding = PaddingValues(vertical = BiliWaveDesign.FocusInset),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
                         itemsIndexed(options, key = { _, option -> option.id }) { index, option ->
@@ -399,60 +400,14 @@ private fun LiveMenuRow(
     option: LiveOption,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    PlayerSettingsMenuRow(
+        label = option.label,
         onClick = option.onClick,
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .semantics { option.checked?.let { selected = it } }
-                .onPreviewKeyEvent { event ->
-                    val adjust =
-                        when (event.key) {
-                            Key.DirectionUp -> option.increment
-                            Key.DirectionDown -> option.decrement
-                            else -> null
-                        }
-                    when {
-                        adjust != null -> {
-                            if (event.type == KeyEventType.KeyDown) adjust()
-                            true
-                        }
-                        event.key == Key.DirectionRight && option.submenu -> {
-                            if (event.type == KeyEventType.KeyDown) option.onClick()
-                            true
-                        }
-                        else -> false
-                    }
-                }.touchClickable(option.onClick),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),
-        colors = BiliControlDefaults.overlayColors(),
-        scale = BiliControlDefaults.overlayScale(),
-    ) {
-        Row(
-            Modifier.height(34.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (option.checked != null) {
-                if (option.checked) {
-                    Text(
-                        "✓",
-                        fontSize = 13.sp,
-                        modifier = Modifier.width(13.dp),
-                    )
-                } else {
-                    Spacer(Modifier.width(13.dp))
-                }
-            }
-            Text(
-                option.label,
-                Modifier.weight(1f),
-                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            option.value?.let { Text(it, fontSize = 10.sp, maxLines = 1) }
-            if (option.submenu) Icon(TvIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(12.dp))
-        }
-    }
+        modifier = modifier,
+        value = option.value,
+        checked = option.checked,
+        submenu = option.submenu,
+        onIncrement = option.increment,
+        onDecrement = option.decrement,
+    )
 }

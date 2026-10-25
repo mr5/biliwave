@@ -12,7 +12,7 @@
 | 导航建议 | `BiliSuggestionChip` | 标签、推荐词等无持久选中状态的入口；替换裸 `SuggestionChip` |
 | 弹窗外壳 | `BiliModalDialog` + `BiliDialogSurface` | 确认、收藏夹、投币、更新和设置选项；避免页面自行组合默认 `AlertDialog` 与背景 |
 | 设置行 | `SettingListItem` / `SettingSwitchListItem` | 整行一个操作，状态显示在尾部；不嵌套第二个可聚焦 `Switch` |
-| 播放器选项 | `PlayerSettingsPopup` / `MenuListItem` | 共享选项行与状态视觉；保留方向键展开、多列与滚动行为 |
+| 播放器选项 | `PlayerSettingsMenuRow` / `PlayerSettingsMenuHeader` | 点播与直播活动浮层共用固定列；旧多列菜单继续使用 `MenuListItem` |
 | 媒体内容卡片 | `SmallVideoCard` / `SeasonCard` / `LiveRoomCard` | 保留封面比例、信息叠层与导航焦点恢复；通用操作按钮仍用标准动作入口 |
 
 图标按钮也是动作控件：统一使用 `BiliIconButton`，保留无障碍名称，不能借“只有图标”继续新增裸 `IconButton`。新类型先补设计组件，再接业务页面。
@@ -96,3 +96,13 @@ python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
 
 视频卡片作者行在作者名后显示已有真实发布日期，使用既有videoCreator字体角色。作者名可省略，日期保留可读宽度；缺日期时不显示占位，不使用观看/收藏时间冒充发布日期，也不为卡片逐条额外查询。
 日期固定右对齐，作者占剩余宽度并可省略；今年显示月日，非今年保留真实年份。
+
+## 播放器紧凑浮层对齐
+
+活动点播菜单与直播画质、线路、弹幕菜单统一使用 `player/menu/component/PlayerSettingsMenuRow.kt`。面板沿用 `OverlayPanelWidth`（220dp）和 `OverlayPanelPadding`（7dp），主行使用 `OverlayRowHeight`（34dp）、`OverlayRowPadding`（12dp）、`OverlayRowGap`（6dp）；不套用普通对话框24dp内边距。锚点、媒体键、多级返回及业务回调由各控制器保留。
+
+左侧勾选槽 `OverlayMarkerSize`（13dp）和右侧箭头槽 `OverlayArrowSize`（12dp）始终保留；无勾选/子菜单时仅隐藏图标，不改变标签和值的列位置。主标签、面板标题、辅助说明统一从 `OverlayLabelStart`（31dp，相对行边缘）开始。标签左对齐，值右对齐，使用 `OverlayValueMaxWidth`（64dp）限制值宽并单行省略；长状态解释放在 description，不能挤压选项名称。无值时标签可使用空余空间。
+
+标签字号/行高为 `OverlayLabelTextSize` / `OverlayLabelLineHeight`（12sp/16sp）；值与说明为 `OverlayDetailTextSize` / `OverlayDetailLineHeight`（10sp/14sp）；标题为 `OverlayHeaderTextSize`（10.5sp）。字形继承主题字体，行只用 overlayColors / overlayScale，勾选与焦点相互独立。辅助说明不单独聚焦，主行高度不受它影响。
+
+LazyColumn 只在 contentPadding 的首尾增加 `FocusInset`（6dp）；行的水平外扩由既有7dp面板留白覆盖，不再重复叠加水平内边距。几何验收覆盖普通链接、选中/未选中、值、无值、说明和子菜单：标签起点、值终点、标题及说明起点稳定，长值不遮挡箭头，首尾焦点完整。共享子节点标签为 `player_settings_row_label`、`player_settings_row_value`、`player_settings_row_marker`、`player_settings_row_arrow`、`player_settings_row_description`，使用行祖先或全部节点匹配区分多行。
