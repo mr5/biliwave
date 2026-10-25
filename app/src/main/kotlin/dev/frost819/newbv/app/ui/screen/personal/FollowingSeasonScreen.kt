@@ -36,6 +36,7 @@ import androidx.navigation.NavController
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
@@ -264,6 +265,7 @@ private fun FollowingSeasonFilterDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         Box(
             modifier =
                 Modifier

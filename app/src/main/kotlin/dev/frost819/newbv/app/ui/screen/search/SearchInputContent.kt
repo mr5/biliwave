@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.ui.screen.search
 
 import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,6 +45,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -50,6 +53,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -61,12 +65,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.remote.AppRemoteController
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
 import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.design.BiliIconButton
+import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.search.SearchKeyword
 import dev.frost819.newbv.app.ui.component.search.SoftKeyboard
@@ -91,11 +97,58 @@ import kotlinx.coroutines.launch
 fun SearchInputContent(
     modifier: Modifier = Modifier,
     viewModel: SearchInputViewModel,
+    phoneInputController: AppRemoteController?,
     focusRequester: FocusRequester,
     focusSaver: FocusSaver,
     onSearch: (String) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val phoneState =
+        phoneInputController?.uiState?.collectAsStateWithLifecycle()?.value
+            ?: dev.frost819.newbv.app.remote
+                .PhoneInputUiState()
+    val context = LocalContext.current
+    val phoneButtonFocus = remember { FocusRequester() }
+    var showPhoneInput by remember { mutableStateOf(false) }
+    var showPhonePairings by remember { mutableStateOf(false) }
+    var handledPhoneReceive by remember { mutableLongStateOf(phoneState.receivedCount) }
+    DisposableEffect(viewModel, phoneInputController) {
+        phoneInputController?.attachInput { viewModel.updateKeyword(it) }
+        onDispose { phoneInputController?.detachInput() }
+    }
+    LaunchedEffect(phoneState.receivedCount) {
+        if (phoneState.receivedCount > handledPhoneReceive) {
+            val restorePhoneFocus = showPhoneInput
+            showPhoneInput = false
+            Toast.makeText(context, "已接收手机输入", Toast.LENGTH_SHORT).show()
+            if (restorePhoneFocus) {
+                withFrameNanos { }
+                runCatching { phoneButtonFocus.requestFocus() }
+            }
+        }
+        handledPhoneReceive = phoneState.receivedCount
+    }
+    if (showPhoneInput) {
+        PhoneInputDialog(
+            state = phoneState,
+            onRefresh = { phoneInputController?.refreshPairing() },
+            onDismiss = { showPhoneInput = false },
+            onManagePairings = {
+                showPhoneInput = false
+                showPhonePairings = true
+            },
+        )
+    }
+    if (showPhonePairings) {
+        PhonePairingsDialog(
+            state = phoneState,
+            onRemove = { phoneInputController?.removePairing(it) },
+            onDismiss = {
+                showPhonePairings = false
+                showPhoneInput = true
+            },
+        )
+    }
     val imeVisible = WindowInsets.isImeVisible
     val ownerUid by Prefs.uidFlow.collectAsStateWithLifecycle()
     val refreshRegistry = LocalTabRefreshRegistry.current
@@ -154,6 +207,16 @@ fun SearchInputContent(
             keywordRevision = uiState.keywordRevision,
             onKeywordChange = { viewModel.updateKeyword(it) },
             onSearch = onSearch,
+            phoneButtonModifier = Modifier.focusRequester(phoneButtonFocus).focusSaverItem(focusSaver, "phone_input"),
+            onPhoneInput =
+                if (phoneInputController == null) {
+                    null
+                } else {
+                    {
+                        phoneInputController.refreshPairing()
+                        showPhoneInput = true
+                    }
+                },
         )
 
         // 列 2：热词或建议
@@ -209,6 +272,8 @@ internal fun SearchInputColumn(
     onKeywordChange: (String) -> Long,
     onSearch: (String) -> Unit,
     initialEditingValue: TextFieldValue? = null,
+    phoneButtonModifier: Modifier = Modifier,
+    onPhoneInput: (() -> Unit)? = null,
 ) {
     var fieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(initialEditingValue ?: TextFieldValue(keyword, TextRange(keyword.length)))
@@ -307,6 +372,21 @@ internal fun SearchInputColumn(
                     fieldValue = it
                     if (textChanged) latestLocalRevision = onKeywordChange(it.text)
                 },
+                trailingIcon =
+                    if (onPhoneInput == null) {
+                        null
+                    } else {
+                        {
+                            BiliOutlinedButton(
+                                onClick = {
+                                    keyboardController?.hide()
+                                    onPhoneInput()
+                                },
+                                modifier = phoneButtonModifier.testTag("search_phone_input"),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            ) { Text("手机输入", style = MaterialTheme.typography.labelSmall) }
+                        }
+                    },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submitSearch(finishComposition = true) }),

@@ -39,6 +39,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Tab
 import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.core.focus.focusInvertedColors
 import dev.frost819.newbv.core.focus.touchClickable
@@ -190,6 +191,7 @@ fun <T> EpisodeListDialog(
                 usePlatformDefaultWidth = false,
             ),
     ) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         Box(
             modifier =
                 Modifier

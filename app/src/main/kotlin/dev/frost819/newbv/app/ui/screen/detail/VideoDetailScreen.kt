@@ -107,6 +107,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.CoinConfirmationDialog
 import dev.frost819.newbv.app.ui.component.FavoriteFolderDialog
 import dev.frost819.newbv.app.ui.component.FocusSaver
@@ -1621,6 +1622,7 @@ internal fun VideoPartListDialog(
     focusSaver.RestoreFocus()
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         LaunchedEffect(pages, currentCid) {
             if (pages.isEmpty()) return@LaunchedEffect
             gridState.scrollToItem(targetIndex)

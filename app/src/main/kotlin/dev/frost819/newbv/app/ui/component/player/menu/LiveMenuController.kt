@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuHeader
@@ -265,6 +266,7 @@ fun LiveMenuController(
             onDismissRequest = onDismiss,
             properties = PopupProperties(focusable = true, dismissOnBackPress = false, dismissOnClickOutside = true),
         ) {
+            RegisterAppRemoteWindow(onBack = back)
             key(page) {
                 val requester = remember { FocusRequester() }
                 val windowInfo = LocalWindowInfo.current

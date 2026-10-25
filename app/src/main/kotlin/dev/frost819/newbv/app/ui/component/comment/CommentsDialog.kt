@@ -67,6 +67,7 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
 import coil3.compose.AsyncImage
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.util.ToastUtils
 import dev.frost819.newbv.app.viewmodel.comment.CommentListState
@@ -205,6 +206,7 @@ fun CommentsDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         BackHandler(onBack = onDismiss)
 
         val focusRequester = remember { FocusRequester() }
@@ -862,6 +864,7 @@ private fun CommentImageOverlay(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         BackHandler(onBack = onDismiss)
 
         LaunchedEffect(Unit) {

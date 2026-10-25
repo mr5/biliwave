@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BiliWave 遥控器">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" sizes="180x180" href="/input/icon-180.png">
+  <meta name="referrer" content="no-referrer">
+  <title>手机遥控器 · BiliWave</title>
+  <link rel="manifest" href="/input/manifest.webmanifest">
+  <link rel="stylesheet" href="/input/style.css">
+  <script src="/input/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="brand">BiliWave</span><span class="tag">手机遥控器</span></header>
+    <h1>电视操作，随手掌控。</h1>
+    <p class="intro">遥控 BiliWave，也能用手机键盘、粘贴或语音输入文字。</p>
+    <section class="connection" aria-label="电视连接状态" data-state="checking">
+      <span class="dot" aria-hidden="true"></span>
+      <p id="connection" role="status" aria-live="polite">正在连接电视…</p>
+    </section>
+    <button id="repair" class="repair" type="button" hidden>重新配对</button>
+    <section class="remote" aria-label="应用遥控器">
+      <div class="dpad">
+        <button id="up" class="key up" type="button" aria-label="向上" disabled>↑</button>
+        <button id="left" class="key left" type="button" aria-label="向左" disabled>←</button>
+        <button id="ok" class="key ok" type="button" aria-label="确认" disabled>确认</button>
+        <button id="right" class="key right" type="button" aria-label="向右" disabled>→</button>
+        <button id="down" class="key down" type="button" aria-label="向下" disabled>↓</button>
+      </div>
+      <div class="actions">
+        <button id="back" class="key" type="button" aria-label="返回" disabled>返回</button>
+        <button id="playPause" class="key" type="button" aria-label="播放或暂停" disabled>播放 / 暂停</button>
+        <button id="menu" class="key" type="button" aria-label="菜单" disabled>菜单</button>
+      </div>
+      <p id="control-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+      <p class="hint">仅控制当前电视应用。点按方向键移动，确认键选择。</p>
+    </section>
+    <form id="input-form">
+      <h2>文字输入</h2>
+      <p id="input-state" class="hint" role="status" aria-live="polite">正在检查文字输入状态…</p>
+      <label for="text">要在电视上输入的文字</label>
+      <textarea id="text" name="text" rows="5" maxlength="200" placeholder="在这里输入或粘贴文字" aria-describedby="count input-help" enterkeyhint="done"></textarea>
+      <div class="field-footer"><button id="clear" class="clear" type="button">清空文字</button><span id="count">0 / 200</span></div>
+      <p id="input-help" class="hint">最多 200 个字符；部分表情占 2 个字符。发送空内容可清空电视输入框。</p>
+      <button id="send" class="send" type="submit" disabled>发送到电视</button>
+      <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+    </form>
+    <p class="notice">发送文字只同步输入框，再用上方确认键或电视遥控器搜索。</p>
+    <details class="device-settings">
+      <summary>当前设备名称</summary>
+      <form id="device-form">
+        <label for="device-name">在电视配对管理中显示的名称</label>
+        <input id="device-name" name="name" type="text" maxlength="64" autocomplete="off" placeholder="例如：我的 iPhone 16 Pro" aria-describedby="device-help" disabled>
+        <p id="device-help" class="hint">可填“我的 iPhone 16 Pro”，最多 64 个字符。保存后同步显示在电视配对管理中。iOS 浏览器无法自动读取具体型号。</p>
+        <button id="save-name" class="key" type="submit" disabled>保存设备名称</button>
+        <p id="device-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+      </form>
+    </details>
+    <footer>首次使用，请在电视打开“手机输入”完成配对。<br>配对长期保留，可收藏当前网址，下次直接打开。<br>可在电视“手机输入 → 管理配对”中单独移除。<br>最多保留 10 个浏览器配对，新增超限时移除最早的配对。<br>Safari 中点“分享”→“添加到主屏幕”，即可从首页图标打开。<br>各浏览器独立配对；主屏幕独立入口首次仍可能需要配对。<br>浏览器自行清理数据后可能需要重新配对，无需反复扫码。<br>遥控时请保持电视应用在前台；发送文字需停在搜索页。<br>手机与电视需连接同一局域网。</footer>
+    <noscript>请在 Safari 设置中启用 JavaScript 后重新打开此页面。</noscript>
+  </main>
+</body>
+</html>

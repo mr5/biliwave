@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuHeader
 import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuRow
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
@@ -477,6 +478,7 @@ internal fun PlayerSettingsPopup(
             onDismissRequest = onDismiss,
             properties = PopupProperties(focusable = true, dismissOnBackPress = false, dismissOnClickOutside = true),
         ) {
+            RegisterAppRemoteWindow(onBack = back)
             key(page) {
                 val requester = remember { FocusRequester() }
                 val windowInfo = LocalWindowInfo.current

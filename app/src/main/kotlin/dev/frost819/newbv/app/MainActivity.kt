@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.frost819.newbv.app.remote.AppRemoteController
+import dev.frost819.newbv.app.remote.LocalAppRemoteController
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.navigation.AppNavHost
 import dev.frost819.newbv.app.ui.navigation.HomeRoute
 import dev.frost819.newbv.core.interaction.InteractionTracker
@@ -42,6 +45,19 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var interactionTracker: InteractionTracker
 
+    @Inject
+    lateinit var appRemoteController: AppRemoteController
+
+    override fun onStart() {
+        super.onStart()
+        appRemoteController.setForeground(true)
+    }
+
+    override fun onStop() {
+        appRemoteController.setForeground(false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -63,7 +79,9 @@ class MainActivity : ComponentActivity() {
                 SystemBarsEffect()
                 CompositionLocalProvider(
                     LocalInteractionTracker provides interactionTracker,
+                    LocalAppRemoteController provides appRemoteController,
                 ) {
+                    RegisterAppRemoteWindow()
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AppNavHost(startDestination = HomeRoute)
                     }

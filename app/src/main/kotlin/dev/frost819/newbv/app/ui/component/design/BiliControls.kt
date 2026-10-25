@@ -308,8 +308,11 @@ private fun ControlContent(content: @Composable () -> Unit) {
 @Composable
 fun BiliDialogSurface(
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    dev.frost819.newbv.app.remote
+        .RegisterAppRemoteWindow(onBack)
     val foreground = if (BiliControlDefaults.isDark()) Color(0xFFF5F2EE) else Color(0xFF282421)
     CompositionLocalProvider(LocalContentColor provides foreground, CommonContentColor provides foreground) {
         Box(
@@ -329,7 +332,7 @@ fun BiliModalDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        BiliDialogSurface(modifier.width(width)) {
+        BiliDialogSurface(modifier.width(width), onBack = onDismissRequest) {
             Column(
                 Modifier.padding(BiliWaveDesign.PanelPadding),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

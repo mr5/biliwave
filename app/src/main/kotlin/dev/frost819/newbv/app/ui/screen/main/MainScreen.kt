@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.tv.material3.MaterialTheme
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.LocalRootBackToTopActive
 import dev.frost819.newbv.app.ui.component.LocalRootBackToTopRegistry
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
@@ -126,6 +127,8 @@ fun MainScreen(
             }
         }
     SideEffect { rootBack.activate(selectedSection.page) }
+    val phoneInputController = dev.frost819.newbv.app.remote.LocalAppRemoteController.current
+    SideEffect { phoneInputController?.setSearchSelected(selectedSection.page == LeftNaviItem.Search) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(rootBack, lifecycle) {
         val observer =
@@ -352,6 +355,7 @@ fun MainScreen(
                                                 .hiltViewModel()
                                         dev.frost819.newbv.app.ui.screen.search.SearchInputContent(
                                             viewModel = searchInputViewModel,
+                                            phoneInputController = phoneInputController,
                                             focusRequester = contentFocusRequesters.getValue(screen),
                                             focusSaver = focusSaver,
                                             onSearch = { keyword ->
@@ -412,6 +416,7 @@ fun MainScreen(
                             dismissOnBackPress = true,
                         ),
                 ) {
+                    RegisterAppRemoteWindow(onBack = { showUserPanel = false })
                     Box(
                         modifier =
                             Modifier

@@ -37,6 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
@@ -56,6 +57,7 @@ internal fun UserSpaceSortDialog(
     val saver = rememberFocusSaver()
     val focus = remember { UserSpaceFocusState("") }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         UserSpaceRestoreFocus(saver, focus, null, "user_space_order_${selected.name}")
         Column(
             Modifier
@@ -130,6 +132,7 @@ internal fun UserSpaceCollectionsDialog(
             .collect { if (it >= collections.size - 4) onLoadMore() }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         UserSpaceRestoreFocus(saver, focus, null, target)
         Column(
             Modifier

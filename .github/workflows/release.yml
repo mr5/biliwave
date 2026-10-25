@@ -47,6 +47,21 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
           python3 scripts/audit_ui_components.py --check
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: tools/remote-input-web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: tools/remote-input-web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: tools/remote-input-web/pnpm-lock.yaml
+      - name: Verify packaged web remote
+        working-directory: tools/remote-input-web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm test
+          git diff --exit-code -- ../../app/src/main/assets/remote_input
       - name: Decode release signing config
         if: env.RELEASE_BUILD == 'true'
         env:

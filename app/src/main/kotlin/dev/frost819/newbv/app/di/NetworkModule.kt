@@ -9,6 +9,8 @@ import dagger.hilt.components.SingletonComponent
 import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.app.network.HttpServer
+import dev.frost819.newbv.app.network.RemoteInputServer
+import dev.frost819.newbv.app.network.RemotePairingStore
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
@@ -360,6 +362,33 @@ object NetworkModule {
             }
             install(HttpTimeout)
         }
+
+    /** 浏览器独立配对凭证的私有存储；不持久化明文凭据，不主动过期。 */
+    @Provides
+    @Singleton
+    fun provideRemotePairingStore(
+        @ApplicationContext context: Context,
+    ): RemotePairingStore {
+        val preferences = context.getSharedPreferences("phone_input_pairing", Context.MODE_PRIVATE)
+        return RemotePairingStore(
+            initialState = preferences.getString("devices", null),
+            persist = { state ->
+                check(preferences.edit().putString("devices", state).commit()) { "Unable to persist pairings" }
+            },
+        )
+    }
+
+    /** 固定手机遥控入口；独立于日志服务器，只提供受配对保护的应用操作。 */
+    @Provides
+    @Singleton
+    fun provideRemoteInputServer(
+        @ApplicationContext context: Context,
+        pairings: RemotePairingStore,
+    ): RemoteInputServer =
+        RemoteInputServer(
+            pairings = pairings,
+            assetProvider = { path -> runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull() },
+        )
 
     /**
      * 提供 [HttpServer] 单例。

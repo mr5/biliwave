@@ -20,6 +20,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
 import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
@@ -69,6 +70,7 @@ fun SearchResultFilter(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         Surface(
             modifier = Modifier.width(480.dp),
         ) {

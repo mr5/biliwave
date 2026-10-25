@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-25",
+  "environment": "Android TV API36 emulator-5554, Debug",
+  "scope": "emulator loopback HTTP including adb shell transport; not a TV or iPhone performance claim",
+  "acknowledgedRequests": 13,
+  "ackRoundTripMs": {
+    "median": 36.11,
+    "max": 52.0,
+    "samples": [
+      22.68,
+      50.41,
+      37.05,
+      38.28,
+      36.11,
+      40.07,
+      38.13,
+      52.0,
+      22.8,
+      20.82,
+      22.99,
+      22.46,
+      24.06
+    ]
+  },
+  "scriptSha256": "33f704499b2b3702baa796f3eccd3e483a9675264482deac37355ffc4781cdf3",
+  "casesPassed": 12,
+  "webPollingIntervalMs": 1000,
+  "hiddenPagePolling": "paused",
+  "maximumQueuedRemoteClicks": 8,
+  "realTvPerformanceMeasured": false
+}

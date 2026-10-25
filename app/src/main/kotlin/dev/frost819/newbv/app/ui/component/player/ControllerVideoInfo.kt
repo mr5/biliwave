@@ -71,6 +71,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
@@ -735,6 +736,7 @@ private fun PlayerMoreActions(
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
+        RegisterAppRemoteWindow(onBack = onDismiss)
         val firstActionFocusRequester = remember { FocusRequester() }
         val windowInfo = LocalWindowInfo.current
         var firstActionLaidOut by remember { mutableStateOf(false) }
