@@ -127,7 +127,7 @@ class PgcViewModel
             return viewModelScope
                 .async {
                     try {
-                        val data = withTimeout(LOAD_TIMEOUT_MS) { pgcRepository.getFeed(requestType, requestCursor) }
+                        val data = withTimeout(LOAD_TIMEOUT_MS) { loadFeed(requestType, requestCursor) }
                         currentCoroutineContext().ensureActive()
                         if (generation != requestGeneration) return@async false
                         check(!data.hasNext || data.cursor != requestCursor) { "PGC feed cursor did not advance" }
@@ -190,6 +190,20 @@ class PgcViewModel
                 feed.cancel()
                 throw error
             }
+        }
+
+        // 首屏没有影片或榜单时只补一页，避免连续空页造成请求循环。
+        private suspend fun loadFeed(
+            type: PgcType,
+            start: Int,
+        ): PgcFeedData {
+            val first = pgcRepository.getFeed(type, start)
+            if (start != 0 || first.items.isNotEmpty() || first.ranks.isNotEmpty()) return first
+            if (!first.hasNext || first.cursor == start) return first
+            currentCoroutineContext().ensureActive()
+            val next = pgcRepository.getFeed(type, first.cursor)
+            check(!next.hasNext || next.cursor != first.cursor) { "PGC feed cursor did not advance" }
+            return next
         }
 
         private fun mergeRanks(

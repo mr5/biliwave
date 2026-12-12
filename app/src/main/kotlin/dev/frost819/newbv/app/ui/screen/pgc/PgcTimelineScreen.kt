@@ -14,10 +14,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -85,6 +87,10 @@ internal fun PgcTimelineContent(
     val selectedDay =
         state.days.firstOrNull { it.dateString == selectedDate }
             ?: state.days.firstOrNull { it.isToday } ?: state.days.firstOrNull()
+    val episodes =
+        remember(selectedDay) {
+            selectedDay?.episodes.orEmpty().distinct()
+        }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp)) {
         PgcBrowseHeader("放送时间表", focusSaver, onBack, onRefresh)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
@@ -109,7 +115,9 @@ internal fun PgcTimelineContent(
             state.loaded && state.days.isEmpty() ->
                 PgcBrowseStatus(false, false, true, false, focusSaver, onRefresh, "暂无放送排期")
             selectedDay != null -> {
+                val initialDay = (state.days.indexOf(selectedDay) - 2).coerceAtLeast(0)
                 LazyRow(
+                    state = rememberLazyListState(initialFirstVisibleItemIndex = initialDay),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(vertical = 12.dp),
                 ) {
@@ -135,7 +143,7 @@ internal fun PgcTimelineContent(
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
-                        itemsIndexed(selectedDay.episodes, key = {
+                        itemsIndexed(episodes, key = {
                             index,
                             episode,
                             ->
@@ -159,10 +167,9 @@ internal fun PgcTimelineContent(
                                         "pgc_timeline_episode_${selectedDay.dateString}_$index",
                                     ),
                                 onClick = { if (episode.seasonId > 0) onEpisode(episode) },
-                                onGoToDetailPage = { if (episode.seasonId > 0) onEpisode(episode) },
                             )
                         }
-                        if (selectedDay.episodes.isEmpty()) {
+                        if (episodes.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 PgcBrowseStatus(false, false, true, false, focusSaver, onRefresh, "当天暂无更新")
                             }
@@ -179,7 +186,7 @@ internal fun PgcTimelineContent(
             state.availableFilters.forEach { add("pgc_timeline_filter_${it.name}") }
             state.days.forEach { add("pgc_timeline_day_${it.dateString}") }
             selectedDay?.let { day ->
-                day.episodes.indices.forEach { add("pgc_timeline_episode_${day.dateString}_$it") }
+                episodes.indices.forEach { add("pgc_timeline_episode_${day.dateString}_$it") }
             }
             if (state.loginRequired) add("pgc_timeline_login")
             if (state.error) add("pgc_load_more")

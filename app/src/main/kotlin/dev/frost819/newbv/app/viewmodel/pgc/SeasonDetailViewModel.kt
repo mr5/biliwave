@@ -9,6 +9,7 @@ import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.video.season.Episode
 import dev.frost819.newbv.biliapi.entity.video.season.SeasonDetail
+import dev.frost819.newbv.biliapi.http.SeasonIndexType
 import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.biliapi.repositories.VideoDetailRepository
 import dev.frost819.newbv.core.log.Loggers
@@ -35,7 +36,8 @@ private const val LOAD_TIMEOUT_MS = 15_000L
  * @property loading 是否正在加载。
  * @property error 是否加载失败。
  * @property errorTip 错误提示文本。
- * @property isFollowing 是否已追番。
+ * @property isFollowing 是否已追番或追剧。
+ * @property followPending 当前请求完成前禁止重复提交。
  * @property historyLastPlayedCid 最近播放的分集 CID（来自本地共享状态或服务端观看记录）。
  * @property historyLastPlayedTime 最近播放位置（秒）。
  */
@@ -45,6 +47,7 @@ data class SeasonDetailUiState(
     val error: Boolean = false,
     val errorTip: String = "",
     val isFollowing: Boolean = false,
+    val followPending: Boolean = false,
     val historyLastPlayedCid: Long = 0L,
     val historyLastPlayedTime: Int = 0,
 )
@@ -171,33 +174,45 @@ class SeasonDetailViewModel
          */
         fun toggleFollow() {
             val currentDetail = _uiState.value.seasonDetail ?: return
+            if (_uiState.value.followPending || _uiState.value.loading) return
             val isFollowing = _uiState.value.isFollowing
+            _uiState.update { it.copy(followPending = true) }
             val preferApiType = prefApiType()
             viewModelScope.launch {
-                runCatching {
-                    if (isFollowing) {
-                        userRepository.delSeasonFollow(
-                            seasonId = currentDetail.seasonId,
-                            preferApiType = preferApiType,
-                        )
-                    } else {
-                        userRepository.addSeasonFollow(
-                            seasonId = currentDetail.seasonId,
-                            preferApiType = preferApiType,
-                        )
+                try {
+                    val toast =
+                        if (isFollowing) {
+                            userRepository.delSeasonFollow(
+                                seasonId = currentDetail.seasonId,
+                                preferApiType = preferApiType,
+                            )
+                        } else {
+                            userRepository.addSeasonFollow(
+                                seasonId = currentDetail.seasonId,
+                                preferApiType = preferApiType,
+                            )
+                        }
+                    _uiState.update {
+                        if (it.seasonDetail?.seasonId == currentDetail.seasonId) {
+                            it.copy(isFollowing = !isFollowing)
+                        } else {
+                            it
+                        }
                     }
-                }.onSuccess { toast ->
-                    _uiState.update { it.copy(isFollowing = !isFollowing) }
                     if (toast.isNotEmpty()) {
                         _uiEffect.emit(SeasonDetailUiEffect.ShowToast(toast))
                     }
-                }.onFailure { error ->
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
                     logger.error(error) { "Failed to toggle season follow" }
                     _uiEffect.emit(
                         SeasonDetailUiEffect.ShowToast(
-                            "${if (isFollowing) "取消追番" else "追番"}失败: ${error.message ?: "未知错误"}",
+                            "${if (isFollowing) "取消" else ""}${currentDetail.followLabel()}失败：${error.message ?: "未知错误"}",
                         ),
                     )
+                } finally {
+                    _uiState.update { it.copy(followPending = false) }
                 }
             }
         }
@@ -245,6 +260,7 @@ class SeasonDetailViewModel
          * 切换到同系列的其他季。
          */
         fun onSwitchSeason(targetSeasonId: Int) {
+            if (_uiState.value.loading || _uiState.value.seasonDetail?.seasonId == targetSeasonId) return
             viewModelScope.launch {
                 _uiState.update {
                     it.copy(loading = true, error = false, errorTip = "")
@@ -348,4 +364,11 @@ class SeasonDetailViewModel
                 )
             }
         }
+    }
+
+/** 与个人页的“我的追番”和“我的追剧”分类对应。 */
+internal fun SeasonDetail.followLabel(): String =
+    when (subType) {
+        SeasonIndexType.Anime.id, SeasonIndexType.Guochuang.id -> "追番"
+        else -> "追剧"
     }

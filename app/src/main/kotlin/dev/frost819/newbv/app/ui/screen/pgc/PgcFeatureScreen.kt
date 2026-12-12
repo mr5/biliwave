@@ -1,6 +1,8 @@
 package dev.frost819.newbv.app.ui.screen.pgc
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,19 +14,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,12 +38,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -53,29 +54,33 @@ import androidx.navigation.compose.composable
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LoadingTip
-import dev.frost819.newbv.app.ui.component.dialog.EpisodeGridButton
+import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
+import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.ui.component.dialog.EpisodeListDialog
+import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.navigation.PgcFeatureRoute
 import dev.frost819.newbv.app.ui.navigation.VideoPlayerRoute
+import dev.frost819.newbv.app.ui.screen.detail.DetailScrollColumn
 import dev.frost819.newbv.app.util.ToastUtils
 import dev.frost819.newbv.app.viewmodel.pgc.SeasonDetailUiEffect
 import dev.frost819.newbv.app.viewmodel.pgc.SeasonDetailUiState
 import dev.frost819.newbv.app.viewmodel.pgc.SeasonDetailViewModel
+import dev.frost819.newbv.app.viewmodel.pgc.followLabel
 import dev.frost819.newbv.biliapi.entity.video.season.Episode
 import dev.frost819.newbv.biliapi.entity.video.season.SeasonDetail
-import dev.frost819.newbv.core.focus.focusInvertedColors
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BiliWaveDesign
+import dev.frost819.newbv.core.theme.LocalReduceMotion
 
 /** 集数超过该值时显示网格快速选集按钮。 */
 private const val SEASON_EPISODE_DIALOG_THRESHOLD = 20
@@ -95,12 +100,7 @@ fun NavGraphBuilder.pgcFeatureScreen(navController: NavController) {
 }
 
 /**
- * 番剧详情页。
- *
- * 布局自上而下：
- * 1. 封面 + 标题/简介/播放按钮/追番按钮
- * 2. 正片列表
- * 3. 附加分集（PV/SP 等）
+ * 影视详情页。播放与选集操作置顶，下方按需展示系列、正片和附加分集。
  */
 @Composable
 private fun SeasonDetailScreen(navController: NavController) {
@@ -132,8 +132,9 @@ private fun SeasonDetailScreen(navController: NavController) {
         }
     }
 
+    val detail = state.seasonDetail
     when {
-        state.loading && state.seasonDetail == null -> {
+        state.loading && detail == null -> {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -141,30 +142,21 @@ private fun SeasonDetailScreen(navController: NavController) {
                 LoadingTip()
             }
         }
-        state.error && state.seasonDetail == null -> {
+        state.error && detail == null -> {
             SeasonErrorScreen(
                 message = state.errorTip,
                 onRetry = { viewModel.loadSeasonDetail() },
             )
         }
-        state.seasonDetail != null -> {
-            SeasonDetailContent(
-                detail = state.seasonDetail!!,
-                state = state,
-                viewModel = viewModel,
-                navController = navController,
-            )
-        }
+        detail != null -> key(detail.seasonId) { SeasonDetailContent(detail, state, viewModel) }
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun SeasonDetailContent(
     detail: SeasonDetail,
     state: SeasonDetailUiState,
     viewModel: SeasonDetailViewModel,
-    navController: NavController,
 ) {
     val focusSaver = rememberFocusSaver()
     focusSaver.RestoreFocus()
@@ -175,65 +167,66 @@ private fun SeasonDetailContent(
     var dialogTitle by remember { mutableStateOf("") }
     var dialogEpisodes by remember { mutableStateOf<List<Episode>>(emptyList()) }
 
-    // 切换季时用 key 强制重组，重置所有 LazyRow 滚动位置
-    key(detail.seasonId) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(bottom = 64.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SeasonInfoHeader(
-                detail = detail,
-                isFollowing = state.isFollowing,
-                onPlay = { viewModel.onPlay() },
-                onToggleFollow = { viewModel.toggleFollow() },
+    var headerFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(headerFocused) {
+        if (headerFocused && scrollState.value != 0) scrollState.scrollTo(0)
+    }
+    DetailScrollColumn(scrollState, Modifier.background(MaterialTheme.colorScheme.background)) {
+        SeasonInfoHeader(
+            modifier = Modifier.onFocusChanged { headerFocused = it.hasFocus },
+            detail = detail,
+            state = state,
+            onSelectEpisode = {
+                dialogTitle = "正片"
+                dialogEpisodes = detail.episodes
+                showEpisodeDialog = true
+            },
+            onPlay = { viewModel.onPlay() },
+            onToggleFollow = { viewModel.toggleFollow() },
+            focusSaver = focusSaver,
+        )
+
+        if (detail.seasons.size > 1) {
+            SeasonSwitcherRow(
+                seasons = detail.seasons,
+                currentSeasonId = detail.seasonId,
+                onClick = { seasonId -> viewModel.onSwitchSeason(seasonId) },
                 focusSaver = focusSaver,
             )
-
-            if (detail.episodes.isNotEmpty()) {
-                SeasonEpisodeRow(
-                    title = "正片",
-                    episodes = detail.episodes,
-                    lastPlayedCid = state.historyLastPlayedCid,
-                    onClick = { episode -> viewModel.onPlayEpisode(episode) },
-                    onShowListDialog = {
-                        dialogTitle = "正片"
-                        dialogEpisodes = detail.episodes
-                        showEpisodeDialog = true
-                    },
-                    focusSaver = focusSaver,
-                    rowKey = "episodes",
-                )
-            }
-
-            detail.sections.forEach { section ->
-                SeasonEpisodeRow(
-                    title = section.title,
-                    episodes = section.episodes,
-                    lastPlayedCid = state.historyLastPlayedCid,
-                    onClick = { episode -> viewModel.onPlayEpisode(episode) },
-                    onShowListDialog = {
-                        dialogTitle = section.title
-                        dialogEpisodes = section.episodes
-                        showEpisodeDialog = true
-                    },
-                    focusSaver = focusSaver,
-                    rowKey = "section_${section.id}",
-                )
-            }
-
-            if (detail.seasons.size > 1) {
-                SeasonSwitcherRow(
-                    seasons = detail.seasons,
-                    currentSeasonId = detail.seasonId,
-                    onClick = { seasonId -> viewModel.onSwitchSeason(seasonId) },
-                    focusSaver = focusSaver,
-                )
-            }
         }
+
+        if (detail.episodes.isNotEmpty()) {
+            SeasonEpisodeRow(
+                title = "正片",
+                episodes = detail.episodes,
+                lastPlayedCid = state.historyLastPlayedCid,
+                onClick = { episode -> viewModel.onPlayEpisode(episode) },
+                onShowListDialog = {
+                    dialogTitle = "正片"
+                    dialogEpisodes = detail.episodes
+                    showEpisodeDialog = true
+                },
+                focusSaver = focusSaver,
+                rowKey = "episodes",
+            )
+        }
+
+        detail.sections.forEach { section ->
+            SeasonEpisodeRow(
+                title = section.title,
+                episodes = section.episodes,
+                lastPlayedCid = state.historyLastPlayedCid,
+                onClick = { episode -> viewModel.onPlayEpisode(episode) },
+                onShowListDialog = {
+                    dialogTitle = section.title
+                    dialogEpisodes = section.episodes
+                    showEpisodeDialog = true
+                },
+                focusSaver = focusSaver,
+                rowKey = "section_${section.id}",
+            )
+        }
+        Spacer(Modifier.height(52.dp))
     }
 
     if (showEpisodeDialog) {
@@ -261,189 +254,165 @@ private fun SeasonDetailContent(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+/** 与视频详情页共享首屏操作顺序。海报可触摸播放，不重复占用遥控器焦点。 */
 @Composable
-private fun SeasonInfoHeader(
+internal fun SeasonInfoHeader(
     detail: SeasonDetail,
-    isFollowing: Boolean,
+    state: SeasonDetailUiState,
     onPlay: () -> Unit,
     onToggleFollow: () -> Unit,
+    onSelectEpisode: () -> Unit,
     focusSaver: FocusSaver,
+    modifier: Modifier = Modifier,
 ) {
-    val coverFocusRequester = focusSaver.focusRequesterFor("cover")
-    val playFocusRequester = focusSaver.focusRequesterFor("play")
-    val followFocusRequester = focusSaver.focusRequesterFor("follow")
-
+    val hasHistory = state.historyLastPlayedCid > 0 && state.historyLastPlayedTime > 0
+    val canPlay = detail.episodes.isNotEmpty()
     LaunchedEffect(Unit) {
         if (focusSaver.savedKeyValue().isEmpty()) {
-            runCatching { coverFocusRequester.requestFocus() }
+            val target = if (canPlay) "play" else "follow"
+            runCatching { focusSaver.focusRequesterFor(target).requestFocus() }
         }
     }
-
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 50.dp, vertical = 16.dp),
-    ) {
-        Card(
-            modifier =
-                Modifier
-                    .focusRequester(coverFocusRequester)
-                    .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("cover") }
-                    .width(240.dp)
-                    .fillMaxHeight()
-                    .aspectRatio(0.7f)
-                    .touchClickable(onClick = onPlay),
-            onClick = onPlay,
-            shape = CardDefaults.shape(MaterialTheme.shapes.large),
-            border =
-                CardDefaults.border(
-                    focusedBorder =
-                        Border(
-                            border =
-                                androidx.compose.foundation.BorderStroke(
-                                    3.dp,
-                                    MaterialTheme.colorScheme.border,
-                                ),
-                            shape = MaterialTheme.shapes.large,
-                        ),
-                ),
-        ) {
-            AsyncImage(
-                modifier = Modifier.fillMaxSize(),
-                model = detail.cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-            )
-        }
-
-        Spacer(modifier = Modifier.width(24.dp))
-
+    Box(modifier.fillMaxWidth().focusGroup()) {
+        SeasonArtwork(
+            detail,
+            modifier = Modifier.matchParentSize(),
+            onPlay = onPlay.takeIf { canPlay },
+        )
         Column(
             modifier =
                 Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween,
+                    .fillMaxWidth(0.54f)
+                    .heightIn(min = 272.dp)
+                    .padding(start = 40.dp, top = 24.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = detail.title,
+                fontSize = 34.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = (detail.styles + detail.newEpDesc).filter { it.isNotBlank() }.joinToString("  ·  ")
+            if (meta.isNotBlank()) {
                 Text(
-                    text = detail.title,
-                    style = MaterialTheme.typography.titleLarge,
+                    text = meta,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                if (detail.styles.isNotEmpty()) {
-                    Text(
-                        text = detail.styles.joinToString(" / "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (detail.newEpDesc.isNotEmpty()) {
-                    Text(
-                        text = detail.newEpDesc,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            }
+            if (detail.description.isNotBlank()) {
                 Text(
-                    text = detail.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = detail.description.trim(),
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SeasonActionButton(
-                    text = "播放",
-                    icon = Icons.Rounded.PlayArrow,
-                    highlighted = true,
+            Row(horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap)) {
+                BiliButton(
                     onClick = onPlay,
-                    modifier =
-                        Modifier
-                            .focusRequester(playFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("play") },
-                )
-                SeasonActionButton(
-                    text = if (isFollowing) "已追番" else "追番",
-                    icon = if (isFollowing) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                    highlighted = isFollowing,
-                    accentColor = MaterialTheme.colorScheme.secondary,
+                    enabled = canPlay,
+                    contentPadding = PaddingValues(horizontal = 26.dp, vertical = 10.dp),
+                    modifier = Modifier.focusSaverItem(focusSaver, "play"),
+                ) {
+                    Icon(TvIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(
+                        when {
+                            !canPlay -> "暂无正片"
+                            hasHistory -> "继续播放"
+                            else -> "播放"
+                        },
+                    )
+                }
+                if (detail.episodes.size > 1) {
+                    BiliOutlinedButton(
+                        onClick = onSelectEpisode,
+                        modifier = Modifier.focusSaverItem(focusSaver, "pick"),
+                    ) {
+                        Text("选集")
+                    }
+                }
+                BiliChoiceChip(
+                    selected = state.isFollowing,
+                    enabled = !state.followPending,
                     onClick = onToggleFollow,
-                    modifier =
-                        Modifier
-                            .focusRequester(followFocusRequester)
-                            .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("follow") },
-                )
+                    modifier = Modifier.focusSaverItem(focusSaver, "follow"),
+                ) {
+                    val action = detail.followLabel()
+                    Text(if (state.isFollowing) "已$action" else action)
+                }
             }
         }
     }
 }
 
+/** 使用首集横版剧照，缺失时保留竖版海报。渐变跟随主题底色，不做实时模糊。 */
 @Composable
-private fun SeasonActionButton(
-    text: String,
-    icon: ImageVector,
-    highlighted: Boolean,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun SeasonArtwork(
+    detail: SeasonDetail,
+    modifier: Modifier,
+    onPlay: (() -> Unit)?,
 ) {
-    Surface(
-        modifier =
-            modifier
-                .clip(MaterialTheme.shapes.small)
-                .then(
-                    if (highlighted) {
-                        Modifier.border(
-                            2.dp,
-                            MaterialTheme.colorScheme.border,
-                            MaterialTheme.shapes.small,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ).touchClickable(onClick = onClick),
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            focusInvertedColors(
-                containerColor =
-                    if (highlighted) {
-                        accentColor.copy(alpha = 0.2f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                contentColor =
-                    if (highlighted) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            ),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = text,
-                modifier = Modifier.size(20.dp),
+    val still =
+        detail.episodes
+            .firstOrNull()
+            ?.cover
+            ?.takeIf { it.isNotBlank() && it != detail.cover }
+    var stillFailed by remember(still) { mutableStateOf(false) }
+    val background = MaterialTheme.colorScheme.background
+    val action = if (onPlay != null) Modifier.touchClickable(onClick = onPlay) else Modifier
+    Box(modifier) {
+        if (still == null || stillFailed) {
+            AsyncImage(
+                model = detail.cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 56.dp)
+                        .height(232.dp)
+                        .aspectRatio(0.72f)
+                        .clip(MaterialTheme.shapes.large)
+                        .then(action),
             )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelMedium,
-            )
+        } else {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(0.6f)
+                    .fillMaxHeight()
+                    .then(action),
+            ) {
+                AsyncImage(
+                    model = still,
+                    onError = { stillFailed = true },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0f to background,
+                                0.22f to background.copy(alpha = 0.9f),
+                                0.62f to Color.Transparent,
+                            ),
+                        ).background(
+                            Brush.verticalGradient(0.62f to Color.Transparent, 1f to background),
+                        ),
+                )
+            }
         }
     }
 }
@@ -466,49 +435,32 @@ private fun SeasonEpisodeRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 50.dp),
+                    .padding(horizontal = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (episodes.size > SEASON_EPISODE_DIALOG_THRESHOLD) {
-                EpisodeGridButton(onClick = onShowListDialog)
+            if (rowKey != "episodes" && episodes.size > SEASON_EPISODE_DIALOG_THRESHOLD) {
+                BiliOutlinedButton(
+                    onClick = onShowListDialog,
+                    modifier = Modifier.focusSaverItem(focusSaver, "${rowKey}_pick"),
+                ) { Text("选集") }
             }
             // 与 UGC 详情页一致：显示「上次播放到」按钮，一键回到断点分集
             if (episodes.size > 1 && lastPlayedCid != 0L) {
                 val lastEpisode = episodes.find { it.cid == lastPlayedCid }
                 if (lastEpisode != null) {
-                    Surface(
+                    BiliOutlinedButton(
                         onClick = { onClick(lastEpisode) },
-                        modifier = Modifier.touchClickable(onClick = { onClick(lastEpisode) }),
-                        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-                        // 不做聚焦放大：否则会盖住左侧的网格列表按钮
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                        colors =
-                            focusInvertedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
+                        modifier = Modifier.focusSaverItem(focusSaver, "${rowKey}_resume"),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.History,
-                                contentDescription = "历史",
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = "上次播放到：${lastEpisode.title}",
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
+                        Icon(TvIcons.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("上次播放到：${lastEpisode.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -521,7 +473,7 @@ private fun SeasonEpisodeRow(
                     .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey(rowKey) }
                     .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(horizontal = 50.dp),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = BiliWaveDesign.FocusInset),
         ) {
             items(episodes) { episode ->
                 val epKey = "${rowKey}_${episode.id}"
@@ -553,12 +505,19 @@ private fun EpisodeCard(
     focusSaver: FocusSaver,
     epKey: String,
 ) {
+    val bounds = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused) bounds.bringIntoView()
+    }
     Column(
         modifier =
             modifier
-                .width(200.dp)
-                .focusRequester(focusSaver.focusRequesterFor(epKey))
-                .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey(epKey) },
+                .width(176.dp)
+                .bringIntoViewRequester(bounds)
+                .padding(bottom = BiliWaveDesign.FocusInset)
+                .focusSaverItem(focusSaver, epKey)
+                .onFocusChanged { focused = it.hasFocus },
     ) {
         Card(
             modifier =
@@ -568,6 +527,7 @@ private fun EpisodeCard(
                     .touchClickable(onClick = onClick),
             onClick = onClick,
             shape = CardDefaults.shape(MaterialTheme.shapes.large),
+            scale = CardDefaults.scale(focusedScale = if (LocalReduceMotion.current) 1f else BiliWaveDesign.FocusScale),
             border =
                 CardDefaults.border(
                     focusedBorder =
@@ -575,11 +535,7 @@ private fun EpisodeCard(
                             border =
                                 androidx.compose.foundation.BorderStroke(
                                     3.dp,
-                                    if (isLastWatched) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.border
-                                    },
+                                    MaterialTheme.colorScheme.border,
                                 ),
                             shape = MaterialTheme.shapes.large,
                         ),
@@ -589,35 +545,29 @@ private fun EpisodeCard(
                 AsyncImage(
                     modifier = Modifier.fillMaxSize(),
                     model = episode.cover,
-                    contentDescription = null,
+                    contentDescription = episode.title,
                     contentScale = ContentScale.Crop,
                 )
                 if (isLastWatched) {
-                    Surface(
+                    Text(
+                        text = "上次观看",
                         modifier =
                             Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(4.dp),
-                        shape = RoundedCornerShape(4.dp),
-                        colors =
-                            SurfaceDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = Color.White,
-                            ),
-                    ) {
-                        Text(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            text = "上次看到",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
+                                .padding(7.dp)
+                                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = episode.title,
-            style = MaterialTheme.typography.labelSmall,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -638,9 +588,10 @@ private fun SeasonSwitcherRow(
     ) {
         Text(
             text = "系列",
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 50.dp),
+            modifier = Modifier.padding(horizontal = 40.dp),
         )
         val focusRequester = focusSaver.focusRequesterFor("seasons")
         LazyRow(
@@ -650,7 +601,7 @@ private fun SeasonSwitcherRow(
                     .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey("seasons") }
                     .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 50.dp),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = BiliWaveDesign.FocusInset),
         ) {
             items(seasons) { season ->
                 val seasonKey = "season_${season.seasonId}"
@@ -682,46 +633,12 @@ private fun SeasonChip(
     focusSaver: FocusSaver,
     chipKey: String,
 ) {
-    Surface(
-        modifier =
-            modifier
-                .focusRequester(focusSaver.focusRequesterFor(chipKey))
-                .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey(chipKey) }
-                .clip(MaterialTheme.shapes.small)
-                .then(
-                    if (isCurrent) {
-                        Modifier.border(
-                            2.dp,
-                            MaterialTheme.colorScheme.border,
-                            MaterialTheme.shapes.small,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ).touchClickable(onClick = onClick),
+    BiliChoiceChip(
+        selected = isCurrent,
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            focusInvertedColors(
-                containerColor =
-                    if (isCurrent) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                contentColor =
-                    if (isCurrent) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            ),
+        modifier = modifier.focusSaverItem(focusSaver, chipKey),
     ) {
-        Text(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-        )
+        Text(title)
     }
 }
 
@@ -747,35 +664,8 @@ private fun SeasonErrorScreen(
                 text = message.ifBlank { "加载失败" },
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Surface(
-                modifier =
-                    Modifier
-                        .focusRequester(focusRequester)
-                        .touchClickable(onClick = onRetry),
-                onClick = onRetry,
-                shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.medium),
-                border =
-                    ClickableSurfaceDefaults.border(
-                        focusedBorder =
-                            Border(
-                                border =
-                                    androidx.compose.foundation.BorderStroke(
-                                        2.dp,
-                                        MaterialTheme.colorScheme.border,
-                                    ),
-                                shape = MaterialTheme.shapes.medium,
-                            ),
-                    ),
-                colors =
-                    focusInvertedColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-            ) {
-                Text(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    text = "重试",
-                )
+            BiliButton(onClick = onRetry, modifier = Modifier.focusRequester(focusRequester)) {
+                Text("重试")
             }
         }
     }

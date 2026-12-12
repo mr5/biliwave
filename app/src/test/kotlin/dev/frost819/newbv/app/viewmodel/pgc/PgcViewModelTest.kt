@@ -87,6 +87,23 @@ class PgcViewModelTest {
         )
 
     @Test
+    fun emptyFirstPageFetchesOnlyOneExtraPage() =
+        runTest(testDispatcher) {
+            val rank = PgcFeedData.FeedRank("", "电影榜", "", listOf(fakePgcItem(1)))
+            coEvery { pgcRepository.getCarousel(any()) } returns fakeCarouselData()
+            coEvery { pgcRepository.getFeed(any(), 0) } returns
+                fakeFeedData(emptyList(), hasNext = true, cursor = 1)
+            coEvery { pgcRepository.getFeed(any(), 1) } returns
+                fakeFeedData(emptyList(), hasNext = true, cursor = 2).copy(ranks = listOf(rank))
+            viewModel = PgcViewModel(pgcRepository)
+            advanceUntilIdle()
+            coVerify(exactly = 2) { pgcRepository.getFeed(any(), any()) }
+            assertThat(viewModel.uiState.value.ranks).containsExactly(rank)
+            assertThat(viewModel.uiState.value.hasMore).isTrue()
+            assertThat(viewModel.uiState.value.loading).isFalse()
+        }
+
+    @Test
     fun `init loads first page with carousel`() =
         runTest(testDispatcher) {
             val items = listOf(fakePgcItem(1), fakePgcItem(2))

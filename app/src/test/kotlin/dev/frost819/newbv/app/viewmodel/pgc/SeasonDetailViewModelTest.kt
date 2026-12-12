@@ -172,6 +172,15 @@ class SeasonDetailViewModelTest {
         }
 
     @Test
+    fun followLabelMatchesLibraryCategory() {
+        val season = fakeSeasonDetail()
+        assertThat(season.copy(subType = 1).followLabel()).isEqualTo("追番")
+        assertThat(season.copy(subType = 4).followLabel()).isEqualTo("追番")
+        assertThat(season.copy(subType = 2).followLabel()).isEqualTo("追剧")
+        assertThat(season.copy(subType = 5).followLabel()).isEqualTo("追剧")
+    }
+
+    @Test
     fun `toggleFollow calls addSeasonFollow when not following`() =
         runTest(testDispatcher) {
             val detail = fakeSeasonDetail(follow = false)
@@ -182,9 +191,12 @@ class SeasonDetailViewModelTest {
             advanceUntilIdle()
 
             viewModel.toggleFollow()
+            assertThat(viewModel.uiState.value.followPending).isTrue()
+            viewModel.toggleFollow()
             advanceUntilIdle()
 
-            coVerify { userRepository.addSeasonFollow(seasonId = 100, any()) }
+            assertThat(viewModel.uiState.value.followPending).isFalse()
+            coVerify(exactly = 1) { userRepository.addSeasonFollow(seasonId = 100, any()) }
             assertThat(viewModel.uiState.value.isFollowing).isTrue()
         }
 
@@ -296,6 +308,7 @@ class SeasonDetailViewModelTest {
             viewModel.uiEffect.test {
                 viewModel.toggleFollow()
                 advanceUntilIdle()
+                assertThat(viewModel.uiState.value.followPending).isFalse()
 
                 val effect = awaitItem()
                 assertThat(effect).isInstanceOf(SeasonDetailUiEffect.ShowToast::class.java)

@@ -3,15 +3,18 @@ package dev.frost819.newbv.app.ui.component
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,12 +22,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -32,13 +38,18 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.CarouselDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.biliapi.entity.CarouselData
 import dev.frost819.newbv.core.focus.focusedBorder
+import dev.frost819.newbv.core.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 
 /**
@@ -57,6 +68,7 @@ fun PgcCarousel(
     onClick: (CarouselData.CarouselItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (data.isEmpty()) return
     CarouselContent(
         modifier = modifier,
         data = data,
@@ -74,29 +86,49 @@ private fun CarouselContent(
         itemCount = data.size,
         modifier =
             modifier
-                .height(240.dp)
+                .fillMaxSize()
                 .clip(MaterialTheme.shapes.large)
                 .focusedBorder(),
         onClick = { itemIndex ->
             onClick(data[itemIndex])
         },
     ) { itemIndex ->
-        CarouselCard(data = data[itemIndex])
+        CarouselCard(data = data[itemIndex], showTitle = data.size == 1)
     }
 }
 
 @Composable
 private fun CarouselCard(
     data: CarouselData.CarouselItem,
-    modifier: Modifier = Modifier,
+    showTitle: Boolean,
 ) {
-    AsyncImage(
-        modifier = modifier.fillMaxWidth(),
-        model = data.cover,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        alignment = Alignment.TopCenter,
-    )
+    val caption = showTitle && data.title.isNotBlank()
+    Box(Modifier.fillMaxSize()) {
+        AsyncImage(
+            modifier = Modifier.fillMaxSize(),
+            model = data.cover,
+            contentDescription = if (caption) null else data.title,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+        )
+        if (caption) {
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.8f), 0.6f to Color.Transparent),
+                ),
+            )
+            Text(
+                text = data.title,
+                modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(0.38f).padding(start = 32.dp),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 27.sp,
+                lineHeight = 34.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 /**
@@ -122,14 +154,17 @@ private fun Carousel(
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     var isMovingBackward by remember { mutableStateOf(false) }
-    var currentIndex by rememberSaveable { mutableIntStateOf(0) }
+    var position by rememberSaveable { mutableIntStateOf(0) }
+    val currentIndex by rememberUpdatedState(position.coerceIn(0, itemCount - 1))
+    val reduceMotion = LocalReduceMotion.current
 
-    LaunchedEffect(currentIndex, itemCount) {
+    LaunchedEffect(currentIndex, itemCount, reduceMotion) {
+        if (reduceMotion || itemCount < 2) return@LaunchedEffect
         while (true) {
             delay(autoScrollInterval)
-            if (itemCount == 0 || hasFocus) continue
+            if (hasFocus) continue
             isMovingBackward = false
-            currentIndex = (currentIndex + 1) % itemCount
+            position = (currentIndex + 1) % itemCount
         }
     }
 
@@ -140,32 +175,32 @@ private fun Carousel(
                     hasFocus = focusState.isFocused
                 }.clickable { onClick(currentIndex) }
                 .pointerInput(itemCount) {
-                    if (itemCount == 0) return@pointerInput
+                    if (itemCount < 2) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragStart = { },
                         onDragEnd = { },
                     ) { _, dragAmount ->
                         if (dragAmount > 40f) {
                             isMovingBackward = true
-                            currentIndex = (currentIndex - 1 + itemCount) % itemCount
+                            position = (currentIndex - 1 + itemCount) % itemCount
                         } else if (dragAmount < -40f) {
                             isMovingBackward = false
-                            currentIndex = (currentIndex + 1) % itemCount
+                            position = (currentIndex + 1) % itemCount
                         }
                     }
                 }.onKeyEvent {
                     when {
-                        itemCount == 0 -> false
+                        itemCount < 2 -> false
                         it.type == KeyEventType.KeyUp -> false
                         it.key == Key.DirectionLeft -> {
                             isMovingBackward = true
-                            currentIndex = (currentIndex - 1 + itemCount) % itemCount
+                            position = (currentIndex - 1 + itemCount) % itemCount
                             true
                         }
 
                         it.key == Key.DirectionRight -> {
                             isMovingBackward = false
-                            currentIndex = (currentIndex + 1) % itemCount
+                            position = (currentIndex + 1) % itemCount
                             true
                         }
 
@@ -176,7 +211,9 @@ private fun Carousel(
         AnimatedContent(
             targetState = currentIndex,
             transitionSpec = {
-                if (isMovingBackward) {
+                if (reduceMotion) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else if (isMovingBackward) {
                     contentTransformEndToStart
                 } else {
                     contentTransformStartToEnd
@@ -184,15 +221,17 @@ private fun Carousel(
             },
             label = "CarouselAnimation",
         ) { activeItemIndex ->
-            if (itemCount > 0) content(activeItemIndex)
+            if (activeItemIndex in 0 until itemCount) content(activeItemIndex)
         }
-        CarouselDefaults.IndicatorRow(
-            itemCount = itemCount,
-            activeItemIndex = currentIndex,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp),
-        )
+        if (itemCount > 1) {
+            CarouselDefaults.IndicatorRow(
+                itemCount = itemCount,
+                activeItemIndex = currentIndex,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+            )
+        }
     }
 }

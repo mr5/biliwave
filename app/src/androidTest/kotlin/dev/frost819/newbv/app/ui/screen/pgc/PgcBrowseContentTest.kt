@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.pgc
 
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -9,6 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import dev.frost819.newbv.app.ui.component.TopNav
+import dev.frost819.newbv.app.ui.component.dialog.EpisodeListDialog
 import dev.frost819.newbv.app.viewmodel.pgc.PgcIndexFilters
 import dev.frost819.newbv.app.viewmodel.pgc.PgcIndexUiState
 import dev.frost819.newbv.app.viewmodel.pgc.PgcUiState
@@ -23,6 +26,49 @@ import org.junit.Test
 class PgcBrowseContentTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun enteringCinemaFocusesSelectedMovieTab() {
+        val focus = FocusRequester()
+        compose.setContent {
+            BVTheme {
+                TopNav(
+                    items = PgcTabItem.entries,
+                    selectedIndex = PgcTabItem.Movie.ordinal,
+                    isLargePadding = true,
+                    entryFocusRequester = focus,
+                    animateTransitions = false,
+                )
+            }
+        }
+        compose.runOnIdle { focus.requestFocus() }
+        compose.onNodeWithText("电影").assertIsFocused()
+    }
+
+    @Test
+    fun episodeDialogFocusesCurrentEpisodeAcrossPages() {
+        compose.setContent {
+            BVTheme {
+                EpisodeListDialog(
+                    title = "正片",
+                    entries = (1..120).toList(),
+                    pageSize = 50,
+                    keyOf = { it },
+                    titleOf = { "第${it}集" },
+                    durationOf = { 100 },
+                    playedOf = { 0 },
+                    isCurrentOf = { it == 87 },
+                    tabLabelOf = { a, b -> "$a-$b" },
+                    onDismiss = {},
+                    onSelect = {},
+                )
+            }
+        }
+        compose.waitUntil(5000) {
+            compose.onAllNodes(hasText("第87集") and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("第87集").assertIsDisplayed()
+    }
 
     @Test
     fun emptyIndexKeepsFilterAvailableAndOpensFocusableOptions() {

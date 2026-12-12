@@ -4,31 +4,38 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -36,13 +43,14 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Tab
-import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
-import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
-import dev.frost819.newbv.core.focus.focusInvertedColors
+import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
+import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
+import dev.frost819.newbv.app.ui.component.design.BiliDialogSurface
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 
 /**
  * 分 P / 分集通用按钮。
@@ -67,6 +75,7 @@ fun EpisodeListButton(
     modifier: Modifier = Modifier,
 ) {
     Surface(
+        scale = BiliControlDefaults.focusScale(),
         // 不要在外层用 .clip()：它会裁剪掉 Surface 内部的聚焦放大，导致没有漂浮效果
         modifier =
             modifier
@@ -74,37 +83,37 @@ fun EpisodeListButton(
                 .height(64.dp)
                 .touchClickable(onClick = onClick),
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            focusInvertedColors(
-                containerColor =
-                    if (isCurrent) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(BiliWaveDesign.RowRadius)),
+        colors = BiliControlDefaults.colors(selected = isCurrent),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            if (isCurrent) {
+                Icon(
+                    TvIcons.History,
+                    contentDescription = "上次观看",
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp).size(18.dp),
+                )
+            }
             if (played != 0 && duration > 0) {
                 val ratio = if (played < 0) 1f else (played.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
                 Box(
                     modifier =
                         Modifier
                             .align(Alignment.BottomStart)
-                            .fillMaxHeight()
+                            .align(Alignment.BottomStart)
                             .fillMaxWidth(ratio)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                            .height(4.dp)
+                            .background(BiliWaveDesign.Accent),
                 )
             }
             Text(
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .align(Alignment.CenterStart)
+                        .padding(start = 16.dp, end = if (isCurrent) 42.dp else 16.dp),
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                fontSize = BiliWaveDesign.ControlTextSize,
+                lineHeight = BiliWaveDesign.ControlLineHeight,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -113,39 +122,9 @@ fun EpisodeListButton(
 }
 
 /**
- * 网格选集触发器。
- *
- * 分 P / 分集数量较多时显示，点击打开分页网格弹窗。
- *
- * @param onClick 点击回调。
- */
-@Composable
-fun EpisodeGridButton(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.touchClickable(onClick = onClick),
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            focusInvertedColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Apps,
-            contentDescription = "网格列表",
-            modifier =
-                Modifier
-                    .padding(4.dp)
-                    .size(20.dp),
-        )
-    }
-}
-
-/**
  * 分 P / 分集分页网格弹窗。
  *
- * 使用 [TabRow] 按 [pageSize] 分页，每页两列网格。可通过 [keyOf] 为网格项提供
+ * 使用分类按钮按 [pageSize] 分页，每页两列网格。可通过 [keyOf] 为网格项提供
  * 稳定 key，避免列表复用错位。分集数较少（单页）时不显示 Tab。
  *
  * @param title 弹窗标题；为 `null` 时不显示标题行。
@@ -176,13 +155,10 @@ fun <T> EpisodeListDialog(
     onSelect: (T) -> Unit,
 ) {
     val pageCount = (entries.size + pageSize - 1) / pageSize
-    var selectedTab by remember { mutableStateOf(0) }
-    val dialogFocusRequester = remember { FocusRequester() }
+    val current = entries.indexOfFirst(isCurrentOf).coerceAtLeast(0)
+    var selectedTab by remember(pageCount) { mutableStateOf(current / pageSize) }
     val tabFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        runCatching { dialogFocusRequester.requestFocus() }
-    }
+    val entryFocusRequester = remember { FocusRequester() }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -191,62 +167,49 @@ fun <T> EpisodeListDialog(
                 usePlatformDefaultWidth = false,
             ),
     ) {
-        RegisterAppRemoteWindow(onBack = onDismiss)
-        Box(
-            modifier =
-                Modifier
-                    .focusRequester(dialogFocusRequester)
-                    .size(width = 600.dp, height = 330.dp)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(MaterialTheme.colorScheme.surface),
+        BiliDialogSurface(
+            modifier = Modifier.width(600.dp).heightIn(max = 350.dp),
+            onBack = onDismiss,
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 if (title != null) {
                     Text(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(start = 20.dp, end = 20.dp, top = 16.dp),
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 if (pageCount > 1) {
-                    TabRow(
-                        modifier =
-                            Modifier
-                                .focusRestorer(tabFocusRequester)
-                                .fillMaxWidth(),
-                        selectedTabIndex = selectedTab,
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().focusRestorer(tabFocusRequester),
+                        state = rememberLazyListState(initialFirstVisibleItemIndex = selectedTab),
+                        horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                     ) {
-                        repeat(pageCount) { index ->
+                        items(pageCount) { index ->
                             val start = index * pageSize + 1
                             val end = minOf((index + 1) * pageSize, entries.size)
-                            Tab(
+                            val target =
+                                if (index ==
+                                    selectedTab
+                                ) {
+                                    Modifier.focusRequester(tabFocusRequester)
+                                } else {
+                                    Modifier
+                                }
+                            BiliChoiceChip(
                                 selected = selectedTab == index,
-                                onFocus = { selectedTab = index },
                                 onClick = { selectedTab = index },
-                                modifier =
-                                    (
-                                        if (index == selectedTab) {
-                                            Modifier.focusRequester(tabFocusRequester)
-                                        } else {
-                                            Modifier
-                                        }
-                                    ).touchClickable(onClick = { selectedTab = index }),
+                                modifier = target.onFocusChanged { if (it.isFocused) selectedTab = index },
                             ) {
-                                Text(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    text = tabLabelOf(start, end),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color =
-                                        if (selectedTab == index) {
-                                            MaterialTheme.colorScheme.border
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                )
+                                Text(tabLabelOf(start, end))
                             }
                         }
                     }
@@ -254,18 +217,31 @@ fun <T> EpisodeListDialog(
                 val start = (selectedTab * pageSize).coerceAtMost(entries.size)
                 val end = minOf(start + pageSize, entries.size)
                 val slice = entries.subList(start, end)
+                val initialIndex = (current - start).takeIf { it in slice.indices } ?: 0
+                val gridState = key(selectedTab) { rememberLazyGridState(initialFirstVisibleItemIndex = initialIndex) }
+                // 只在弹窗打开时定位断点，横向换页时让焦点留在页签上。
+                LaunchedEffect(Unit) {
+                    if (slice.isNotEmpty()) {
+                        withFrameNanos { }
+                        runCatching { entryFocusRequester.requestFocus() }
+                    }
+                }
                 TvLazyVerticalGrid(
-                    modifier = Modifier.fillMaxSize(),
-                    // At most 278dp per cell: default 1.1 focus grows each edge by <14dp inside this gutter.
-                    contentPadding =
-                        androidx.compose.foundation.layout
-                            .PaddingValues(20.dp),
+                    state = gridState,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (pageCount > 1) 8.dp else 18.dp),
                     columns = GridCells.Fixed(2),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(slice, key = { keyOf(it) }) { entry ->
+                    itemsIndexed(slice, key = { _, entry -> keyOf(entry) }) { index, entry ->
                         EpisodeListButton(
+                            modifier =
+                                if (index == initialIndex) {
+                                    Modifier.focusRequester(entryFocusRequester)
+                                } else {
+                                    Modifier
+                                },
                             title = titleOf(entry),
                             duration = durationOf(entry),
                             played = playedOf(entry),

@@ -84,9 +84,9 @@ class PgcIndexNavigationTest {
         // Fixture 使用裸 TV Button，只接受遥控 / 语义点击；触摸注入不会打开索引。
         compose.onNodeWithText("打开索引").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         compose.onNodeWithText("打开索引").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
-        waitForDestinationText("番剧索引")
+        waitForDestinationText("找影片 · 番剧")
         compose.onNodeWithText("电影").performClick()
-        waitForDestinationText("电影索引")
+        waitForDestinationText("找影片 · 电影")
         compose.runOnIdle { assertEquals("Movie", navigation.currentBackStackEntry?.toRoute<PgcIndexRoute>()?.type) }
         compose.onNodeWithText("排序：播放数量").performClick()
         compose.onNodeWithText("最高评分").performClick()
@@ -95,7 +95,7 @@ class PgcIndexNavigationTest {
         waitForDestinationText("详情内容")
         compose.runOnIdle { assertEquals(123L, navigation.currentBackStackEntry?.toRoute<PgcFeatureRoute>()?.seasonId) }
         compose.runOnIdle { navigation.popBackStack() }
-        waitForDestinationText("电影索引")
+        waitForDestinationText("找影片 · 电影")
         compose.onNodeWithText("排序：最高评分").assertIsDisplayed()
         compose.runOnIdle { assertEquals("Movie", navigation.currentBackStackEntry?.toRoute<PgcIndexRoute>()?.type) }
         compose.runOnIdle { navigation.popBackStack() }

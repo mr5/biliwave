@@ -55,7 +55,7 @@ class PgcTimelineContentTest {
     fun selectingDateShowsOnlyItsActualEpisodesAndPassesSeasonId() {
         val episode = TimelineEp("", "实际排期卡片", 301, "第2话", "12:00", Date(1))
         val today = Timeline("10-23", Date(0), 5, true, emptyList())
-        val tomorrow = Timeline("10-24", Date(1), 6, false, listOf(episode))
+        val tomorrow = Timeline("10-24", Date(1), 6, false, listOf(episode, episode.copy()))
         var opened: TimelineEp? = null
         compose.setContent {
             BVTheme {

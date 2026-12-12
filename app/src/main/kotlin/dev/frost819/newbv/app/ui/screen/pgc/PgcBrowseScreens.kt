@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,8 +18,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,13 +42,15 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
-import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.LoadingTip
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
+import dev.frost819.newbv.app.ui.component.design.BiliButton
+import dev.frost819.newbv.app.ui.component.design.BiliChoiceChip
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.component.settings.SettingsMenuSelectItem
@@ -65,8 +69,6 @@ import dev.frost819.newbv.app.viewmodel.pgc.displayName
 import dev.frost819.newbv.biliapi.entity.pgc.PgcItem
 import dev.frost819.newbv.biliapi.entity.pgc.PgcType
 import dev.frost819.newbv.biliapi.entity.pgc.index.PgcIndexParam
-import dev.frost819.newbv.core.focus.focusInvertedColors
-import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 
@@ -130,7 +132,7 @@ internal fun PgcIndexContent(
     val rows = state.filters.rows(state.type)
     val activeRow = rows.firstOrNull { it.field == activeFilter }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp)) {
-        PgcBrowseHeader("${pgcTypeName(state.type)}索引", focusSaver, onBack, onRefresh)
+        PgcBrowseHeader("找影片 · ${pgcTypeName(state.type)}", focusSaver, onBack, onRefresh)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
             items(PgcType.entries, key = { it.name }) { type ->
                 PgcBrowseAction(
@@ -247,11 +249,19 @@ internal fun PgcRankContent(
             items(state.ranks.withIndex().toList(), key = { "${it.index}_${it.value.title}" }) { (groupIndex, group) ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(group.title, fontSize = 21.sp, fontWeight = FontWeight.Medium)
-                    if (group.subTitle.isNotBlank()) Text(group.subTitle, fontSize = 12.sp)
+                    if (group.subTitle.isNotBlank()) {
+                        Text(group.subTitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (group.items.isEmpty()) Text("该榜单暂无内容", fontSize = 14.sp)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(8.dp)) {
-                        items(group.items, key = { it.seasonId }) { item ->
-                            Box(Modifier.width(145.dp)) {
+                        itemsIndexed(group.items, key = { _, item -> item.seasonId }) { index, item ->
+                            Column(Modifier.width(145.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = (index + 1).toString().padStart(2, '0'),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 24.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                                 PgcBrowseCard(
                                     item,
                                     focusSaver,
@@ -286,26 +296,17 @@ internal fun PgcBrowseAction(
     focusKey: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
+    selected: Boolean? = null,
+    icon: ImageVector? = null,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.focusSaverItem(focusSaver, focusKey).touchClickable(onClick),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-        colors =
-            focusInvertedColors(
-                if (selected) {
-                    MaterialTheme.colorScheme.onSurface.copy(
-                        alpha = 0.2f,
-                    )
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                MaterialTheme.colorScheme.onSurface,
-            ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-    ) {
-        Text(title, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 13.sp)
+    val target = modifier.focusSaverItem(focusSaver, focusKey)
+    if (selected != null) {
+        BiliChoiceChip(selected = selected, onClick = onClick, modifier = target) { Text(title) }
+    } else {
+        BiliButton(onClick = onClick, modifier = target) {
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(title)
+        }
     }
 }
 
@@ -321,8 +322,8 @@ internal fun PgcBrowseHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        PgcBrowseAction("返回", focusSaver, "pgc_back", onBack)
-        Text(title, modifier = Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Medium)
+        PgcBrowseAction("返回", focusSaver, "pgc_back", onBack, icon = TvIcons.Back)
+        Text(title, modifier = Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
         PgcBrowseAction("刷新", focusSaver, "pgc_refresh", onRefresh)
     }
 }
@@ -338,7 +339,6 @@ internal fun PgcBrowseCard(
         data = SeasonCardData(item.seasonId, item.title, item.subTitle, item.cover, item.rating),
         modifier = Modifier.focusSaverItem(focusSaver, focusKey),
         onClick = { if (item.seasonId > 0) onItemClick(item) },
-        onGoToDetailPage = { if (item.seasonId > 0) onItemClick(item) },
     )
 }
 

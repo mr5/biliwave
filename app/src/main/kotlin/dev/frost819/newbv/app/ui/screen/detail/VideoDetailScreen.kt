@@ -371,21 +371,6 @@ internal fun VideoDetailScrollLayout(
     scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val bringIntoViewSpec =
-        remember {
-            object : BringIntoViewSpec {
-                override fun calculateScrollDistance(
-                    offset: Float,
-                    size: Float,
-                    containerSize: Float,
-                ): Float =
-                    when {
-                        offset < 0f -> offset
-                        offset + size > containerSize -> offset + size - containerSize
-                        else -> 0f
-                    }
-            }
-        }
     var ambientPalette by remember(cover) { mutableStateOf(detailAmbientPalette(intArrayOf())) }
     var ambientBackdrop by remember(cover) { mutableStateOf<ImageBitmap?>(null) }
     val requestKey = remember(cover) { Any() }
@@ -472,16 +457,43 @@ internal fun VideoDetailScrollLayout(
             )
         }
         CompositionLocalProvider(
-            LocalBringIntoViewSpec provides bringIntoViewSpec,
             detailAmbientPaletteLocal provides ambientPalette,
             detailScrollStateLocal provides scrollState,
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
+            DetailScrollColumn(scrollState = scrollState, content = content)
         }
+    }
+}
+
+/** 视频与影视详情仅在焦点越出视口时滚动，避免初次聚焦播放按钮时裁掉标题。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DetailScrollColumn(
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val bringIntoViewSpec =
+        remember {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(
+                    offset: Float,
+                    size: Float,
+                    containerSize: Float,
+                ): Float =
+                    when {
+                        offset < 0f -> offset
+                        offset + size > containerSize -> offset + size - containerSize
+                        else -> 0f
+                    }
+            }
+        }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
+        Column(
+            modifier = modifier.fillMaxSize().verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
     }
 }
 

@@ -1,5 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.pgc
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,17 +25,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import androidx.tv.material3.Text
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.ListFooterTip
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
@@ -42,6 +46,7 @@ import dev.frost819.newbv.app.ui.component.RegisterRootBackToTop
 import dev.frost819.newbv.app.ui.component.RegisterTabRefresh
 import dev.frost819.newbv.app.ui.component.TopNav
 import dev.frost819.newbv.app.ui.component.TopNavItem
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.rememberShortcutTabSelection
@@ -80,7 +85,7 @@ enum class PgcTabItem(
 }
 
 /**
- * PGC 影视内容（TopNav + 轮播图 + 4 列网格）。
+ * PGC 影视内容（TopNav + 轮播图 + 自适应网格）。
  *
  * 顶部 Tab 切换分区，内容区上方为轮播图，下方为番剧/影视卡片网格 + 无限滚动。
  * 双击当前 Tab 或菜单键请求当前真实分区刷新，单击仍只切换分区。
@@ -125,7 +130,8 @@ fun PgcContent(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopNav(
-                modifier = Modifier.focusRequester(navFocusRequester),
+                entryFocusRequester = navFocusRequester,
+                animateTransitions = false,
                 items = PgcTabItem.entries.toList(),
                 selectedIndex = PgcTabItem.entries.indexOf(selectedTab),
                 isLargePadding = !focusOnContent,
@@ -170,8 +176,7 @@ fun PgcContent(
 /**
  * PGC 番剧网格（含轮播图）。
  *
- * 第一行为全宽轮播图，后续为 4 列番剧卡片网格 + 无限滚动。
- * 距离底部 10 条时触发加载更多。
+ * 顶部按需展示轮播图，卡片按可用宽度排列，接近底部时自动加载。
  */
 @Composable
 private fun PgcGrid(
@@ -180,7 +185,7 @@ private fun PgcGrid(
     focusSaver: FocusSaver,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val gridState = rememberLazyGridState()
+    val gridState = key(state.type) { rememberLazyGridState() }
     RegisterRootBackToTop(
         owner = LeftNaviItem.PGC,
         contentKey = state.type,
@@ -204,55 +209,56 @@ private fun PgcGrid(
 
     TvLazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(4),
-        contentPadding = PaddingValues(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        columns = GridCells.Adaptive(minSize = 150.dp),
+        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (state.carouselItems.isNotEmpty() || state.carouselLoading) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.fillMaxWidth().height(186.dp)) {
+                    if (state.carouselItems.isNotEmpty()) {
+                        key(state.type) {
+                            PgcCarousel(
+                                modifier = Modifier.focusSaverItem(focusSaver, "pgc_carousel"),
+                                data = state.carouselItems,
+                                onClick = { item -> navController.navigateFromCarousel(item) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PgcBrowseAction("全部索引", focusSaver, "pgc_index_${state.type.name}", {
+            Row(
+                modifier = Modifier.fillMaxWidth().focusGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "${pgcTypeName(state.type)}推荐",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                PgcBrowseAction("找影片", focusSaver, "pgc_index_${state.type.name}", {
                     navController.navigate(PgcIndexRoute(state.type.name))
-                })
+                }, icon = TvIcons.FindMovies)
                 if (state.type == PgcType.Anime || state.type == PgcType.GuoChuang) {
                     PgcBrowseAction("时间表", focusSaver, "pgc_timeline_${state.type.name}", {
                         navController.navigate(PgcTimelineRoute(state.type.name))
-                    })
+                    }, icon = TvIcons.Calendar)
                 }
                 if (state.ranks.isNotEmpty()) {
                     PgcBrowseAction("排行榜", focusSaver, "pgc_ranks_${state.type.name}", {
                         navController.navigate(PgcRankRoute(state.type.name))
-                    })
+                    }, icon = TvIcons.Popular)
                 }
-            }
-        }
-        // 轮播图：全宽，始终占位避免异步加载后内容下移
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            if (state.carouselItems.isNotEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PgcCarousel(
-                        modifier = Modifier.focusSaverItem(focusSaver, "pgc_carousel"),
-                        data = state.carouselItems,
-                        onClick = { item -> navController.navigateFromCarousel(item) },
-                    )
-                }
-            } else {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(240.dp),
-                )
             }
         }
 
-        itemsIndexed(
-            items = state.items,
-            key = { index, _ -> index },
-        ) { index, item ->
+        items(state.items, key = { it.seasonId }) { item ->
             val cardData =
                 remember(item) {
                     SeasonCardData(
@@ -268,10 +274,7 @@ private fun PgcGrid(
                 onClick = {
                     navController.navigate(PgcFeatureRoute(seasonId = item.seasonId.toLong()))
                 },
-                onGoToDetailPage = {
-                    navController.navigate(PgcFeatureRoute(seasonId = item.seasonId.toLong()))
-                },
-                modifier = Modifier.focusSaverItem(focusSaver, "pgc_item_$index"),
+                modifier = Modifier.focusSaverItem(focusSaver, "pgc_item_${state.type}_${item.seasonId}"),
             )
         }
 

@@ -55,6 +55,7 @@ import dev.frost819.newbv.core.theme.LocalReduceMotion
  * @param isLargePadding 内容区未获焦点时使用较大内边距。
  * @param onSelectedChanged Tab 焦点切换回调。
  * @param onClick Tab 点击回调。
+ * @param entryFocusRequester 从主导航进入时，直接聚焦当前选中的分类。
  * @param animateTransitions 是否保留滑动胶囊与间距动画；关闭时由各 Tab 即时绘制背景。
  */
 @Composable
@@ -68,6 +69,7 @@ fun TopNav(
     onDoubleClick: (TopNavItem) -> Unit = {},
     refreshingItem: TopNavItem? = null,
     animateTransitions: Boolean = true,
+    entryFocusRequester: FocusRequester? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val doubleActivation =
@@ -96,8 +98,7 @@ fun TopNav(
     ) {
         TabRow(
             modifier =
-                Modifier
-                    .focusRestorer(focusRequester),
+                Modifier.focusRestorer(entryFocusRequester ?: focusRequester),
             selectedTabIndex = selectedTabIndex,
             separator = { Spacer(modifier = Modifier.width(12.dp)) },
             indicator = { positions, hasFocus ->
@@ -114,7 +115,13 @@ fun TopNav(
                 NavItemTab(
                     modifier =
                         (if (index == 0) Modifier.focusRequester(focusRequester) else Modifier)
-                            .onFocusChanged { if (!it.hasFocus) doubleActivation.reset() },
+                            .then(
+                                if (index == selectedIndex && entryFocusRequester != null) {
+                                    Modifier.focusRequester(entryFocusRequester)
+                                } else {
+                                    Modifier
+                                },
+                            ).onFocusChanged { if (!it.hasFocus) doubleActivation.reset() },
                     topNavItem = tab,
                     selected = index == selectedTabIndex,
                     refreshing = refreshingItem == tab,
