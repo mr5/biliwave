@@ -1,6 +1,6 @@
-# AGENTS.md — new BV 开发指南
+# AGENTS.md — BiliWave 开发规范
 
-> 本文档是 new BV 项目的 AI 协作开发规范，所有贡献者（含 AI Agent）必须遵守。
+> 构建与测试请先看[开发指南](docs/DEVELOPMENT.md)，当前文档入口见[文档索引](docs/README.md)。
 > 配套文档：[PRD](docs/PRD.md) | [开发计划](docs/开发计划.md)
 
 ---
@@ -9,18 +9,18 @@
 
 ### 1.1 项目定位
 
-new BV 是基于 [BV](https://github.com/aaa1115910/bv)（源码在 `bv/` 目录）重构的哔哩哔哩第三方 Android TV 客户端。**不是 1:1 复刻**，而是架构重构 + 功能增强。
+BiliWave 是基于 [newBV](https://github.com/Frost819/newBV) 和 [BV](https://github.com/aaa1115910/bv) 的第三方 Android TV 客户端。模块包名保留上游命名。原仓库资料中的版本、目录及分发方式以当前构建配置与发布文档为准。
 
 ### 1.2 必读文档
 
-开工前**必须**阅读以下文档：
+开工前阅读项目规范和相关需求。以下本地对照资料未随仓库分发，缺少时可参考上游，不影响构建。
 
 | 文档 | 位置 | 用途 |
 |---|---|---|
 | PRD | `docs/PRD.md` | 完整需求规格（功能/架构/设置项/接口清单） |
 | 开发计划 | `docs/开发计划.md` | 阶段任务分解与验收标准 |
-| BV 源码 | `bv/` | 参考实现（接口写法、数据模型、播放器逻辑） |
-| B 站 API 文档 | `docs/bilibili-API-collect-master/docs/` | 接口字段定义与参数说明 |
+| BV 源码（本地可选） | `bv/` | 参考实现（接口写法、数据模型、播放器逻辑） |
+| B 站 API 文档（本地可选） | `docs/bilibili-API-collect-master/docs/` | 接口字段定义与参数说明 |
 | 本文件 | `AGENTS.md` | 开发规范、测试策略、代码风格 |
 
 ### 1.3 关键架构决策（不可违背）
@@ -37,22 +37,7 @@ new BV 是基于 [BV](https://github.com/aaa1115910/bv)（源码在 `bv/` 目录
 
 ### 1.4 模块结构
 
-```
-newBV/
-├── app/                    # 主应用（UI、ViewModel、Navigation）
-├── core/                   # [待建] 通用工具、主题、交互模式抽象、日志基础设施
-├── data/                   # [待建] Room、DataStore、Repository 接口
-├── bili-api/               # [待迁移] B 站 HTTP + gRPC 接口封装（从 bv/ 迁移）
-├── bili-api-grpc/          # [待迁移] Protobuf 定义（从 bv/ 迁移）
-├── bili-subtitle/          # [待迁移] 字幕解析（从 bv/ 迁移）
-├── player/                 # [待建] 播放器引擎抽象 + Media3 实现（从 bv/bv-player 迁移）
-├── danmaku/                # [待建] 弹幕渲染封装（从 bv/app 散落代码抽取）
-├── docs/
-│   ├── PRD.md
-│   ├── 开发计划.md
-│   └── bilibili-API-collect-master/   # B 站 API 参考文档
-└── bv/                     # 原版 BV 源码（只读参考，不修改）
-```
+模块职责与两套构建变体见[开发指南](docs/DEVELOPMENT.md)。实际模块清单以 `settings.gradle.kts` 为准。
 
 ---
 
@@ -1578,26 +1563,9 @@ Icon(
 )
 ```
 
-#### 11.11.3 播放器设置菜单三级展开需手动更新焦点状态
+#### 11.11.3 播放器设置菜单的焦点
 
-**问题**：设置菜单（画质/弹幕/字幕）的二级菜单点击展开三级菜单时，三级菜单不可见或焦点不正确。
-
-**原因**：二级菜单的 `onClick` 只展开了三级菜单的可见性，未通知父组件焦点状态变化。
-
-**解决方案**：在二级菜单的 `onClick` 中增加 `onFocusStateChange(MenuFocusState.Items)`：
-
-```kotlin
-// PictureMenu.kt / DanmakuMenu.kt / ClosedCaptionMenu.kt
-MenuItem(
-    title = ...,
-    onClick = {
-        // 展开三级菜单
-        onExpandChange(...)
-        // 通知父组件焦点进入 Items 状态
-        onFocusStateChange(MenuFocusState.Items)
-    },
-)
-```
+点播菜单从 `MenuController` 进入 `PlayerSettingsPopup`。直播菜单由 `LiveMenuController` 管理。修改分类和子项时，在当前浮层验证遥控器的进入、返回与焦点恢复，避免另建一套菜单。
 
 #### 11.11.4 视频铺满溢出
 

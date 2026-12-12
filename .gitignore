@@ -38,6 +38,13 @@ local.properties
 signing.properties
 *.keystore
 *.jks
+*.p12
+*.pfx
+*.key
+.env
+.env.*
+!.env.example
+google-services.json
 # 崩溃上报端点配置
 crash-report.properties
 

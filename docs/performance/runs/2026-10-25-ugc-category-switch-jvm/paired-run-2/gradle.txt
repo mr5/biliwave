@@ -158,15 +158,15 @@
 > Task :app:kspDebugUnitTestKotlin
 
 > Task :app:compileDebugUnitTestKotlin
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:72:25 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:94:29 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:131:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:133:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:135:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:141:49 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:147:21 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:148:51 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
-w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:171:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:72:25 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:94:29 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:131:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:133:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:135:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:141:49 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:147:21 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:148:51 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+w: file://app/src/test/kotlin/dev/frost819/newbv/app/viewmodel/ugc/UgcCategorySwitchBenchmarkTest.kt:171:13 This declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
 
 > Task :app:processDebugUnitTestJavaRes UP-TO-DATE
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
@@ -177,7 +177,7 @@ w: file:///Users/devin/opt/private/biliwave/newBV/app/src/test/kotlin/dev/frost8
 OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
 > Task :app:testDebugUnitTest
 
-[Incubating] Problems report is available at: file:///Users/devin/opt/private/biliwave/newBV/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file://build/reports/problems/problems-report.html
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
 

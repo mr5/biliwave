@@ -25,44 +25,44 @@
 > Task :bili-api:jar UP-TO-DATE
 
 > Task :bili-api:compileTestKotlin
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:309:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:310:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:311:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:327:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:382:33 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:383:33 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:384:33 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/login/LoginEntityTest.kt:49:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/ugc/region/UgcRegionEntityTest.kt:24:20 'constructor(nextPage: Long = ...): UgcRegionPage' is deprecated. User region v2 instead.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/user/DynamicPortalDataTest.kt:20:13 Redundant creation of Json format. Creating instances for each usage can be slow.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:48:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:74:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:75:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:95:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:96:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/VideoDetailGrpcTest.kt:96:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'VideoDetail.PlayerIcon'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/VideoDetailGrpcTest.kt:193:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'VideoDetail.PlayerIcon'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:56:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Dimension'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:394:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:395:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:579:46 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:580:46 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:206:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:207:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:208:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:209:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:353:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:354:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:355:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:356:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/UgcRepositoryUnitTest.kt:208:56 'enum class UgcType : Enum<UgcType>' is deprecated. Use dev.frost819.newbv.biliapi.entity.ugc.UgcTypeV2 instead.
-w: file:///Users/devin/opt/private/biliwave/newBV/bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/UserSpaceBannerTest.kt:29:9 Redundant creation of Json format. Creating instances for each usage can be slow.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:309:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:310:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:311:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:327:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:382:33 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:383:33 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/PlayDataTest.kt:384:33 Unnecessary non-null assertion (!!) on a non-null receiver of type 'DashAudio'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/login/LoginEntityTest.kt:49:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/ugc/region/UgcRegionEntityTest.kt:24:20 'constructor(nextPage: Long = ...): UgcRegionPage' is deprecated. User region v2 instead.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/user/DynamicPortalDataTest.kt:20:13 Redundant creation of Json format. Creating instances for each usage can be slow.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:48:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:74:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:75:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:95:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/RelatedVideoGrpcTest.kt:96:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Author'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/VideoDetailGrpcTest.kt:96:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'VideoDetail.PlayerIcon'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/VideoDetailGrpcTest.kt:193:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'VideoDetail.PlayerIcon'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:56:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Dimension'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:394:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:395:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:579:46 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/entity/video/season/SeasonEntityTest.kt:580:46 Unnecessary non-null assertion (!!) on a non-null receiver of type 'SeasonDetail.UserStatus.Progress'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:206:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:207:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:208:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:209:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:353:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:354:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:355:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LoginRepositoryUnitTest.kt:356:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WebCookies'.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/UgcRepositoryUnitTest.kt:208:56 'enum class UgcType : Enum<UgcType>' is deprecated. Use dev.frost819.newbv.biliapi.entity.ugc.UgcTypeV2 instead.
+w: file://bili-api/src/test/kotlin/dev/frost819/newbv/biliapi/repositories/UserSpaceBannerTest.kt:29:9 Redundant creation of Json format. Creating instances for each usage can be slow.
 
 > Task :bili-api:compileTestJava NO-SOURCE
 > Task :bili-api:testClasses UP-TO-DATE
 > Task :bili-api:test
 
-[Incubating] Problems report is available at: file:///Users/devin/opt/private/biliwave/newBV/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file://build/reports/problems/problems-report.html
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
 

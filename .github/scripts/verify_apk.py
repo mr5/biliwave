@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify font packaging and optionally release signature/update compatibility."""
+"""Verify APK assets, platform libraries and release signature/update compatibility."""
 import argparse
 import os
 from pathlib import Path
@@ -57,6 +57,28 @@ def verify_platform(platform: str, filename: str, entries: set[str], badging: st
         raise SystemExit(f'{platform} APK has missing or unexpected libraries: {sorted(expected ^ actual)}')
 
 
+def verify_notices(platform: str, archive: zipfile.ZipFile) -> None:
+    """Compare packaged licenses with this checkout, including the platform-specific decoder."""
+    root = Path(__file__).resolve().parents[2]
+    shared = root / 'app/src/main/assets/licenses'
+    files = {
+        'BiliWave.txt': root / 'LICENSE',
+        'AkDanmaku.txt': root / 'danmaku-engine/LICENSE',
+        'THIRD_PARTY_NOTICES.md': root / 'THIRD_PARTY_NOTICES.md',
+        'mdui.txt': shared / 'mdui.txt',
+        'Apache-2.0.txt': shared / 'Apache-2.0.txt',
+    }
+    for name in ('GPL-3.0.txt', 'Conscrypt.txt'):
+        if platform == 'legacy':
+            files[name] = root / 'app/src/legacy/assets/licenses' / name
+        elif f'assets/licenses/{name}' in archive.namelist():
+            raise SystemExit(f'Unexpected legacy notice in standard APK: {name}')
+    for name, source in files.items():
+        entry = f'assets/licenses/{name}'
+        if entry not in archive.namelist() or archive.read(entry) != source.read_bytes():
+            raise SystemExit(f'Missing or changed notice: {entry}')
+
+
 def badging(apk: str) -> str:
     return subprocess.check_output([tool('aapt'), 'dump', 'badging', apk], text=True)
 
@@ -77,6 +99,8 @@ def main() -> None:
     args = parser.parse_args()
     with zipfile.ZipFile(args.apk) as archive:
         entries = set(archive.namelist())
+        if args.platform:
+            verify_notices(args.platform, archive)
     if args.platform:
         verify_platform(args.platform, Path(args.apk).name, entries, badging(args.apk))
     verify_fonts(entries)

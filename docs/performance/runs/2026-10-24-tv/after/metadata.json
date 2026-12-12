@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "createdAtUtc": "2026-10-24T13:54:55.502695+00:00",
   "label": "after-release",
-  "deviceSerial": "192.168.2.203:5555",
+  "deviceSerial": "192.0.2.10:5555",
   "installedApkSha256": "c87c7e10b626663db1986e15cb3646d7276672d68e2fe80c5886230e6d3f2a50",
   "installedVersionName": "0.1.9.r184.55e9c4f",
   "installedVersionCode": 184,

@@ -80,7 +80,7 @@ UI 帧记录使用 Android 10 `dumpsys gfxinfo ... framestats`，与模拟器 `W
 
 ```bash
 python3 scripts/record_tv_ui_performance.py \
-  --serial 192.168.2.203:5555 --label before-release \
+  --serial "$ANDROID_SERIAL" --label before-release \
   --apk /path/to/installed-system-fonts-release.apk \
   --expected-authors 2 \
   --output docs/performance/runs/YYYY-MM-DD-tv/before

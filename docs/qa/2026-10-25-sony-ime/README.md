@@ -1,6 +1,6 @@
 # Sony 原生输入法兼容性
 
-目标设备：192.168.2.203，Sony Android 10 / API 29，默认输入法 com.sony.dtv.ime.chww/com.sony.dtv.ime.SIMEService。
+目标设备：192.0.2.10，Sony Android 10 / API 29，默认输入法 com.sony.dtv.ime.chww/com.sony.dtv.ime.SIMEService。
 
 r207 真机复现两个独立问题：首次点击键盘动作后编辑连接建立，但显示请求未成功；再次点击时 mShowRequested=true、mInputShown=true，Sony 服务仍 mIsInputViewShown=false。设备配置报告 qwerty/v/v，show_ime_with_hard_keyboard 原值为 0。临时设为 1 后，同一应用和输入法立即 mIsInputViewShown=true；还原 0 后不再显示。进一步核对 dumpsys input，外置 USB「2.4G Composite Devic」被标记 KeyboardType=2（字母键盘），同一接收器还提供鼠标接口；并非网页遥控器。诊断结束后为此设备保留 1，允许硬件输入设备连接时显示屏幕键盘；未切换默认输入法、未安装额外软件。
 

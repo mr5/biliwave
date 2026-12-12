@@ -10,6 +10,6 @@
 - 34 项模拟器原生 UI 测试通过：详情首屏 25、播放器互动 2、收藏夹/投币面板 7。覆盖草稿确认、取消不写入、全选移除、加载错误、保存失败保留草稿、投币取消。
 - `:app:ktlintCheck`、`:app:detekt` 与 Debug/插桩 APK 构建通过。
 - 所有互动测试使用模拟接口，无真实账号点赞、投币、收藏或稍后再看写操作。
-- Google TV 新目标 192.168.30.122:5555 已经用户在设备旁授权，识别为 Google TV Streamer / API 34 / armeabi-v7a。打包后使用同一签名包部署；不自动关机。
+- Google TV 新目标 192.0.2.11:5555 已经用户在设备旁授权，识别为 Google TV Streamer / API 34 / armeabi-v7a。打包后使用同一签名包部署；不自动关机。
 
 原始结果见同目录 `unit-tests.json` 与 `native-tests.txt`。

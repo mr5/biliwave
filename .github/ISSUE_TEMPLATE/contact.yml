@@ -1,0 +1,12 @@
+name: 请求私密联系渠道
+description: 仅请求联系维护者，切勿在这里公开安全问题
+title: "[联系] 请提供私密反馈渠道"
+body:
+  - type: checkboxes
+    id: request
+    attributes:
+      label: 公开联系请求
+      description: 维护者可以在此回复私密反馈方式。请保持默认标题，不要在标题或评论中写入问题细节或联系方式。
+      options:
+        - label: 我需要私密反馈渠道，了解本条请求会公开。
+          required: true

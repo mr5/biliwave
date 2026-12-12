@@ -10,12 +10,13 @@ import time
 import xml.etree.ElementTree as ET
 
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--adb', default='adb', help='Path to adb (defaults to PATH)')
 parser.add_argument('--serial', default='emulator-5554')
 parser.add_argument('--output', required=True, type=Path)
 args = parser.parse_args()
 if not args.serial.startswith('emulator-'):
     parser.error('Only emulator navigation is allowed; do not drive a user TV.')
-adb = ['/Users/devin/Library/Android/sdk/platform-tools/adb', '-s', args.serial]
+adb = [args.adb, '-s', args.serial]
 args.output.mkdir(parents=True, exist_ok=True)
 record = {'serial': args.serial, 'scriptSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'cases': [], 'scope': 'Real emulator InputMethodManager/service state, not TV hardware verification'}
 

@@ -1,141 +1,38 @@
-name: Bug 报告
-description: 报告 BiliWave 使用中遇到的问题
-title: "[Bug] "
-labels:
-  - bug
+name: 反馈使用问题
+description: 安装失败、播放卡顿、闪退，或其他不符合预期的情况
+title: "[问题] "
+labels: [bug]
 body:
-  - type: checkboxes
-    id: prerequisites
+  - type: markdown
     attributes:
-      label: 前置检查
-      description: 请确认已完成以下检查，避免重复提交
-      options:
-        - label: 我已搜索过现有 issue，确认没有重复
-          required: true
-        - label: 我使用的是最新 release 版本
-          required: true
-        - label: 该问题可以稳定复现
-          required: true
-
+      value: |
+        偶尔出现也可以反馈，不需要先升级或提供日志。这里的内容会公开，请遮挡账号、二维码、设备地址和配对码。
+        涉及安全或隐私风险时请先看[安全反馈](https://github.com/mr5/biliwave/blob/main/SECURITY.md)。
   - type: textarea
     id: description
     attributes:
-      label: 问题描述
-      description: 简明扼要地描述你遇到的问题
-      placeholder: 例如：播放视频时切换到下一集，弹幕不刷新
+      label: 发生了什么？
+      placeholder: 我从稍后再看打开一个视频，刚开始播放就退回电视桌面。其他视频正常。
     validations:
       required: true
-
-  - type: textarea
-    id: reproduce
+  - type: input
+    id: device
     attributes:
-      label: 复现步骤
-      description: 请分步列出能稳定复现该问题的操作
-      placeholder: |
-        1. 打开首页
-        2. 点击某个视频
-        3. ...
-    validations:
-      required: true
-
-  - type: textarea
-    id: expected
-    attributes:
-      label: 期望行为
-      description: 你期望发生什么
-    validations:
-      required: true
-
-  - type: textarea
-    id: actual
-    attributes:
-      label: 实际行为
-      description: 实际发生了什么
-    validations:
-      required: true
-
+      label: 使用什么电视或盒子？
+      description: 型号和 Android 版本通常能在电视设置的「关于本机」里找到。知道多少写多少。
+      placeholder: 例如某型号电视盒子，Android 5.1
   - type: input
     id: version
     attributes:
       label: BiliWave 版本
-      description: 见「设置 → 关于」，形如 0.1.0.r1234.abc123
-      placeholder: 0.1.0.r1234.abc123
-    validations:
-      required: true
-
-  - type: dropdown
-    id: device_type
-    attributes:
-      label: 设备类型
-      options:
-        - 请选择
-        - Android TV
-        - Google TV
-        - Fire TV
-        - TV Box
-        - 手机
-        - 模拟器
-        - 其他
-    validations:
-      required: true
-
-  - type: input
-    id: device_model
-    attributes:
-      label: 设备型号
-      description: 可选。例如 小米电视 ES Pro、Chromecast with Google TV
-      placeholder: 小米电视 ES Pro
-    validations:
-      required: false
-
-  - type: dropdown
-    id: android_version
-    attributes:
-      label: Android 版本
-      options:
-        - 请选择
-        - Android 5.x
-        - Android 6.x
-        - Android 7.x
-        - Android 8.x
-        - Android 9.x
-        - Android 10
-        - Android 11
-        - Android 12
-        - Android 13
-        - Android 14
-        - Android 15+
-    validations:
-      required: true
-
-  - type: dropdown
-    id: api_type
-    attributes:
-      label: 接口类型
-      description: 见「设置 → 其他 → 接口选择」
-      options:
-        - 请选择
-        - Web
-        - App
-        - 不确定
-    validations:
-      required: true
-
+      description: 在应用的「设置 → 关于」查看。打不开时可以填写安装包文件名。
   - type: textarea
-    id: logs
+    id: details
     attributes:
-      label: 日志
-      description: |
-        粘贴「设置 → 查看日志」中的相关日志。
-        若为崩溃/闪退：建议先到「设置 → 其他」开启「上传崩溃日志」并复现一次；同时在此填写崩溃发生的具体时间（精确到分钟）+ 版本号 + 设备型号，便于开发者从崩溃后台查询。
-      render: text
-    validations:
-      required: false
-
+      label: 哪些操作或视频会触发？
+      description: 可以提供视频标题、BV 号、分集、播放时间或页面名称。请不要直接粘贴带分享参数的长链接。
   - type: textarea
     id: additional
     attributes:
-      label: 补充信息
-      description: 可选。其他有帮助的信息，如截图、录屏、网络环境等
-    validations:
-      required: false
+      label: 其他线索
+      description: 可选。提供已遮挡个人信息的错误提示或截图即可。请勿粘贴完整日志。

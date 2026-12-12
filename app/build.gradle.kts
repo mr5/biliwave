@@ -24,6 +24,12 @@ if (signingPropertiesFile.exists()) {
     signingPropertiesFile.inputStream().use { signingProperties.load(it) }
 }
 
+/** 将仓库的许可原文作为各变体独立生成的安装包资源。 */
+abstract class CollectNotices : Sync() {
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+}
+
 android {
     namespace = AppConfiguration.appId
     compileSdk = AppConfiguration.compileSdk
@@ -96,6 +102,18 @@ android {
 
     androidComponents {
         onVariants { variant ->
+            val taskName = "collect${variant.name.replaceFirstChar { it.uppercase() }}Notices"
+            val notices =
+                tasks.register<CollectNotices>(taskName) {
+                    into(outputDir)
+                    into("licenses") {
+                        from(rootProject.file("LICENSE")) { rename { "BiliWave.txt" } }
+                        from(rootProject.file("danmaku-engine/LICENSE")) { rename { "AkDanmaku.txt" } }
+                        from(rootProject.file("THIRD_PARTY_NOTICES.md"))
+                    }
+                }
+            variant.sources.assets?.addGeneratedSourceDirectory(notices, CollectNotices::outputDir)
+
             val platform = if (variant.flavorName == "legacy") "-android5" else ""
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {

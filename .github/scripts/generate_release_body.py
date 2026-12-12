@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """生成 GitHub Release 的正文（release notes）。
 
-约定：本次版本的更新摘要由发版代理（agent）写在
+约定：发版前将面向用户的摘要写在
 `.github/release-notes/<tag>.md`，CI 读取后拼接「全部提交」与
-Full Changelog 链接作为 Release 正文；摘要文件缺失时降级为仅提交列表。
+Full Changelog 链接作为 Release 正文；摘要文件缺失时仍提供安装说明与源码链接。
 
 用法（CI 中由 release.yml 调用）：
 
@@ -88,7 +88,19 @@ def main() -> None:
         else f"https://github.com/{repo}/commits/{tag}"
     )
 
-    lines: list[str] = []
+    source = f"https://github.com/{repo}/tree/{tag}"
+    files = f"https://github.com/{repo}/blob/{tag}"
+    lines = [
+        "## 下载安装包",
+        "",
+        "展开下方 **Assets（附件）**，只下载一个以 `.apk` 结尾的文件。",
+        "",
+        "- **Android 6 及以上** 选文件名中没有 `android5` 的主版。",
+        "- **Android 5.0 或 5.1** 选文件名中带 `-android5-` 的兼容版。",
+        "",
+        f"已安装 BiliWave 的用户可以直接更新，无需卸载。[安装与常见问题]({files}/docs/GUIDE.md)",
+        "",
+    ]
 
     if os.path.isfile(notes_path):
         with open(notes_path, encoding="utf-8") as handle:
@@ -97,8 +109,11 @@ def main() -> None:
             lines.extend([summary, ""])
 
     lines.extend([
-        "Android 5.0 和 5.1 请下载文件名含 `-android5-` 的兼容版。"
-        "Android 6 及以上请下载不含 `-android5-` 的主版。",
+        f"[本版源代码]({source}) · [构建方法]({files}/docs/DEVELOPMENT.md) · "
+        f"[第三方声明]({files}/THIRD_PARTY_NOTICES.md)",
+        "",
+        f"Android 5 兼容版按 [GPLv3]({files}/app/src/legacy/assets/licenses/GPL-3.0.txt) 分发。"
+        f"[获取配套源码及解码器构建脚本]({files}/docs/LICENSING.md)",
         "",
     ])
 
@@ -119,7 +134,7 @@ def main() -> None:
         lines.append("</details>")
         lines.append("")
 
-    lines.append(f"**Full Changelog**: {compare_url}")
+    lines.append(f"[查看完整改动]({compare_url})")
 
     with open(out_path, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines).strip() + "\n")

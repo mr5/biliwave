@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,14 +52,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -413,64 +410,6 @@ private fun EpisodeCard(
                 color = if (selected) Color(0xFFEA7DA8) else Color.White.copy(alpha = 0.92f),
                 modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
             )
-        }
-    }
-}
-
-/**
- * 播放器列表项。
- *
- * 通用可聚焦列表项，支持选中状态、尾部图标和自定义对齐。
- *
- * @param modifier 修饰符
- * @param text 文本内容
- * @param selected 是否选中
- * @param textAlign 文本对齐方式
- * @param trailingContent 尾部内容（如展开/折叠图标）
- * @param onFocus 获得焦点回调
- * @param onClick 点击回调
- */
-@Composable
-fun PlayerListItem(
-    modifier: Modifier = Modifier,
-    text: String,
-    selected: Boolean,
-    textAlign: TextAlign = TextAlign.Center,
-    trailingContent: (@Composable () -> Unit)? = null,
-    onFocus: () -> Unit = {},
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .onFocusChanged { if (it.hasFocus) onFocus() }
-                .touchClickable(onClick = onClick),
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-        colors =
-            ClickableSurfaceDefaults.colors(
-                containerColor =
-                    if (selected) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                    } else {
-                        Color.Transparent
-                    },
-            ),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                modifier = Modifier.weight(1f),
-                text = text,
-                textAlign = textAlign,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            trailingContent?.invoke()
         }
     }
 }

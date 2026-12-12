@@ -16,13 +16,14 @@ import xml.etree.ElementTree as ET
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--adb', default='adb', help='Path to adb (defaults to PATH)')
     parser.add_argument('--serial', default='emulator-5554')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
     if not args.serial.startswith('emulator-'):
         parser.error('This navigation regression is limited to an emulator; never drive a user TV.')
     args.output.mkdir(parents=True, exist_ok=True)
-    adb = ['/Users/devin/Library/Android/sdk/platform-tools/adb', '-s', args.serial]
+    adb = [args.adb, '-s', args.serial]
     package = 'io.github.mr5.biliwave.debug'
     activity = package + '/dev.frost819.newbv.app.MainActivity'
     cookie = ''

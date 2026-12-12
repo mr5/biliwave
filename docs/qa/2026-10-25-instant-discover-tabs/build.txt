@@ -251,7 +251,7 @@
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest
 
-[Incubating] Problems report is available at: file:///Users/devin/opt/private/biliwave/newBV/build/reports/problems/problems-report.html
+[Incubating] Problems report is available at: file://build/reports/problems/problems-report.html
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
 

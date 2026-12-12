@@ -1,5 +1,7 @@
 # BiliWave 发布与应用内更新
 
+发布前先完成[许可和对应源码核验](LICENSING.md)，确认两种安装包的许可证、依赖来源和版本链接。
+
 项目仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。CI 在 main 推送时生成调试包，构建产物保留 7 天。发布时使用签名正式包。两个平台均只构建系统字体版本。
 
 | 设备 | Gradle 变体 | 系统字体 Release 附件 |
@@ -12,9 +14,9 @@
 ## 签名与发布
 
 1. 在 GitHub Actions Secrets 中设置 `SIGNING_PROPERTIES` 和 `SIGN_KEY`，内容分别为 signing.properties 和同一签名 key.jks 的 Base64。将配置中的 releaseStoreFile 设为 key.jks。不要提交密钥、配置或本地构建目录。
-2. 以完整 Git 历史构建，确认 `git rev-list --count HEAD` 严格大于上一版版本码。版本名来自标签和提交信息，系统升级使用版本码。首次公开发布须保留历史版本码连续性及原签名。
-3. 维护 `.github/release-notes/<tag>.md`，推送形如 `vX.Y.Z` 的标签。也可手动指定已有标签重试。CI 校验平台、附件名、签名、版本、兼容库及字体资源，发布到当前仓库。已存在同名附件时只校验，不覆盖。
-4. 在无登录状态下确认最新稳定版和两个附件均可访问。应用默认从 `https://api.github.com/repos/mr5/biliwave/releases/latest` 读取，无需内置令牌。私有仓库、草稿、预发布和仅上传的 Actions 产物不能提供公开更新。独立发行的分支请设置 `-PupdateRepository=owner/repo` 并使用自己的持续签名。
+2. 以完整 Git 历史构建，确认 `git rev-list --count HEAD` 严格大于上一版版本码。CI 通过 `NEWBV_VERSION_BASE` 使用标签去掉 v 后的版本号。本地默认值取自 `buildSrc/src/main/kotlin/AppConfiguration.kt`。系统升级依据版本码，须保留连续的提交历史及原签名。
+3. 维护 `.github/release-notes/<tag>.md`，推送形如 `vX.Y.Z` 的标签。也可手动指定已有标签重试。CI 校验平台、附件名、签名、版本、兼容库、随包许可及字体资源，发布到当前仓库。已存在同名附件时只校验，不覆盖。
+4. 在未登录状态下确认最新稳定版、两个安装包、对应标签源码、许可和依赖下载链接均可访问。已有 Release 只会补附件，不会重写正文，需核对其源码链接。应用默认从 `https://api.github.com/repos/mr5/biliwave/releases/latest` 读取，无需内置令牌。私有仓库、草稿、预发布和仅上传的 Actions 产物不能提供公开更新。独立发行的分支请设置 `-PupdateRepository=owner/repo` 并使用自己的持续签名。
 
 ## 本地检查
 
@@ -30,7 +32,7 @@ python3 .github/scripts/verify_apk.py --platform legacy --signed --compare-apk a
 
 更新器按仓库、标签、设备系统和构建类型筛选已上传附件，再比较版本码。用户同意后流式下载，核对长度、可用的 SHA-256、包名、实际版本码和当前签名。校验通过后提交 Android 系统安装会话，用户可拒绝。不能自动从旧包名或其他签名迁移。首次启用更新器需要手动安装一个带此功能的版本。
 
-公开仓库前，复核历史发布的附件、签名文件和敏感配置。已有标签下的旧构建流程保留当时的行为，请勿重跑用于生成当前公开版本。
+每次发布前复核历史发布的附件、签名文件和敏感配置。已有标签下的旧构建流程保留当时的行为，请勿重跑用于生成当前公开版本。
 
 ## 旧系统的更新下载验证
 
