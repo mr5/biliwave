@@ -529,7 +529,8 @@ sealed interface PlaybackState {
 CDN 选择 [简化]:
   1. 过滤 P2P MCDN (.mcdn.bilivideo.) 与 .szbdyd.com
   2. 过滤纯 IP URL
-  3. 选首个有效 URL
+  3. 默认对多条候选线路测速排序，关闭自动选源时保留原顺序
+  4. 优先使用排序后的首个有效 URL
   （注：移除 Ali CDN 替换与代理逻辑）
 ```
 
@@ -1230,7 +1231,8 @@ VideoPlayerScreen
 - 过滤 P2P MCDN URL（`.mcdn.bilivideo.`）
 - 过滤 `.szbdyd.com` URL
 - 过滤纯 IP URL
-- 选首个有效 URL
+- 「播放设置 → 自动选择最优 CDN」默认开启。升级保留已保存的开关状态，恢复播放设置默认值时重新开启。
+- 点播时对同一轨道的多条候选线路测速排序，优先使用较快的线路。关闭后按原顺序选取首个有效 URL。
 - Android 5.0 和 5.1 的点播在连接失败或收到部分临时错误状态时，可在同一轨道的 HTTPS 候选中重试。音视频相互独立，沿用原画质、编码和 Range。自动选源开关控制主动测速排序，关闭时仍能在连接失败后尝试备用地址。Android 6 及以上保留原有逻辑。
 
 **直播流 [新增]**：直接使用直播 API 返回的流地址，无 CDN 选择

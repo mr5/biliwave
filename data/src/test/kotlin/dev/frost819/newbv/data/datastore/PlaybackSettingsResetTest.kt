@@ -90,7 +90,7 @@ class PlaybackSettingsResetTest {
         Prefs.enableSoftwareVideoDecoder = true
         Prefs.enableFfmpegAudioRenderer = true
         Prefs.showPlayerDebugInfo = true
-        Prefs.autoSelectCdn = true
+        Prefs.autoSelectCdn = false
     }
 
     private fun encodedSnapshot(snapshot: PlaybackSettingsSnapshot): Map<Preferences.Key<*>, Any> =
@@ -113,6 +113,22 @@ class PlaybackSettingsResetTest {
         )
 
     @Test
+    fun `automatic CDN selection defaults on and remembers an explicit opt out after restart`() =
+        runBlocking<Unit> {
+            assertThat(Prefs.autoSelectCdn).isTrue()
+            assertThat(Prefs.playbackSettingsSnapshot().autoSelectCdn).isTrue()
+
+            Prefs.autoSelectCdn = false
+            drainWrites()
+            assertThat(store.data.first()[PrefKeys.autoSelectCdn]).isFalse()
+
+            Prefs.resetForTesting()
+            Prefs.init(store)
+            assertThat(Prefs.autoSelectCdn).isFalse()
+            assertThat(Prefs.playbackSettingsSnapshot().autoSelectCdn).isFalse()
+        }
+
+    @Test
     fun `reset restores all fifteen actual defaults in one edit and survives preferences restart`() =
         runBlocking<Unit> {
             val defaults = Prefs.playbackSettingsSnapshot()
@@ -126,6 +142,7 @@ class PlaybackSettingsResetTest {
             val restored = Prefs.resetPlaybackSettingsToDefaults().getOrThrow()
             assertThat(restored).isEqualTo(defaults)
             assertThat(restored.defaultQuality).isEqualTo(Resolution.HighestAvailable)
+            assertThat(restored.autoSelectCdn).isTrue()
             assertThat(Prefs.playbackSettingsSnapshot()).isEqualTo(defaults)
             assertThat(store.commits).hasSize(1)
             val disk = store.data.first()

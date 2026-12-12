@@ -77,7 +77,7 @@ class PlaybackResetSettingsTest {
         Prefs.enableSoftwareVideoDecoder = true
         Prefs.enableFfmpegAudioRenderer = true
         Prefs.showPlayerDebugInfo = true
-        Prefs.autoSelectCdn = true
+        Prefs.autoSelectCdn = false
         Prefs.showTabIcons = false
         Prefs.continuousEpisodes = false
         Prefs.defaultDanmakuScale = 1.25f

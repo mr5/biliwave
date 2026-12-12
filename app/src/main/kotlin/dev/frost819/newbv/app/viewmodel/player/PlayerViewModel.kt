@@ -1999,7 +1999,7 @@ class PlayerViewModel
             cdnFallbackIndex = nextIndex
             val audioUrl = audioCdnCandidates.firstOrNull()
             val position = player.currentPosition
-            logger.info { "CDN fallback #$nextIndex -> $videoUrl" }
+            logger.info { "CDN fallback #$nextIndex" }
             _uiState.update { it.copy(isBuffering = true) }
             player.playUrl(videoUrl, audioUrl)
             player.prepare()
