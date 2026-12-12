@@ -34,6 +34,8 @@ import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.design.BiliModalDialog
 import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.update.UpdateCheck
+import dev.frost819.newbv.app.update.UpdateRejection
+import dev.frost819.newbv.app.update.UpdateVerificationException
 import dev.frost819.newbv.app.update.automaticCheckDue
 import dev.frost819.newbv.app.update.checkForUpdate
 import dev.frost819.newbv.app.update.submitUpdate
@@ -79,6 +81,7 @@ internal fun UpdateDialog(
     val scope = rememberCoroutineScope()
     var result by remember { mutableStateOf(initial) }
     var status by remember { mutableStateOf(UpdateStatus.UpdatingInfo) }
+    var rejection by remember { mutableStateOf<UpdateRejection?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     val file = remember { File(context.cacheDir, "${CacheManager.OTHER_CACHE_DIR}/update.apk") }
     DisposableEffect(Unit) {
@@ -109,7 +112,8 @@ internal fun UpdateDialog(
                 onHideDialog()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                rejection = (error as? UpdateVerificationException)?.reason
                 status = UpdateStatus.InstallError
             }
         }
@@ -152,8 +156,19 @@ internal fun UpdateDialog(
         }
     }
 
-    UpdatePanel(modifier, status, result, progress, onHideDialog, ::confirm)
+    UpdatePanel(modifier, status, result, progress, rejection, onHideDialog, ::confirm)
 }
+
+/** 只有读到两份不同的签名时才提示签名不一致。 */
+internal fun installErrorMessage(rejection: UpdateRejection?): String =
+    when (rejection) {
+        UpdateRejection.UnreadableApk -> "无法读取安装包，请重新下载。"
+        UpdateRejection.WrongPackage -> "下载的安装包不属于当前应用，已停止安装。"
+        UpdateRejection.WrongVersion -> "安装包版本不符或已经安装，请重新检查更新。"
+        UpdateRejection.MissingSigners -> "无法读取应用或安装包的签名，已停止安装。请重新下载后重试。"
+        UpdateRejection.SignerMismatch -> "安装包与当前应用的签名不一致，已停止安装。请确认下载来源。"
+        null -> "系统未能启动安装，请检查安装权限和可用空间后重试。"
+    }
 
 private fun Context.canInstallUpdates(): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
@@ -170,6 +185,7 @@ private fun UpdatePanel(
     status: UpdateStatus,
     result: UpdateCheck?,
     progress: Float,
+    rejection: UpdateRejection?,
     dismiss: () -> Unit,
     confirm: () -> Unit,
 ) {
@@ -212,7 +228,7 @@ private fun UpdatePanel(
                 Text("请允许 BiliWave 安装未知应用，返回后选择重试。")
             UpdateStatus.CheckError -> Text("暂时无法读取 GitHub 发布记录，请检查网络或稍后重试。")
             UpdateStatus.DownloadError -> Text("未能完整下载安装包，请检查网络和可用空间。")
-            UpdateStatus.InstallError -> Text("安装包校验或系统安装失败，请确认使用的是官方签名版本。")
+            UpdateStatus.InstallError -> Text(installErrorMessage(rejection))
             UpdateStatus.NoAvailableUpdate -> Text("当前版本 ${BuildConfig.VERSION_NAME} · 最新稳定版 ${release?.versionLabel}")
             else -> Unit
         }

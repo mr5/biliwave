@@ -58,13 +58,30 @@ class UpdateDeviceTest {
         compose.setContent { BVTheme { UpdateDialog(show = true, onHideDialog = {}, initial = same) } }
         compose.onNodeWithText("已是最新版本").assertIsDisplayed()
         compose.onNodeWithText("下载并安装").assertDoesNotExist()
-        val own = File(context.applicationInfo.sourceDir)
-        assertThat(runCatching { context.verifyUpdate(own, BuildConfig.VERSION_CODE) }.isFailure).isTrue()
-        val invalid = File.createTempFile("invalid", ".apk", context.cacheDir)
+    }
+
+    private fun rejection(
+        file: File,
+        version: Int,
+    ): UpdateRejection? {
+        val error = runCatching { context.verifyUpdate(file, version) }.exceptionOrNull()
+        return (error as? UpdateVerificationException)?.reason
+    }
+
+    /** 离线解析缓存里的同签名 APK 应通过证书校验，随后因版本相同被拒绝。 */
+    @Test
+    fun readsSignersFromCachedApkBeforeRejectingReinstall() {
+        val copy = File.createTempFile("own", ".apk", context.cacheDir)
         try {
-            assertThat(runCatching { context.verifyUpdate(invalid, BuildConfig.VERSION_CODE + 1) }.isFailure).isTrue()
+            assertThat(rejection(copy, BuildConfig.VERSION_CODE + 1)).isEqualTo(UpdateRejection.UnreadableApk)
+            File(context.applicationInfo.sourceDir).copyTo(copy, overwrite = true)
+            assertThat(rejection(copy, BuildConfig.VERSION_CODE)).isEqualTo(UpdateRejection.WrongVersion)
+            assertThat(rejection(copy, BuildConfig.VERSION_CODE + 1)).isEqualTo(UpdateRejection.WrongVersion)
+            val testContext = InstrumentationRegistry.getInstrumentation().context
+            val testApk = File(testContext.applicationInfo.sourceDir)
+            assertThat(rejection(testApk, BuildConfig.VERSION_CODE + 1)).isEqualTo(UpdateRejection.WrongPackage)
         } finally {
-            invalid.delete()
+            copy.delete()
         }
     }
 
@@ -94,7 +111,7 @@ class UpdateDeviceTest {
         val bad = File(context.cacheDir, "other-signer.apk")
         val valid = File(context.cacheDir, "next.apk")
         assertThat(bad.isFile).isTrue()
-        assertThat(runCatching { context.verifyUpdate(bad, next) }.isFailure).isTrue()
+        assertThat(rejection(bad, next)).isEqualTo(UpdateRejection.SignerMismatch)
         compose.setContent { BVTheme { androidx.tv.material3.Text("系统安装确认测试") } }
         compose.waitForIdle()
         runBlocking { context.submitUpdate(valid, next) }
