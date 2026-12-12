@@ -1,13 +1,10 @@
 package dev.frost819.newbv.app.viewmodel.player
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ClearAll
-import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.runtime.compositionLocalOf
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.player.PlayerControlIcons
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -80,10 +77,10 @@ enum class VideoPlayerMenuNavItem(
     val displayName: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
-    PlaySpeed("倍速", Icons.Outlined.Speed),
-    Picture("画质", Icons.Outlined.Image),
-    Danmaku("弹幕", Icons.Outlined.ClearAll),
-    ClosedCaption("字幕", Icons.Outlined.ClosedCaption),
+    PlaySpeed("倍速", PlayerControlIcons.Speed),
+    Picture("画质", PlayerControlIcons.Quality),
+    Danmaku("弹幕", TvIcons.Danmaku),
+    ClosedCaption("字幕", TvIcons.Subtitle),
 }
 
 /** 画质设置子项。 */

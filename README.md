@@ -7,16 +7,18 @@
 
 # BiliWave
 
-**个人自用 Android TV 客户端**
+**面向电视与盒子的 Android TV 客户端**
 
-[![Android Sdk Require](https://img.shields.io/badge/Android-9%2B-informational?logo=android)](https://developer.android.com/about/versions/pie)
+[![Android 5.0+](https://img.shields.io/badge/Android-5.0%2B-informational?logo=android)](docs/qa/2026-12-12-android5/README.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 **BiliWave 不支持在中国大陆地区内使用，如有相关使用需求请使用 [云视听小电视](https://app.bilibili.com)**
 
 </div>
 
-BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115910/bv](https://github.com/aaa1115910/bv)，使用 Jetpack Compose 开发，面向 Android 6.0+（API 23）电视与盒子，兼容触屏操作。界面与交互逐步按个人使用习惯调整。当前私有仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。
+BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115910/bv](https://github.com/aaa1115910/bv)，使用 Jetpack Compose 开发，面向 Android 5.0+（API 21）电视与盒子，兼容触屏操作。界面与交互逐步按个人使用习惯调整。项目仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。
+
+Android 5.0 和 5.1 对部分系统 AAC 软解码器提供兼容处理，播放器使用独立的 TLS 实现，点播连接失败时可按音视频轨道切换备用地址。详见[兼容性验证记录](docs/qa/2026-12-12-android5/README.md)。
 
 ## 主要功能
 
@@ -42,14 +44,18 @@ BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115
 
 ## 安装与更新
 
-从私有仓库的 [Releases](https://github.com/mr5/biliwave/releases) 下载 APK，需要使用有仓库访问权限的 GitHub 账号。0.1.9 的说明见 [发布记录](docs/RELEASE_0.1.9.md)。请选择 `BiliWave_` 前缀、`release` 类型的附件：
+从 [GitHub Releases](https://github.com/mr5/biliwave/releases) 下载与设备匹配的正式包。所有新构建均使用系统字体。
 
-| 附件后缀 | 字体版本 |
-|---|---|
-| `-system-fonts.apk` | 使用系统字体，不包含苹果字体；支持 CI 自动构建 |
-| `-apple-fonts.apk` | macOS 本机构建，使用本地苹果字体资产 |
+| 系统 | 附件名称 |
+| --- | --- |
+| Android 5.0、5.1 | `BiliWave_*_release-android5-system-fonts.apk` |
+| Android 6 及以上 | `BiliWave_*_release-system-fonts.apk` |
 
-同一版本的两种 release APK 使用相同包名、版本码与签名，可以相互覆盖安装。正式包名为 `io.github.mr5.biliwave`，调试包名为 `io.github.mr5.biliwave.debug`，应用名称固定为 **BiliWave Debug**，与正式版并排安装，账号和设置独立。
+正式版进入首页后会自动检查 GitHub 最新稳定版，成功检查后 24 小时内不再自动查询。可在「设置 → 关于」关闭自动检查或随时手动检查。发现更高版本时，选择「下载并安装」后才会下载，最后由系统询问是否安装。Android 8 及以上可能需要先允许本应用安装未知应用，授权后返回重试。
+
+0.1.10 及更早版本没有此自动检查功能，请先手动下载安装一次新版本。原 BiliWave 用户可用相同签名的系统字体包覆盖升级。Android 5 请选择带 `android5` 的后续兼容版，已发布的 0.1.10 要求 Android 6 及以上。
+
+同一版本的各个 release APK 使用相同包名、版本码与签名，可以相互覆盖安装。正式包名为 `io.github.mr5.biliwave`，调试包名为 `io.github.mr5.biliwave.debug`，应用名称固定为 **BiliWave Debug**，与正式版并排安装，账号和设置独立。
 
 同包覆盖升级会保留当前设置、账号、搜索历史与手机配对。数据格式迁移及保留规则见 [DATA_MIGRATIONS.md](docs/DATA_MIGRATIONS.md)；卸载或清除数据不属于覆盖升级。
 
@@ -60,10 +66,10 @@ BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115
 需要 JDK 17 与 Android SDK 36：
 
 ```sh
-./gradlew :app:assembleDebug -PprivateFonts=false
+./gradlew :app:assembleStandardDebug :app:assembleLegacyDebug
 ```
 
-该命令构建系统字体调试版。签名发布、苹果字体打包与资产校验见 [RELEASING.md](RELEASING.md)；开发规范见 [AGENTS.md](AGENTS.md)。UI 与性能优化的基准口径、复现脚本和原始数据见 [性能基准记录](docs/performance/README.md)。
+该命令分别在 `app/build/outputs/apk/standard/debug/` 和 `app/build/outputs/apk/legacy/debug/` 生成主版和兼容版。签名发布、应用内更新与附件校验见 [RELEASING.md](RELEASING.md)；开发规范见 [AGENTS.md](AGENTS.md)。UI 与性能优化的基准口径、复现脚本和原始数据见 [性能基准记录](docs/performance/README.md)。
 
 ## 致谢
 
@@ -75,3 +81,5 @@ BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115
 ## License
 
 [MIT](LICENSE) © aaa1115910, Frost819
+
+仅 Android 5 兼容版包含的第三方音频扩展 [Jellyfin Media3 FFmpeg Decoder 1.8.0+1](https://central.sonatype.com/artifact/org.jellyfin.media3/media3-ffmpeg-decoder/1.8.0%2B1) 单独声明 GPL-3.0 许可，参见[上游源码与许可](https://github.com/jellyfin/jellyfin-androidx-media)。

@@ -913,7 +913,7 @@ internal fun VideoInfoHeader(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     DetailMetadata(TvIcons.Calendar, dateFormat.format(detail.publishDate))
-                    DetailMetadata(TvIcons.Live, detail.stat.view.toWanString())
+                    DetailMetadata(TvIcons.PlayCount, detail.stat.view.toWanString())
                     Surface(
                         onClick = onShowComments,
                         modifier =
@@ -948,7 +948,7 @@ internal fun VideoInfoHeader(
                             colors = focusInvertedColors(Color.Transparent, Color(0xFF969A9C)),
                         ) {
                             Icon(
-                                imageVector = TvIcons.More,
+                                imageVector = TvIcons.Tag,
                                 contentDescription = "标签",
                                 modifier = Modifier.padding(2.dp),
                             )

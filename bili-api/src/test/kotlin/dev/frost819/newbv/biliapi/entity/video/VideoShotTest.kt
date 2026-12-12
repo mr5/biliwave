@@ -3,6 +3,7 @@ package dev.frost819.newbv.biliapi.entity.video
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlinx.coroutines.test.runTest
@@ -26,6 +27,23 @@ class VideoShotTest {
     fun tearDown() {
         unmockkObject(BiliHttpApi)
     }
+
+    @Test
+    fun `deferred preview only loads the time index`() =
+        runTest {
+            val shot =
+                dev.frost819.newbv.biliapi.http.entity.video.VideoShot(
+                    pvData = "http://pv.test",
+                    image = listOf("http://one.test", "http://two.test"),
+                )
+            coEvery { BiliHttpApi.download(any()) } returns byteArrayOf(0, 0, 0, 10)
+            val result = checkNotNull(VideoShot.fromVideoShot(shot, deferImages = true))
+            assertThat(result.times).containsExactly(10.toUShort())
+            assertThat(result.images).isEmpty()
+            assertThat(result.imageUrls).isEqualTo(shot.image)
+            coVerify(exactly = 1) { BiliHttpApi.download(any()) }
+            coVerify { BiliHttpApi.download("http://pv.test") }
+        }
 
     @Test
     fun `fromVideoShot with valid data returns VideoShot`() =

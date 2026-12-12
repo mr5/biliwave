@@ -37,8 +37,8 @@ def main() -> None:
     if not args.serial.startswith('emulator-'):
         parser.error('This synthetic benchmark runner only operates on emulators; it never wakes the TV.')
     args.output.mkdir(parents=True, exist_ok=False)
-    app_apk, app_metadata = apk('app/build/outputs/apk/debug')
-    test_apk, _ = apk('app/build/outputs/apk/androidTest/debug')
+    app_apk, app_metadata = apk('app/build/outputs/apk/standard/debug')
+    test_apk, _ = apk('app/build/outputs/apk/androidTest/standard/debug')
     adb = [args.adb, '-s', args.serial]
     digest = hashlib.sha256()
     for name in sorted(command('git', 'ls-files', 'app/src/main', 'core/src/main', 'player/src/main', 'danmaku/src/main').splitlines()):
@@ -59,7 +59,7 @@ def main() -> None:
         'testApkSha256': sha256(test_apk),
         'appVersion': app_metadata,
         'buildType': 'debug',
-        'fonts': 'private debug default; synthetic workload draws no text',
+        'fonts': 'system fonts, synthetic workload draws no text',
         'deviceSerial': args.serial,
         'deviceProperties': properties,
         'resolution': command(*adb, 'shell', 'wm', 'size').strip(),

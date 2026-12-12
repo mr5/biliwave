@@ -19,118 +19,133 @@ import kotlin.math.sin
  * 每个矢量按需缓存，不依赖系统字体或平台版本专属的图标资源。
  */
 internal object TvIcons {
-    /** 推荐：断续圆环与笑脸。 */
+    /** 推荐：精选内容的闪光标记。 */
     val Recommend: ImageVector by lazy {
         outlineIcon("Recommend") {
-            repeat(8) { index -> arc(12f, 12f, 9f, index * 45f + 5f, index * 45f + 30f) }
-            circle(8.8f, 10f, 0.35f)
-            circle(15.2f, 10f, 0.35f)
-            moveTo(7.9f, 13.6f)
-            curveTo(9.7f, 17.3f, 14.3f, 17.3f, 16.1f, 13.6f)
+            sparkle(9.5f, 13.5f, 7.5f)
+            sparkle(18.2f, 5.8f, 3.3f)
         }
     }
 
-    /** 发现：环绕排列的小圆。 */
+    /** 发现：指南针。 */
     val Discover: ImageVector by lazy {
         outlineIcon("Discover") {
-            circle(12f, 4.8f, 2.2f)
-            circle(18.2f, 8.4f, 2.2f)
-            circle(18.2f, 15.6f, 2.2f)
-            circle(12f, 19.2f, 2.2f)
-            circle(5.8f, 15.6f, 2.2f)
-            circle(5.8f, 8.4f, 2.2f)
-            circle(12f, 12f, 1.7f)
+            circle(12f, 12f, 9.5f)
+            moveTo(16.6f, 7.4f)
+            lineTo(13.8f, 13.8f)
+            lineTo(7.4f, 16.6f)
+            lineTo(10.2f, 10.2f)
+            close()
         }
     }
 
-    /** 直播：圆环内播放符号。 */
+    /** 直播：信号源向两侧发射，与累计播放量分开。 */
     val Live: ImageVector by lazy {
         outlineIcon("Live") {
-            circle(12f, 12f, 9f)
-            playTriangle()
-        }
-    }
-
-    /** 热门：圆环内火焰。 */
-    val Popular: ImageVector by lazy {
-        outlineIcon("Popular") {
-            circle(12f, 12f, 9f)
-            moveTo(12.6f, 6.3f)
-            curveTo(14.9f, 8.5f, 11.6f, 10.3f, 14.5f, 12.1f)
-            curveTo(15.1f, 11.4f, 15.5f, 10.6f, 15.6f, 9.8f)
-            curveTo(18.1f, 14.3f, 15.4f, 18.1f, 12.1f, 18.1f)
-            curveTo(8.4f, 18.1f, 6.3f, 14.6f, 8.8f, 11.3f)
-            curveTo(8.8f, 13.1f, 10f, 13.1f, 10.3f, 12.3f)
-            curveTo(10.9f, 10.4f, 9.7f, 9f, 12.6f, 6.3f)
-            close()
-        }
-    }
-
-    /** 动态：同心圆。 */
-    val Dynamics: ImageVector by lazy {
-        outlineIcon("Dynamics") {
-            circle(12f, 12f, 9f)
-            circle(12f, 12f, 5f)
-        }
-    }
-
-    /** 影视：圆角场记板。 */
-    val Cinema: ImageVector by lazy {
-        outlineIcon("Cinema") {
-            moveTo(4f, 9f)
-            horizontalLineTo(20f)
-            verticalLineTo(18.5f)
-            curveTo(20f, 19.9f, 19.2f, 20.5f, 18f, 20.5f)
-            horizontalLineTo(6f)
-            curveTo(4.8f, 20.5f, 4f, 19.9f, 4f, 18.5f)
-            close()
-            moveTo(4f, 9f)
-            lineTo(3.2f, 5f)
-            lineTo(18.9f, 2.5f)
-            lineTo(19.7f, 6.5f)
-            close()
-            moveTo(7.8f, 4.3f)
-            lineTo(10.2f, 7.8f)
-            moveTo(13.4f, 3.5f)
-            lineTo(15.7f, 6.9f)
-        }
-    }
-
-    /** 找影片：上下叠放的胶片框，两侧保留穿孔。 */
-    val FindMovies: ImageVector by lazy {
-        outlineIcon("FindMovies") {
-            roundedRectangle(3f, 6f, 21f, 21f, 1.5f)
-            moveTo(5f, 3.5f)
-            horizontalLineTo(19f)
-            moveTo(7f, 1f)
-            horizontalLineTo(17f)
-            moveTo(7f, 6f)
-            verticalLineTo(21f)
-            moveTo(17f, 6f)
-            verticalLineTo(21f)
-            listOf(10f, 14f, 18f).forEach { y ->
-                moveTo(3f, y)
-                horizontalLineTo(7f)
-                moveTo(17f, y)
-                horizontalLineTo(21f)
+            circle(12f, 12f, 1.7f)
+            for (r in listOf(5.8f, 10f)) {
+                arc(12f, 12f, r, -45f, 45f)
+                arc(12f, 12f, r, 135f, 225f)
             }
         }
     }
 
-    /** 我的追番：大小四角星。 */
-    val FollowingBangumi: ImageVector by lazy {
-        outlineIcon("FollowingBangumi") {
-            sparkle(9f, 14f, 7f)
-            sparkle(18.5f, 5f, 3.2f)
-            sparkle(19f, 18f, 2f)
+    /** 热门：火焰。 */
+    val Popular: ImageVector by lazy {
+        outlineIcon("Popular") {
+            moveTo(11f, 2.5f)
+            curveTo(12f, 8f, 4.5f, 9.5f, 4.5f, 15f)
+            curveTo(4.5f, 19f, 7.8f, 21.5f, 12f, 21.5f)
+            curveTo(17f, 21.5f, 20f, 18.2f, 20f, 13.5f)
+            curveTo(20f, 11.1f, 19f, 9.2f, 17.5f, 7.7f)
+            curveTo(17.6f, 10f, 16f, 11.5f, 14.5f, 12f)
+            curveTo(16f, 7.5f, 13.7f, 4.1f, 11f, 2.5f)
+            close()
+            moveTo(9.5f, 21f)
+            quadTo(8f, 18.5f, 12.2f, 15f)
+            quadTo(15.7f, 18f, 14.7f, 21f)
         }
     }
 
-    /** 我的追剧：播放屏幕与底座。 */
+    /** 动态：沿时间线排列的两条更新。 */
+    val Dynamics: ImageVector by lazy {
+        outlineIcon("Dynamics") {
+            circle(5.4f, 6f, 2.4f)
+            circle(5.4f, 18f, 2.4f)
+            moveTo(5.4f, 8.5f)
+            verticalLineTo(15.5f)
+            moveTo(11f, 6f)
+            horizontalLineTo(21f)
+            moveTo(11f, 10f)
+            horizontalLineTo(17f)
+            moveTo(11f, 18f)
+            horizontalLineTo(21f)
+        }
+    }
+
+    /** 影视：带斜纹的场记板。 */
+    val Cinema: ImageVector by lazy {
+        outlineIcon("Cinema") {
+            roundedRectangle(3f, 10f, 21f, 21f, 2f)
+            moveTo(3.3f, 10.2f)
+            lineTo(2.5f, 6f)
+            lineTo(20f, 2.5f)
+            lineTo(20.8f, 6.5f)
+            close()
+            moveTo(7f, 5.2f)
+            lineTo(10.3f, 8.6f)
+            moveTo(13f, 4f)
+            lineTo(16.3f, 7.3f)
+        }
+    }
+
+    /** 番剧：有天线和表情的小电视。 */
+    val Anime: ImageVector by lazy {
+        outlineIcon("Anime") {
+            television()
+            moveTo(8.5f, 12f)
+            verticalLineTo(15f)
+            moveTo(15.5f, 12f)
+            verticalLineTo(15f)
+        }
+    }
+
+    /** 找影片：放大镜叠在胶片上。 */
+    val FindMovies: ImageVector by lazy {
+        outlineIcon("FindMovies") {
+            moveTo(9f, 19f)
+            horizontalLineTo(4.5f)
+            quadTo(2.5f, 19f, 2.5f, 17f)
+            verticalLineTo(5.5f)
+            quadTo(2.5f, 3.5f, 4.5f, 3.5f)
+            horizontalLineTo(17.5f)
+            quadTo(19.5f, 3.5f, 19.5f, 5.5f)
+            verticalLineTo(8.5f)
+            moveTo(6.8f, 3.5f)
+            verticalLineTo(19f)
+            for (y in listOf(8.5f, 14f)) {
+                moveTo(2.5f, y)
+                horizontalLineTo(6.8f)
+            }
+            circle(15f, 14f, 4.6f)
+            moveTo(18.4f, 17.4f)
+            lineTo(22f, 21f)
+        }
+    }
+
+    /** 我的追番：小电视里的爱心。 */
+    val FollowingBangumi: ImageVector by lazy {
+        outlineIcon("FollowingBangumi") {
+            television()
+            smallHeart(12f, 13.5f)
+        }
+    }
+
+    /** 我的追剧：带爱心的影视屏幕。 */
     val FollowingCinema: ImageVector by lazy {
         outlineIcon("FollowingCinema") {
-            roundedRectangle(3f, 3.5f, 21f, 17f, 1.5f)
-            playTriangle(9.5f, 7f, 15.5f, 13.5f)
+            roundedRectangle(2.5f, 3f, 21.5f, 17f, 2f)
+            smallHeart(12f, 10f)
             moveTo(12f, 17f)
             verticalLineTo(21f)
             moveTo(7f, 21f)
@@ -138,40 +153,20 @@ internal object TvIcons {
         }
     }
 
-    /** 我的课程：圆环内的课程文档。 */
+    /** 我的课程：学士帽和流苏。 */
     val Courses: ImageVector by lazy {
         outlineIcon("Courses") {
-            circle(12f, 12f, 9f)
-            roundedRectangle(7f, 5.5f, 17f, 18.5f, 1f)
-            moveTo(10f, 6f)
-            verticalLineTo(18f)
-            moveTo(12.5f, 9f)
-            horizontalLineTo(14.5f)
-            moveTo(12.5f, 12f)
-            horizontalLineTo(14.5f)
-            moveTo(12.5f, 15f)
-            horizontalLineTo(14.5f)
-        }
-    }
-
-    /** 影视入口：爆米花与条纹纸桶；旧场记板图标仍保留为 Cinema。 */
-    val Movies: ImageVector by lazy {
-        outlineIcon("Movies") {
-            moveTo(6f, 9f)
-            horizontalLineTo(18f)
-            lineTo(16f, 22f)
-            horizontalLineTo(8f)
+            moveTo(1.8f, 8.5f)
+            lineTo(12f, 3.5f)
+            lineTo(22.2f, 8.5f)
+            lineTo(12f, 13.5f)
             close()
-            moveTo(9.5f, 9f)
-            lineTo(10.5f, 22f)
-            moveTo(14.5f, 9f)
-            lineTo(13.5f, 22f)
-            moveTo(6f, 9f)
-            curveTo(3.5f, 8f, 3.8f, 5.3f, 6.2f, 5.1f)
-            curveTo(5.7f, 2.5f, 8.5f, 1.9f, 10f, 3.2f)
-            curveTo(10.8f, 0.7f, 14.1f, 1f, 15f, 3.4f)
-            curveTo(18.1f, 2.1f, 20.3f, 5f, 18.3f, 6.9f)
-            curveTo(20f, 8.1f, 19.1f, 9.7f, 18f, 9f)
+            moveTo(5.5f, 10.5f)
+            verticalLineTo(17f)
+            quadTo(12f, 22f, 18.5f, 17f)
+            verticalLineTo(10.5f)
+            moveTo(22.2f, 8.5f)
+            verticalLineTo(15f)
         }
     }
 
@@ -188,8 +183,16 @@ internal object TvIcons {
     /** 账号入口。 */
     val Account: ImageVector get() = Personal
 
-    /** UP 主主页入口。 */
-    val Up: ImageVector get() = Personal
+    /** 创作者主页：人像旁的播放标记。 */
+    val Up: ImageVector by lazy {
+        outlineIcon("Up") {
+            circle(9.5f, 7f, 4f)
+            moveTo(2.5f, 20f)
+            curveTo(2.5f, 15.7f, 6f, 14f, 9.5f, 14f)
+            quadTo(11f, 14f, 12f, 14.4f)
+            playTriangle(15.5f, 12.5f, 21.8f, 20.5f)
+        }
+    }
 
     /** 搜索：圆形镜片与手柄。 */
     val Search: ImageVector by lazy {
@@ -352,15 +355,13 @@ internal object TvIcons {
         }
     }
 
-    /** 稍后再看：带缺口的时钟。 */
+    /** 稍后再看：完整钟面，回转箭头留给历史记录。 */
     val WatchLater: ImageVector by lazy {
         outlineIcon("WatchLater") {
-            arc(12f, 12f, 9f, -90f, 230f)
-            moveTo(12f, 3f)
-            verticalLineTo(7f)
-            moveTo(8.5f, 8f)
-            lineTo(12f, 12f)
-            lineTo(14f, 9f)
+            circle(12f, 12f, 9.3f)
+            moveTo(12f, 6.4f)
+            verticalLineTo(12f)
+            lineTo(16f, 14.5f)
         }
     }
 
@@ -434,10 +435,10 @@ internal object TvIcons {
     /** 历史：圆形时钟与回转箭头。 */
     val History: ImageVector by lazy {
         outlineIcon("History") {
-            arc(12f, 12f, 9f, -140f, 180f)
-            moveTo(3f, 3.8f)
-            verticalLineTo(9f)
-            horizontalLineTo(8.2f)
+            arc(12f, 12f, 9f, -157f, 164f)
+            moveTo(3.7f, 3f)
+            verticalLineTo(8.5f)
+            horizontalLineTo(9.2f)
             moveTo(12f, 7f)
             verticalLineTo(12f)
             lineTo(15.5f, 14f)
@@ -602,43 +603,160 @@ internal object TvIcons {
         }
     }
 
-    /** 循环：首尾相接的两条箭头。 */
-    val Repeat: ImageVector by lazy {
-        outlineIcon("Repeat") {
-            moveTo(4f, 10f)
-            verticalLineTo(8f)
-            curveTo(4f, 5.8f, 5.8f, 4f, 8f, 4f)
+    /** 循环当前视频：双箭头内的数字 1。 */
+    val RepeatOne: ImageVector by lazy {
+        outlineIcon("RepeatOne") {
+            moveTo(3f, 13f)
+            verticalLineTo(9f)
+            quadTo(3f, 5f, 7f, 5f)
             horizontalLineTo(20f)
-            moveTo(16f, 1f)
-            lineTo(20f, 4f)
-            lineTo(16f, 7f)
-            moveTo(20f, 14f)
-            verticalLineTo(16f)
-            curveTo(20f, 18.2f, 18.2f, 20f, 16f, 20f)
+            moveTo(17f, 2f)
+            lineTo(20f, 5f)
+            lineTo(17f, 8f)
+            moveTo(21f, 11f)
+            verticalLineTo(15f)
+            quadTo(21f, 19f, 17f, 19f)
             horizontalLineTo(4f)
-            moveTo(8f, 17f)
-            lineTo(4f, 20f)
-            lineTo(8f, 23f)
+            moveTo(7f, 16f)
+            lineTo(4f, 19f)
+            lineTo(7f, 22f)
+            moveTo(10f, 10.5f)
+            lineTo(12.5f, 9f)
+            verticalLineTo(15f)
         }
     }
 
-    /** 弹幕：带文字划线的屏幕气泡。 */
+    /** 连播：播放到下一项。 */
+    val PlayNext: ImageVector by lazy {
+        outlineIcon("PlayNext") {
+            playTriangle(5f, 5f, 15f, 19f)
+            moveTo(19f, 5f)
+            verticalLineTo(19f)
+        }
+    }
+
+    /** 正在观看的人数：眼睛。 */
+    val Watching: ImageVector by lazy {
+        outlineIcon("Watching") {
+            moveTo(1.8f, 12f)
+            curveTo(7f, 2.8f, 17f, 2.8f, 22.2f, 12f)
+            curveTo(17f, 21.2f, 7f, 21.2f, 1.8f, 12f)
+            close()
+            circle(12f, 12f, 3f)
+        }
+    }
+
+    /** 视频标签：带穿孔的吊牌。 */
+    val Tag: ImageVector by lazy {
+        outlineIcon("Tag") {
+            moveTo(3f, 5f)
+            quadTo(3f, 3f, 5f, 3f)
+            horizontalLineTo(12f)
+            lineTo(21f, 12f)
+            quadTo(22f, 13f, 21f, 14f)
+            lineTo(14f, 21f)
+            quadTo(13f, 22f, 12f, 21f)
+            lineTo(3f, 12f)
+            close()
+            circle(8f, 8f, 1.35f)
+        }
+    }
+
+    /** 播放次数：圆形播放键。 */
+    val PlayCount: ImageVector by lazy {
+        outlineIcon("PlayCount") {
+            circle(12f, 12f, 9.5f)
+            playTriangle(10f, 7.8f, 16.5f, 16.2f)
+        }
+    }
+
+    /** 弹幕：屏幕中错位滚动的短句。 */
     val Danmaku: ImageVector by lazy {
         outlineIcon("Danmaku") {
-            roundedRectangle(2.5f, 4f, 21.5f, 18f, 2.5f)
-            moveTo(7f, 18f)
-            verticalLineTo(21f)
-            lineTo(11f, 18f)
-            moveTo(6.5f, 8.5f)
-            horizontalLineTo(11.5f)
-            moveTo(15f, 8.5f)
-            horizontalLineTo(17.5f)
-            moveTo(6.5f, 13f)
-            horizontalLineTo(8.5f)
-            moveTo(12f, 13f)
+            roundedRectangle(2f, 4f, 22f, 20f, 3f)
+            moveTo(5.6f, 9.5f)
+            horizontalLineTo(12.5f)
+            moveTo(16f, 9.5f)
+            horizontalLineTo(18.4f)
+            moveTo(5.6f, 14.5f)
+            horizontalLineTo(8f)
+            moveTo(11.5f, 14.5f)
+            horizontalLineTo(18.4f)
+        }
+    }
+
+    /** 弹幕已关闭：斜线两侧的短句和屏幕留出断口。 */
+    val DanmakuOff: ImageVector by lazy {
+        outlineIcon("DanmakuOff") {
+            moveTo(2.5f, 2.5f)
+            lineTo(21.5f, 21.5f)
+            moveTo(3f, 8f)
+            verticalLineTo(17f)
+            quadTo(3f, 20f, 6f, 20f)
+            horizontalLineTo(15f)
+            moveTo(21f, 16f)
+            verticalLineTo(7f)
+            quadTo(21f, 4f, 18f, 4f)
+            horizontalLineTo(9f)
+            moveTo(6.5f, 15f)
+            horizontalLineTo(10f)
+            moveTo(14f, 9f)
             horizontalLineTo(17.5f)
         }
     }
+
+    /** 字幕：屏幕内的双 C 标记。 */
+    val Subtitle: ImageVector by lazy {
+        outlineIcon("Subtitle") {
+            roundedRectangle(1.8f, 4.5f, 22.2f, 19.5f, 2.8f)
+            for (x in listOf(5.4f, 13.6f)) {
+                moveTo(x + 5f, 9.6f)
+                curveTo(x + 1.8f, 6.5f, x, 9f, x, 12f)
+                curveTo(x, 15f, x + 1.8f, 17.5f, x + 5f, 14.4f)
+            }
+        }
+    }
+
+    /** 交互面板：爱心气泡，进入后可点赞、投币、收藏。 */
+    val Interaction: ImageVector by lazy {
+        outlineIcon("Interaction") {
+            roundedRectangle(2.5f, 3.5f, 21.5f, 18.5f, 4f)
+            moveTo(7f, 18.5f)
+            verticalLineTo(21.5f)
+            lineTo(11.5f, 18.5f)
+            smallHeart(12f, 11f)
+        }
+    }
+
+    /** 账号锁：不依赖设备的彩色表情字体。 */
+    val Lock: ImageVector by lazy {
+        outlineIcon("Lock") {
+            roundedRectangle(4.5f, 10f, 19.5f, 21f, 2.5f)
+            moveTo(7.5f, 10f)
+            verticalLineTo(7f)
+            curveTo(7.5f, 1f, 16.5f, 1f, 16.5f, 7f)
+            verticalLineTo(10f)
+            moveTo(12f, 14.5f)
+            verticalLineTo(17f)
+        }
+    }
+}
+
+private fun PathBuilder.television() {
+    roundedRectangle(2.5f, 6.5f, 21.5f, 20.5f, 3f)
+    moveTo(7.5f, 2.5f)
+    lineTo(12f, 6.5f)
+    lineTo(16.5f, 2.5f)
+}
+
+private fun PathBuilder.smallHeart(
+    x: Float,
+    y: Float,
+) {
+    moveTo(x, y + 3.6f)
+    curveTo(x - 8.5f, y - 2f, x - 3.2f, y - 5.7f, x, y - 2.4f)
+    curveTo(x + 3.2f, y - 5.7f, x + 8.5f, y - 2f, x, y + 3.6f)
+    close()
 }
 
 private fun filledIcon(
@@ -655,7 +773,7 @@ private fun filledIcon(
         ).apply { path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd, pathBuilder = draw) }
         .build()
 
-private fun outlineIcon(
+internal fun outlineIcon(
     name: String,
     draw: PathBuilder.() -> Unit,
 ): ImageVector =
@@ -677,7 +795,7 @@ private fun outlineIcon(
             )
         }.build()
 
-private fun PathBuilder.circle(
+internal fun PathBuilder.circle(
     cx: Float,
     cy: Float,
     radius: Float,
@@ -747,7 +865,7 @@ private fun PathBuilder.playTriangle(
     close()
 }
 
-private fun PathBuilder.roundedRectangle(
+internal fun PathBuilder.roundedRectangle(
     left: Float,
     top: Float,
     right: Float,

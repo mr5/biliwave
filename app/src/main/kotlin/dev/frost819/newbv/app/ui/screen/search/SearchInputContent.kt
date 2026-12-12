@@ -62,6 +62,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -310,8 +311,8 @@ internal fun SearchInputColumn(
                 // reject a same-frame explicit show before that input connection exists.
                 withFrameNanos { }
                 if (inputFocused && !imeDismissRequested && inputView.hasWindowFocus()) {
-                    inputView.context
-                        .getSystemService(InputMethodManager::class.java)
+                    ContextCompat
+                        .getSystemService(inputView.context, InputMethodManager::class.java)
                         ?.showSoftInput(inputView, 0)
                 }
             }

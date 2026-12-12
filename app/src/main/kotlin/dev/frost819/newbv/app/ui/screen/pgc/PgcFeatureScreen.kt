@@ -21,11 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -375,7 +374,7 @@ private fun SeasonInfoHeader(
                 )
                 SeasonActionButton(
                     text = if (isFollowing) "已追番" else "追番",
-                    icon = if (isFollowing) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                    icon = if (isFollowing) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                     highlighted = isFollowing,
                     accentColor = MaterialTheme.colorScheme.secondary,
                     onClick = onToggleFollow,

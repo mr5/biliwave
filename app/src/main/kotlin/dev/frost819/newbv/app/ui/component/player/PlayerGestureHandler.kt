@@ -21,7 +21,7 @@ import kotlin.math.abs
  *
  * @property isActive 手势是否正在执行中（用于显示提示）。
  * @property type 当前手势类型。
- * @property value 当前手势值（亮度百分比 0~1、音量百分比 0~100、倍速值）。
+ * @property value 当前手势值（亮度百分比 0~1、音量百分比 0~100、倍速值或有符号的拖动毫秒数）。
  */
 data class GestureTipState(
     val isActive: Boolean = false,
@@ -188,6 +188,7 @@ fun Modifier.playerGestures(
                                     GestureTipState(
                                         isActive = true,
                                         type = GestureTipType.Seek,
+                                        value = deltaMs.toFloat(),
                                     )
                             }
                         }

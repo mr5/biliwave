@@ -130,10 +130,10 @@
 
 <body>
     <mdui-top-app-bar variant="center-aligned" style="background-color: rgba(var(--mdui-color-primary-container));color: rgba(var(--mdui-color-on-primary-container))">
-        <mdui-button-icon></mdui-button-icon>
+        <span aria-hidden="true" style="width:40px"></span>
         <mdui-top-app-bar-title>日志管理</mdui-top-app-bar-title>
         <div style="flex-grow: 1"></div>
-        <mdui-button-icon id="btnOpenCreateDialog" icon="sim_card_download" style="color: rgba(var(--mdui-color-primary))"></mdui-button-icon>
+        <mdui-button-icon id="btnOpenCreateDialog" icon="note_add" aria-label="新建并下载日志" title="新建并下载日志" style="color: rgba(var(--mdui-color-primary))"></mdui-button-icon>
     </mdui-top-app-bar>
 
     <mdui-tabs full-width value="tab-1">

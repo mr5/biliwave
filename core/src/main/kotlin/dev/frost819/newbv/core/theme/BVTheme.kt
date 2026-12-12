@@ -52,7 +52,7 @@ fun BVTheme(
     reduceMotion: Boolean = LocalReduceMotion.current,
     content: @Composable () -> Unit,
 ) {
-    val fontFamily = rememberUiFontFamily()
+    val fontFamily = LocalUiFontFamily.current
     val tvTypography = remember(fontFamily) { BVTypography.tvWithFontFamily(fontFamily) }
     val commonTypography = remember(fontFamily) { BVTypography.commonWithFontFamily(fontFamily) }
     val fontScale = LocalDensity.current.fontScale

@@ -166,10 +166,10 @@ private val SettingsMenuNavItem.sideIcon: ImageVector
         when (this) {
             SettingsMenuNavItem.UI -> appearanceIcon
             SettingsMenuNavItem.AudioVideo -> TvIcons.Play
-            SettingsMenuNavItem.Continuous -> TvIcons.Repeat
+            SettingsMenuNavItem.Continuous -> TvIcons.PlayNext
             SettingsMenuNavItem.Danmaku -> TvIcons.Danmaku
-            SettingsMenuNavItem.Subtitle -> captionIcon
-            SettingsMenuNavItem.Other -> TvIcons.More
+            SettingsMenuNavItem.Subtitle -> TvIcons.Subtitle
+            SettingsMenuNavItem.Other -> diagnosticsIcon
             SettingsMenuNavItem.Storage -> storageIcon
             SettingsMenuNavItem.Info -> displayIcon
             SettingsMenuNavItem.About -> TvIcons.Info
@@ -177,34 +177,30 @@ private val SettingsMenuNavItem.sideIcon: ImageVector
 
 private val appearanceIcon by lazy {
     settingsOutline("SettingsAppearance") {
-        moveTo(12f, 3f)
-        lineTo(21f, 12f)
-        lineTo(18f, 15f)
-        lineTo(9f, 6f)
+        moveTo(5f, 4f)
+        horizontalLineTo(19f)
+        curveTo(20.66f, 4f, 22f, 5.34f, 22f, 7f)
+        verticalLineTo(17f)
+        curveTo(22f, 18.66f, 20.66f, 20f, 19f, 20f)
+        horizontalLineTo(5f)
+        curveTo(3.34f, 20f, 2f, 18.66f, 2f, 17f)
+        verticalLineTo(7f)
+        curveTo(2f, 5.34f, 3.34f, 4f, 5f, 4f)
         close()
-        moveTo(10f, 7f)
-        lineTo(7f, 10f)
-        lineTo(10f, 13f)
-        lineTo(14f, 9f)
-        moveTo(9f, 12f)
-        lineTo(4f, 17f)
-        curveTo(1.5f, 19.5f, 4.5f, 22.5f, 7f, 20f)
-        lineTo(12f, 15f)
+        moveTo(2f, 9f)
+        horizontalLineTo(22f)
+        moveTo(8f, 9f)
+        verticalLineTo(20f)
     }
 }
-private val captionIcon by lazy {
-    settingsOutline("SettingsSubtitle") {
-        moveTo(21f, 12f)
-        curveTo(21f, 17f, 17f, 21f, 12f, 21f)
-        curveTo(7f, 21f, 3f, 17f, 3f, 12f)
-        curveTo(3f, 7f, 7f, 3f, 12f, 3f)
-        curveTo(17f, 3f, 21f, 7f, 21f, 12f)
-        close()
-        moveTo(8f, 16f)
-        lineTo(12f, 7f)
-        lineTo(16f, 16f)
-        moveTo(9.5f, 13f)
-        lineTo(14.5f, 13f)
+private val diagnosticsIcon by lazy {
+    settingsOutline("SettingsDiagnostics") {
+        moveTo(2f, 12f)
+        horizontalLineTo(6.5f)
+        lineTo(10f, 3.5f)
+        lineTo(14f, 20.5f)
+        lineTo(17.5f, 12f)
+        horizontalLineTo(22f)
     }
 }
 private val storageIcon by lazy {

@@ -41,32 +41,53 @@ def certificate(apk: str) -> str:
     return certificate_digest(result)
 
 
-def package(apk: str) -> str:
-    return subprocess.check_output([tool('aapt'), 'dump', 'badging', apk], text=True).splitlines()[0]
+def verify_platform(platform: str, filename: str, entries: set[str], badging: str) -> None:
+    legacy = platform == 'legacy'
+    marker = '-android5' if legacy else ''
+    if not re.search(rf'_(debug|release){marker}-system-fonts\.apk$', filename):
+        raise SystemExit(f'Unexpected {platform} APK filename: {filename}')
+    sdk = 21 if legacy else 23
+    if f"sdkVersion:'{sdk}'" not in badging.splitlines():
+        raise SystemExit(f'{platform} APK must require API {sdk}')
+    libraries = {'libffmpegJNI.so', 'libconscrypt_jni.so'}
+    abis = {'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'}
+    expected = {f'lib/{abi}/{lib}' for abi in abis for lib in libraries} if legacy else set()
+    actual = {name for name in entries if Path(name).name in libraries}
+    if actual != expected:
+        raise SystemExit(f'{platform} APK has missing or unexpected libraries: {sorted(expected ^ actual)}')
+
+
+def badging(apk: str) -> str:
+    return subprocess.check_output([tool('aapt'), 'dump', 'badging', apk], text=True)
+
+
+def verify_fonts(entries: set[str]) -> None:
+    for entry in entries:
+        name = entry.lower()
+        if 'private_fonts/' in name or Path(name).name.startswith(('pingfang', 'sfns.')):
+            raise SystemExit(f'Unexpected private font asset: {entry}')
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--fonts', choices=['system', 'apple'], required=True)
+    parser.add_argument('--platform', choices=['standard', 'legacy'])
     parser.add_argument('--signed', action='store_true')
     parser.add_argument('--compare-apk')
     parser.add_argument('apk')
     args = parser.parse_args()
     with zipfile.ZipFile(args.apk) as archive:
-        fonts = {name for name in archive.namelist() if 'private_fonts/' in name}
-    if args.fonts == 'system' and fonts:
-        raise SystemExit('System APK contains private_fonts')
-    required = {f'assets/private_fonts/pingfang_sc_{weight}.otf' for weight in [400, 500, 600]}
-    if args.fonts == 'apple' and not required.issubset(fonts):
-        raise SystemExit('Apple APK lacks required private font files')
+        entries = set(archive.namelist())
+    if args.platform:
+        verify_platform(args.platform, Path(args.apk).name, entries, badging(args.apk))
+    verify_fonts(entries)
     if args.signed or args.compare_apk:
         own_certificate = certificate(args.apk)
         if args.compare_apk:
             if certificate(args.compare_apk) != own_certificate:
                 raise SystemExit('APK signing certificates differ')
-            if package(args.compare_apk) != package(args.apk):
+            if badging(args.compare_apk).splitlines()[0] != badging(args.apk).splitlines()[0]:
                 raise SystemExit('APK application ID/version metadata differ')
-    print(f'Verified {args.fonts}-fonts APK: {Path(args.apk).name}')
+    print(f'Verified system-fonts APK: {Path(args.apk).name}')
 
 
 if __name__ == '__main__':

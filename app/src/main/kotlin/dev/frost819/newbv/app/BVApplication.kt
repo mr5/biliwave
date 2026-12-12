@@ -1,16 +1,22 @@
 package dev.frost819.newbv.app
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.kuaishou.akdanmaku.DanmakuConfig
 import dagger.hilt.android.HiltAndroidApp
 import dev.frost819.newbv.app.network.HttpServer
 import dev.frost819.newbv.app.util.CacheManager
+import dev.frost819.newbv.app.util.LegacyPlaybackCaches
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
@@ -18,6 +24,7 @@ import dev.frost819.newbv.core.log.CrashHandler
 import dev.frost819.newbv.core.log.CrashUploader
 import dev.frost819.newbv.core.log.Loggers
 import dev.frost819.newbv.data.datastore.Prefs
+import dev.frost819.newbv.player.PlaybackMemoryBudget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +77,9 @@ class BVApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            PlaybackMemoryBudget.initializeLegacy(getSystemService(ACTIVITY_SERVICE) as ActivityManager)
+        }
 
         Prefs.init(dataStore)
 
@@ -143,16 +153,26 @@ class BVApplication : Application() {
                 ).maxSizeBytes(diskCacheMaxBytes)
                 .build()
 
+        // 老系统上的封面和空闲弹幕位图共享应用堆，原弹幕池下限 50 MiB 已超过部分设备的整个堆。
+        val bitmapCacheBytes = PlaybackMemoryBudget.current?.bitmapCacheBytes
+        if (bitmapCacheBytes != null) DanmakuConfig.CACHE_POOL_MAX_MEMORY_SIZE = bitmapCacheBytes
         coil3.SingletonImageLoader.setSafe {
             ImageLoader
                 .Builder(this)
-                .crossfade(true)
+                .apply {
+                    if (bitmapCacheBytes != null) {
+                        memoryCache { MemoryCache.Builder().maxSizeBytes(bitmapCacheBytes.toLong()).build() }
+                    }
+                }.crossfade(true)
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCache(imageDiskCache)
                 .components {
                     add(OkHttpNetworkFetcherFactory(OkHttpClient()))
                 }.build()
+                .also {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) LegacyPlaybackCaches.covers = it.memoryCache
+                }
         }
 
         // 启动时检查缓存阈值，超限自动 LRU 清理（检查时机 = App 启动 + 缓存写入后）
@@ -165,5 +185,19 @@ class BVApplication : Application() {
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             playerHttpClientProvider.get()
         }
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            LegacyPlaybackCaches.trim()
+        }
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) LegacyPlaybackCaches.trim()
     }
 }

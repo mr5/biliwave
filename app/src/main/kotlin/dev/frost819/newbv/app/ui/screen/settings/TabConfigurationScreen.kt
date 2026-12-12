@@ -69,6 +69,8 @@ import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.design.BiliControlDefaults
 import dev.frost819.newbv.app.ui.component.settings.SettingsFocusGroup
 import dev.frost819.newbv.app.ui.component.settings.settingsFocusItem
+import dev.frost819.newbv.app.ui.screen.main.MainSection
+import dev.frost819.newbv.app.ui.screen.main.icon
 import dev.frost819.newbv.app.ui.screen.main.legacyNavigationTabIds
 import dev.frost819.newbv.core.focus.touchClickable
 import dev.frost819.newbv.core.theme.BiliWaveDesign
@@ -418,40 +420,6 @@ private fun TabMoveAction(
     }
 }
 
-private fun tabLabel(id: String): String =
-    when (id) {
-        "recommend" -> "推荐"
-        "discover" -> "发现"
-        "live" -> "直播"
-        "popular" -> "热门"
-        "anime" -> "番剧"
-        "cinema" -> "影视"
-        "pgc_index" -> "找影片"
-        "dynamics" -> "动态"
-        "history" -> "历史记录"
-        "watch_later" -> "稍后再看"
-        "following_bangumi" -> "我的追番"
-        "following_cinema" -> "我的追剧"
-        "favorites" -> "收藏与订阅"
-        "courses" -> "我的课程"
-        "personal" -> "我的"
-        else -> id
-    }
+private fun tabLabel(id: String): String = MainSection.entries.firstOrNull { it.tabId == id }?.label ?: id
 
-private fun tabIcon(id: String): ImageVector =
-    when (id) {
-        "recommend" -> TvIcons.Recommend
-        "discover" -> TvIcons.Discover
-        "live" -> TvIcons.Live
-        "popular", "anime" -> TvIcons.Popular
-        "cinema" -> TvIcons.Movies
-        "following_cinema" -> TvIcons.FollowingCinema
-        "pgc_index" -> TvIcons.FindMovies
-        "dynamics" -> TvIcons.Dynamics
-        "history" -> TvIcons.History
-        "watch_later" -> TvIcons.WatchLater
-        "following_bangumi" -> TvIcons.FollowingBangumi
-        "favorites" -> TvIcons.Favorite
-        "courses" -> TvIcons.Courses
-        else -> TvIcons.Personal
-    }
+private fun tabIcon(id: String): ImageVector = MainSection.entries.firstOrNull { it.tabId == id }?.icon ?: TvIcons.More

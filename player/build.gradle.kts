@@ -16,6 +16,19 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    flavorDimensions += "platform"
+    productFlavors {
+        create("standard") {
+            dimension = "platform"
+            minSdk = AppConfiguration.standardMinSdk
+            isDefault = true
+        }
+        create("legacy") {
+            dimension = "platform"
+            minSdk = AppConfiguration.minSdk
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -65,6 +78,8 @@ dependencies {
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.media3.exoplayer)
+    "legacyImplementation"(libs.conscrypt.android)
+    "legacyImplementation"(libs.jellyfin.media3.ffmpeg)
     implementation(libs.androidx.media3.exoplayer.dash)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.ui)

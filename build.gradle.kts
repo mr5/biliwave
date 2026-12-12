@@ -91,21 +91,23 @@ subprojects {
         }
     }
 
+    // 两个平台有同名实现，覆盖率报告只读取主版，避免重复类。
+    val debugVariant = if (name in setOf("app", "player")) "standardDebug" else "debug"
     // Android library 模块：创建 jacocoTestReport task
     plugins.withId("com.android.library") {
         val createDebugJacocoReport by tasks.registering(JacocoReport::class) {
             group = "verification"
             description = "Generates JaCoCo coverage report for debug unit tests."
-            dependsOn("testDebugUnitTest")
+            dependsOn("test${debugVariant.replaceFirstChar { it.uppercase() }}UnitTest")
             sourceDirectories.setFrom(
                 files("src/main/kotlin", "src/main/java"),
             )
             classDirectories.setFrom(
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/built_in_kotlinc/debug") {
+                fileTree("${layout.buildDirectory.get().asFile}/intermediates/built_in_kotlinc/$debugVariant") {
                     include("**/*.class")
                     exclude(jacocoExcludes)
                 },
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/javac/debug") {
+                fileTree("${layout.buildDirectory.get().asFile}/intermediates/javac/$debugVariant") {
                     include("**/*.class")
                     exclude(jacocoExcludes)
                 },
@@ -124,16 +126,16 @@ subprojects {
         val createDebugJacocoReport by tasks.registering(JacocoReport::class) {
             group = "verification"
             description = "Generates JaCoCo coverage report for debug unit tests."
-            dependsOn("testDebugUnitTest")
+            dependsOn("test${debugVariant.replaceFirstChar { it.uppercase() }}UnitTest")
             sourceDirectories.setFrom(
                 files("src/main/kotlin", "src/main/java"),
             )
             classDirectories.setFrom(
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/built_in_kotlinc/debug") {
+                fileTree("${layout.buildDirectory.get().asFile}/intermediates/built_in_kotlinc/$debugVariant") {
                     include("**/*.class")
                     exclude(jacocoExcludes)
                 },
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/javac/debug") {
+                fileTree("${layout.buildDirectory.get().asFile}/intermediates/javac/$debugVariant") {
                     include("**/*.class")
                     exclude(jacocoExcludes)
                 },
@@ -166,8 +168,11 @@ val jacocoAggregatedReport = tasks.register<JacocoReport>("jacocoAggregatedRepor
     classDirectories.setFrom(
         fileTree(rootDir) {
             include("**/build/classes/kotlin/main/**/*.class")
-            include("**/build/intermediates/javac/debug/classes/**/*.class")
-            include("**/build/intermediates/built_in_kotlinc/debug/**/*.class")
+            subprojects.forEach { module ->
+                val variant = if (module.name in setOf("app", "player")) "standardDebug" else "debug"
+                include("${module.name}/build/intermediates/javac/$variant/**/*.class")
+                include("${module.name}/build/intermediates/built_in_kotlinc/$variant/**/*.class")
+            }
             exclude("**/buildSrc/**")
             exclude("**/bv/**")
             exclude("**/bili-api-grpc/**")
@@ -224,7 +229,7 @@ val jacocoAggregatedReport = tasks.register<JacocoReport>("jacocoAggregatedRepor
 
 // 确保聚合报告在所有测试任务完成后运行
 subprojects {
-    tasks.matching { it.name in listOf("test", "testDebugUnitTest") }
+    tasks.matching { it.name in listOf("test", "testDebugUnitTest", "testStandardDebugUnitTest") }
         .configureEach {
             jacocoAggregatedReport.get().mustRunAfter(this)
         }

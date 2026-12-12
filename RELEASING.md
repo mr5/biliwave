@@ -1,50 +1,45 @@
-# BiliWave 私有发布
+# BiliWave 发布与应用内更新
 
-目标仓库为 `mr5/biliwave`，保持 private。改名后的包名与旧 BV-ATV 不同，首次安装需要重新登录，不会自动继承旧应用数据。发布附件只选择 `BiliWave_` 前缀，排除旧 `newBV_` / `BV-ATV_` 附件和旧包名。
+项目仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。CI 在 main 推送时生成调试包，构建产物保留 7 天。发布时使用签名正式包。两个平台均只构建系统字体版本。
 
-`main` push 生成系统字体 debug artifact；推送已存在提交的 `vX.Y.Z` tag 或手动运行 workflow（输入已有 tag）生成签名系统字体 Release。CI 从不打包私有字体，发布前检查仓库为 private、APK 不含 `private_fonts`、签名有效。重复运行不会覆盖已有同名资产，也不会移动 tag。
+| 设备 | Gradle 变体 | 系统字体 Release 附件 |
+|---|---|---|
+| Android 6 及以上 | `standardRelease` | `BiliWave_*_release-system-fonts.apk` |
+| Android 5.0 / 5.1 | `legacyRelease` | `BiliWave_*_release-android5-system-fonts.apk` |
 
-## 签名配置
+产物位于 `app/build/outputs/apk/<standard|legacy>/<debug|release>/`。CI 校验最低 API、两版的包名、版本与签名，并检查只有兼容版包含四个 ABI 的 Conscrypt 和 FFmpeg。主版保留原文件名，以兼容旧版更新器。
 
-在仓库 Secrets 设置 `SIGNING_PROPERTIES`、`SIGN_KEY`，分别为 `signing.properties` 和同一 `key.jks` 的 base64 内容；配置中的 `releaseStoreFile=key.jks`。两种字体版本必须沿用此签名。密钥、配置和字体均已忽略，不能提交。
+## 签名与发布
 
-## 系统字体版本
+1. 在 GitHub Actions Secrets 中设置 `SIGNING_PROPERTIES` 和 `SIGN_KEY`，内容分别为 signing.properties 和同一签名 key.jks 的 Base64。将配置中的 releaseStoreFile 设为 key.jks。不要提交密钥、配置或本地构建目录。
+2. 以完整 Git 历史构建，确认 `git rev-list --count HEAD` 严格大于上一版版本码。版本名来自标签和提交信息，系统升级使用版本码。首次公开发布须保留历史版本码连续性及原签名。
+3. 维护 `.github/release-notes/<tag>.md`，推送形如 `vX.Y.Z` 的标签。也可手动指定已有标签重试。CI 校验平台、附件名、签名、版本、兼容库及字体资源，发布到当前仓库。已存在同名附件时只校验，不覆盖。
+4. 在无登录状态下确认最新稳定版和两个附件均可访问。应用默认从 `https://api.github.com/repos/mr5/biliwave/releases/latest` 读取，无需内置令牌。私有仓库、草稿、预发布和仅上传的 Actions 产物不能提供公开更新。独立发行的分支请设置 `-PupdateRepository=owner/repo` 并使用自己的持续签名。
 
-以 0.1.4 为例，在 `main` 上完成提交、必要验证，并将发布说明写入 `.github/release-notes/v0.1.4.md` 后，为该提交创建并推送 `v0.1.4` tag。CI 自动构建并发布 `BiliWave_*-system-fonts.apk`，发布正文取自对应 tag 的 release-notes 文件。
-
-如需重试已存在 tag 的构建，可手动运行 Build and Release workflow 并输入 `v0.1.4`。已有同名系统字体资产时，CI 会下载该附件，核验系统字体打包、签名有效性，并与本次独立构建的 APK 比较包名、版本码、版本名及签名证书；全部一致则保留现有附件，不重复上传。校验不通过则失败，需核查资产与构建记录，不自动覆盖。
-
-## 苹果字体版本
-
-苹果字体仅在 macOS 本机显式打包。将字体保留在 `core/src/debug/assets/private_fonts/`，准备同 tag 的系统字体 release APK（可从 Release 下载，也可使用本机预构建产物）后运行：
-
-```sh
-scripts/build-private-release.sh v0.1.4 /absolute/path/to/BiliWave_system-fonts.apk
-```
-
-脚本要求工作区已提交、HEAD 对应该 tag，并核验两个 APK 的包名、版本码、版本名和签名相同。脚本只构建；确认目标仓库仍为 private 后，显式上传到已有 Release（不使用 `--clobber`）：
+## 本地检查
 
 ```sh
-test "$(gh api repos/mr5/biliwave --jq .private)" = true
-gh release view v0.1.4 --repo mr5/biliwave
-gh release upload v0.1.4 app/build/outputs/apk/release/BiliWave_*-apple-fonts.apk --repo mr5/biliwave
+./gradlew :app:assembleStandardRelease :app:assembleLegacyRelease
+python3 .github/scripts/verify_apk.py --platform standard --signed app/build/outputs/apk/standard/release/*-system-fonts.apk
+python3 .github/scripts/verify_apk.py --platform legacy --signed --compare-apk app/build/outputs/apk/standard/release/*-system-fonts.apk app/build/outputs/apk/legacy/release/*-system-fonts.apk
 ```
 
-## 本机预构建并先发布两个字体版本
+## 更新策略
 
-也可在同一 tag、同一干净提交上，使用相同签名先在 macOS 本机构建系统字体版，再运行上述脚本构建苹果字体版。系统字体构建需设置与 tag 一致的版本基线，例如：
+正式版在主界面停留 3 秒后检查，成功后 24 小时内不重复提示。可在关于页关闭自动检查，手动检查不受间隔限制。调试版不自动检查，也不会接收正式包。
+
+更新器按仓库、标签、设备系统和构建类型筛选已上传附件，再比较版本码。用户同意后流式下载，核对长度、可用的 SHA-256、包名、实际版本码和当前签名。校验通过后提交 Android 系统安装会话，用户可拒绝。不能自动从旧包名或其他签名迁移。首次启用更新器需要手动安装一个带此功能的版本。
+
+公开仓库前，复核历史发布的附件、签名文件和敏感配置。已有标签下的旧构建流程保留当时的行为，请勿重跑用于生成当前公开版本。
+
+## 旧系统的更新下载验证
+
+检查版本使用 api.github.com，实际附件经 github.com 跳转到 release-assets.githubusercontent.com。旧设备可能能检查版本却无法验证下载域名的证书链。API 21–25 的更新客户端在系统缺少 ISRG Root X1 时补入[官方根证书](https://letsencrypt.org/certs/isrgrootx1.pem)，保留已有信任根和主机名校验。资源位于 `player/src/main/resources/biliwave/isrgrootx1.pem`，指纹由 `OkHttpUtilTest` 校验。API 26 及以上保持系统默认配置。
+
+在安装了调试包和对应插桩包的模拟器上，可显式运行联网测试。此项使用公开稳定版的主版附件验证下载、长度与可用的 SHA-256，结束后删除文件，不安装。Android 5 的实际更新选择仍只允许兼容版。
 
 ```sh
-export NEWBV_VERSION_BASE=0.1.4
-./gradlew :app:assembleRelease -PprivateFonts=false
+adb shell am instrument -w -e publicReleaseDownload yes \
+  -e class dev.frost819.newbv.app.update.UpdateDeviceTest#publicReleaseDownload \
+  io.github.mr5.biliwave.debug.test/dev.frost819.newbv.app.CustomTestRunner
 ```
-
-先将系统字体 APK 保留到独立路径，再将其传给 `scripts/build-private-release.sh v0.1.4`，供苹果字体版核验包名、版本与签名。确认私有仓库和两个 APK 校验通过后，可先在 `v0.1.4` Release 发布两个字体附件，正文使用 `.github/release-notes/v0.1.4.md`。
-
-CI 仍会从同一 tag 独立构建系统字体版；若 Release 已有同名系统附件，则下载并执行上述校验，一致后保留现有附件。CI 不构建苹果字体版，也不覆盖已发布附件。
-
-默认 debug 使用本机字体，release 使用系统字体；`-PprivateFonts=true/false` 同时控制打包和运行时选择。更新仓库可用 `-PupdateRepository=owner/repo`、`-PprivateReleaseRepository=true/false` 覆盖。
-
-APK 文件名为 `BiliWave_<code>_<version>_<debug/release>-<system/apple>-fonts.apk`；两个字体版本必须从同一 tag 构建以保持版本码一致。
-
-正式安装包 ID：`io.github.mr5.biliwave`；调试包 ID：`io.github.mr5.biliwave.debug`。

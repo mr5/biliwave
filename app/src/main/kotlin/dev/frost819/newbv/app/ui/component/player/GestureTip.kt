@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -59,9 +61,15 @@ fun GestureTip(
                 val iconVector =
                     when (state.type) {
                         GestureTipType.Brightness -> Icons.Rounded.BrightnessHigh
-                        GestureTipType.Volume -> Icons.AutoMirrored.Rounded.VolumeUp
+                        GestureTipType.Volume ->
+                            if (state.value <= 0f) {
+                                Icons.AutoMirrored.Rounded.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Rounded.VolumeUp
+                            }
                         GestureTipType.Speed -> Icons.Rounded.Speed
-                        GestureTipType.Seek -> Icons.Rounded.FastForward
+                        GestureTipType.Seek ->
+                            if (state.value < 0f) Icons.Rounded.FastRewind else Icons.Rounded.FastForward
                         GestureTipType.None -> null
                     }
                 val displayText =
@@ -69,7 +77,7 @@ fun GestureTip(
                         GestureTipType.Brightness -> "${(state.value * 100).toInt()}%"
                         GestureTipType.Volume -> "${state.value.toInt()}%"
                         GestureTipType.Speed -> "${state.value}x"
-                        GestureTipType.Seek -> "快进/快退"
+                        GestureTipType.Seek -> if (state.value < 0f) "快退" else "快进"
                         GestureTipType.None -> ""
                     }
                 if (iconVector != null) {

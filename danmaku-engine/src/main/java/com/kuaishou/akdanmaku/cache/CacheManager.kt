@@ -118,6 +118,11 @@ class CacheManager(
         cacheHandler.obtainMessage(WORKER_MSG_RELEASE_ITEM, cache).sendToTarget()
     }
 
+    /** 在缓存工作线程释放闲置位图，不取消正在渲染的任务。 */
+    fun trimIdleCaches() {
+        if (available && !isReleased) cacheHandler.sendEmptyMessage(WORKER_MSG_TRIM_IDLE)
+    }
+
     fun clearMeasureCache() {
         cacheHandler.obtainMessage(WORKER_MSG_CLEAR_CACHE).sendToTarget()
     }
@@ -231,6 +236,7 @@ class CacheManager(
                 WORKER_MSG_SEEK -> {
                     removeCallbacksAndMessages(null)
                 }
+                WORKER_MSG_TRIM_IDLE -> cachePool.clear()
                 WORKER_MSG_CLEAR_CACHE -> {
                     synchronized(measureSizeCache) {
                         measureSizeCache.clear()
@@ -272,6 +278,7 @@ class CacheManager(
         private const val WORKER_MSG_CLEAR_CACHE = 3
         private const val WORKER_MSG_DESTROY = 4
         private const val WORKER_MSG_RELEASE_ITEM = 5
+        private const val WORKER_MSG_TRIM_IDLE = 6
 
         const val MSG_CACHE_RENDER = -1
         const val MSG_CACHE_MEASURED = 0

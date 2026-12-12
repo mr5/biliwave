@@ -744,6 +744,25 @@ class DanmakuViewModelTest {
     private fun mask(): DanmakuMask = mockk { every { segmentCount } returns 1 }
 
     @Test
+    fun `on demand masks follow the active video and release on disable`() =
+        runTest(testDispatcher) {
+            val current = mask()
+            coEvery { videoPlayRepository.getDanmakuMask(2L, 22L, any()) } returns current
+            viewModel.loadDanmakuMask(1L, 11L, onDemand = true)
+            viewModel.loadDanmakuMask(2L, 22L, onDemand = true)
+            assertThat(viewModel.danmakuState.value.maskStatus).isEqualTo(DanmakuMaskStatus.Idle)
+            coVerify(exactly = 0) { videoPlayRepository.getDanmakuMask(any(), any(), any()) }
+
+            viewModel.updateDanmakuState(DanmakuSettingAction.SetMaskEnabled(true))
+            awaitMask(DanmakuMaskStatus.Ready)
+            assertThat(viewModel.danmakuMask.value).isSameInstanceAs(current)
+            viewModel.updateDanmakuState(DanmakuSettingAction.SetMaskEnabled(false))
+            assertThat(viewModel.danmakuMask.value).isNull()
+            assertThat(viewModel.danmakuState.value.maskStatus).isEqualTo(DanmakuMaskStatus.Idle)
+            coVerify(exactly = 1) { videoPlayRepository.getDanmakuMask(2L, 22L, any()) }
+        }
+
+    @Test
     fun `late noncancellable old mask cannot replace a newer video mask`() =
         runTest(testDispatcher) {
             val started = CompletableDeferred<Unit>()

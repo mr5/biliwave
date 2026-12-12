@@ -84,7 +84,7 @@ def main() -> None:
         'installedApkSha256': installed_sha,
         'installedVersionName': re.search(r'versionName=(\S+)', package).group(1),
         'installedVersionCode': int(re.search(r'versionCode=(\d+)', package).group(1)),
-        'buildType': 'signed release; Apple fonts',
+        'buildType': 'signed release, system fonts',
         'device': {k: run('shell', 'getprop', k).strip() for k in ['ro.product.model', 'ro.build.version.sdk', 'ro.build.fingerprint', 'ro.product.cpu.abi']},
         'resolution': run('shell', 'wm', 'size').strip(),
         'density': run('shell', 'wm', 'density').strip(),

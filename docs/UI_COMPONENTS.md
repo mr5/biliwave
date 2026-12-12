@@ -17,6 +17,12 @@
 
 图标按钮也是动作控件：统一使用 `BiliIconButton`，保留无障碍名称，不能借“只有图标”继续新增裸 `IconButton`。新类型先补设计组件，再接业务页面。
 
+## 图标语义
+
+- 顶栏、侧栏和 Tab 配置从 `MainSection.icon` 取图标。同一入口在不同位置使用相同图形。直播用广播波纹，播放次数用圆形播放键，同时观看人数用眼睛。
+- 通用图标放在 `TvIcons`，播放专用图标放在 `PlayerControlIcons`。快捷操作和设置菜单共用相同图形。沿用 24 × 24 视口、1.7 的圆头描边，由控件提供颜色和焦点反色。
+- 播放和暂停显示按下后执行的动作。弹幕开关显示当前状态，关闭时加斜线。检查小尺寸和聚焦效果时，也要核对图形、文字和无障碍名称是否一致。
+
 ## 尺寸、间距与文字
 
 - 尺寸与圆角取 `BiliWaveDesign` 中对应语义 token；不要在页面复制按钮高度、焦点缩放、描边或默认圆角。
@@ -80,7 +86,7 @@ python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
 
 代码走查必须同时确认：没有新增裸 Material `Button`/`Chip`/`AlertDialog`/`Checkbox`/`RadioButton`/`Slider`/`Switch` 等通用交互；没有通过别名或全限定名绕开设计层；没有新增自绘同款动作/选择行；所有专用布局有上述理由并复用状态 token；disabled/pending 的触控回调被阻止；焦点不穿透、无重复焦点且边缘不裁切。脚本是词法扫描，不替代 Kotlin 编译、语义分析和人工/设备验收，也不能自动证明专用布局视觉一致。
 
-保持最低 Android 9（minSdk 28）。新窗口、模糊或图形 API 高于 28 时必须有版本检查与清晰回退；不为统一视觉提高 minSdk。
+主版最低支持 Android 6（API 23），兼容版及共享 UI 最低支持 Android 5.0（API 21）。新窗口、模糊或图形 API 高于 21 时必须有版本检查与清晰回退；不为统一视觉提高 minSdk。
 
 ## 项目 skill
 

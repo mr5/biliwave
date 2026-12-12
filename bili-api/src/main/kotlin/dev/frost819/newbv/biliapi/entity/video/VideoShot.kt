@@ -15,12 +15,20 @@ data class VideoShot(
     val imageCountY: Int,
     val imageWidth: Int,
     val imageHeight: Int,
+    /** 延迟预览时仅保留拼图地址，拖动到对应位置时再下载。 */
+    val imageUrls: List<String> = emptyList(),
 ) {
     companion object {
-        suspend fun fromVideoShot(videoShot: dev.frost819.newbv.biliapi.http.entity.video.VideoShot): VideoShot? =
+        /** 根据时间索引创建预览，开启 [deferImages] 时跳过拼图预下载。 */
+        suspend fun fromVideoShot(
+            videoShot: dev.frost819.newbv.biliapi.http.entity.video.VideoShot,
+            deferImages: Boolean = false,
+        ): VideoShot? =
             withContext(Dispatchers.IO) {
                 val images =
                     videoShot.image
+                        .takeUnless { deferImages }
+                        .orEmpty()
                         .map { imageUrl ->
                             async {
                                 runCatching {
@@ -59,6 +67,7 @@ data class VideoShot(
                 return@withContext VideoShot(
                     times = times.drop(1),
                     images = images,
+                    imageUrls = if (deferImages) videoShot.image else emptyList(),
                     imageCountX = videoShot.imgXLen,
                     imageCountY = videoShot.imgYLen,
                     imageWidth = videoShot.imgXSize,

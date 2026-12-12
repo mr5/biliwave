@@ -5,6 +5,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.ui.component.player.PlayerControlIcons
+import dev.frost819.newbv.app.ui.component.player.menu.LivePlayerMenuNavItem
+import dev.frost819.newbv.app.ui.screen.main.MainSection
+import dev.frost819.newbv.app.ui.screen.main.icon
+import dev.frost819.newbv.app.viewmodel.player.VideoPlayerMenuNavItem
 import org.junit.jupiter.api.Test
 
 /** 验证共享电视图标保持一致尺寸、细线绘制与完整路径。 */
@@ -21,7 +26,7 @@ class TvIconsTest {
             TvIcons.FollowingBangumi,
             TvIcons.FollowingCinema,
             TvIcons.Courses,
-            TvIcons.Movies,
+            TvIcons.Anime,
             TvIcons.Personal,
             TvIcons.Search,
             TvIcons.Settings,
@@ -49,7 +54,21 @@ class TvIconsTest {
             TvIcons.More,
             TvIcons.Info,
             TvIcons.Calendar,
-            TvIcons.Repeat,
+            TvIcons.RepeatOne,
+            TvIcons.PlayNext,
+            TvIcons.PlayCount,
+            TvIcons.Watching,
+            TvIcons.Up,
+            TvIcons.Tag,
+            TvIcons.Lock,
+            TvIcons.Interaction,
+            TvIcons.Subtitle,
+            TvIcons.DanmakuOff,
+            PlayerControlIcons.Speed,
+            PlayerControlIcons.Quality,
+            PlayerControlIcons.Audio,
+            PlayerControlIcons.Debug,
+            PlayerControlIcons.Line,
             TvIcons.Danmaku,
         )
 
@@ -80,9 +99,27 @@ class TvIconsTest {
     }
 
     @Test
-    fun `account and creator entries share the personal icon`() {
+    fun `avatar placeholders and creator actions have different roles`() {
         assertThat(TvIcons.Account).isSameInstanceAs(TvIcons.Personal)
-        assertThat(TvIcons.Up).isSameInstanceAs(TvIcons.Personal)
+        assertThat(TvIcons.Up).isNotSameInstanceAs(TvIcons.Personal)
+    }
+
+    @Test
+    fun `navigation destinations have distinct silhouettes`() {
+        val shapes = MainSection.entries.map { (it.icon.root[0] as VectorPath).pathData }
+        assertThat(shapes).containsNoDuplicates()
+        assertThat(MainSection.Anime.icon).isSameInstanceAs(TvIcons.Anime)
+        assertThat(MainSection.Live.icon).isNotSameInstanceAs(TvIcons.PlayCount)
+    }
+
+    @Test
+    fun `settings shortcuts and menus share category icons`() {
+        assertThat(VideoPlayerMenuNavItem.Danmaku.icon).isSameInstanceAs(TvIcons.Danmaku)
+        assertThat(LivePlayerMenuNavItem.Danmaku.icon).isSameInstanceAs(TvIcons.Danmaku)
+        assertThat(VideoPlayerMenuNavItem.Picture.icon).isSameInstanceAs(PlayerControlIcons.Quality)
+        assertThat(LivePlayerMenuNavItem.Picture.icon).isSameInstanceAs(PlayerControlIcons.Quality)
+        assertThat(LivePlayerMenuNavItem.Line.icon).isSameInstanceAs(PlayerControlIcons.Line)
+        assertThat(VideoPlayerMenuNavItem.ClosedCaption.icon).isSameInstanceAs(TvIcons.Subtitle)
     }
 
     @Test

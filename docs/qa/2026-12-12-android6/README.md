@@ -21,7 +21,7 @@
 
 针对 PgcTimelineViewModel、RemotePairingStore、VideoCapability 和 PlaybackSelection 的 53 项 JVM 测试通过。Android Lint 为 0 错误、143 警告、7 提示。应用主源码、应用与播放器插桩源码的 ktlint 检查通过。
 
-本机使用 `-PprivateFonts=true` 验证正式包。通过 aapt、apksigner 和项目 verify_apk.py 确认最低 API 23、V1 和 V2 签名、包名与证书和改动前一致。测试包 SHA-256 为 `4c59679d7c671aa50ca4112c2936959b7ccb3df08dc09ed135a1780d277aeb3b`。
+当时使用现已移除的本地字体构建验证正式包。通过 aapt、apksigner 和项目 verify_apk.py 确认最低 API 23、V1 和 V2 签名、包名与证书和改动前一致。测试包 SHA-256 为 `4c59679d7c671aa50ca4112c2936959b7ccb3df08dc09ed135a1780d277aeb3b`。
 
 指定测试模拟器的 ANDROID_SERIAL，在项目根目录执行以下命令可复测两组插桩。测试前关闭模拟器中正在运行的另一版本，避免端口冲突。
 

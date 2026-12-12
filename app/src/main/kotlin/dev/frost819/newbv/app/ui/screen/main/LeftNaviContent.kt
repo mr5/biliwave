@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -42,6 +40,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.core.focus.isDpadRight
 import dev.frost819.newbv.core.focus.isKeyDown
@@ -203,9 +202,9 @@ val LeftNaviItem.displayIcon: ImageVector
             LeftNaviItem.Search -> Icons.Default.Search
             LeftNaviItem.Personal -> Icons.Default.Person
             LeftNaviItem.Home -> Icons.Default.Home
-            LeftNaviItem.UGC -> Icons.Default.OndemandVideo
-            LeftNaviItem.PGC -> Icons.Default.Movie
-            LeftNaviItem.Live -> Icons.Default.LiveTv
+            LeftNaviItem.UGC -> Icons.Default.GridView
+            LeftNaviItem.PGC -> TvIcons.Cinema
+            LeftNaviItem.Live -> TvIcons.Live
         }
 
 /** 左侧导航项的显示名称扩展。 */

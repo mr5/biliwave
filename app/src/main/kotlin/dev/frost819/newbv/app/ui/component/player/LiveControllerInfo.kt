@@ -32,11 +32,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -55,6 +51,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.player.menu.LivePlayerMenuNavItem
 import dev.frost819.newbv.core.focus.touchClickable
 import kotlinx.coroutines.delay
@@ -191,13 +188,13 @@ fun LiveControllerInfo(
                             controlFocus("画质设置"),
                         )
                         LiveControlCircle(
-                            LiveLineIcon,
+                            PlayerControlIcons.Line,
                             "线路设置",
                             { open(LivePlayerMenuNavItem.Line) },
                             controlFocus("线路设置"),
                         )
                         LiveControlCircle(
-                            PlayerControlIcons.Danmaku,
+                            TvIcons.Danmaku,
                             "弹幕设置",
                             { open(LivePlayerMenuNavItem.Danmaku) },
                             controlFocus("弹幕设置").semantics {
@@ -270,31 +267,4 @@ private fun LiveControlCircle(
     ) {
         Icon(icon, contentDescription = description, modifier = Modifier.padding(7.dp))
     }
-}
-
-/** 参考直播的分叉线路图标，独立于播放器的媒体/音频状态。 */
-private val LiveLineIcon: ImageVector by lazy {
-    ImageVector
-        .Builder("LiveLine", 24.dp, 24.dp, 24f, 24f)
-        .apply {
-            path(
-                fill = null,
-                stroke = SolidColor(Color.White),
-                strokeLineWidth = 1.7f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(12f, 21f)
-                verticalLineTo(13f)
-                lineTo(5f, 5f)
-                moveTo(12f, 13f)
-                lineTo(19f, 5f)
-                moveTo(3f, 8f)
-                lineTo(5f, 4f)
-                lineTo(9f, 5f)
-                moveTo(15f, 5f)
-                lineTo(19f, 4f)
-                lineTo(21f, 8f)
-            }
-        }.build()
 }

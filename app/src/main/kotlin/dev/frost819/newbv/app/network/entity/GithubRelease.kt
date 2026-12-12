@@ -19,17 +19,17 @@ data class GithubRelease(
     val assets: List<Asset>,
     @SerialName("assets_url")
     val assetsUrl: String,
-    val body: String,
+    val body: String = "",
     @SerialName("created_at")
     val createdAt: String,
     val draft: Boolean,
     @SerialName("html_url")
     val htmlUrl: String,
     val id: Int,
-    val name: String,
+    val name: String = "",
     val prerelease: Boolean,
     @SerialName("published_at")
-    val publishedAt: String,
+    val publishedAt: String = "",
     @SerialName("tag_name")
     val tagName: String,
     @SerialName("tarball_url")
@@ -51,7 +51,11 @@ data class GithubRelease(
      *
      * 例：`BiliWave 1.1.0.r145.0b1c2d3e` → `1.1.0.r145.0b1c2d3e`。
      */
-    val versionLabel: String get() = name.replaceFirst(Regex("""^(BiliWave|BV-ATV|newBV)\s+"""), "").trim()
+    val versionLabel: String
+        get() {
+            val label = name.ifBlank { tagName }
+            return label.replaceFirst(Regex("""^(BiliWave|BV-ATV|newBV)\s+"""), "").trim()
+        }
 
     /**
      * Release 附件（APK 文件等）。
@@ -74,33 +78,38 @@ data class GithubRelease(
         val size: Int,
         val state: String,
         val url: String,
+        val digest: String? = null,
     )
 }
 
-/**
- * 从 Release 中选择与当前构建类型及字体版本一致的 APK。
- * 仅接受 BiliWave 品牌及明确字体标识；历史 newBV APK 的安装包名不同，不能覆盖当前应用。
- */
+/** 仅接受指定仓库稳定版中已上传的对应系统安装包。 */
 fun GithubRelease.selectUpdateAsset(
     debug: Boolean,
-    privateFonts: Boolean,
+    android5: Boolean = false,
+    repository: String = dev.frost819.newbv.BuildConfig.UPDATE_REPOSITORY,
 ): GithubRelease.Asset? {
+    if (draft || prerelease || !tagName.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*"))) return null
     val buildType = if (debug) "debug" else "release"
-    val fonts = if (privateFonts) "apple" else "system"
-    val suffix = "_$buildType-$fonts-fonts.apk"
+    val platform = if (android5) "-android5" else ""
+    val suffix = "_$buildType$platform-system-fonts.apk"
+    val prefix = "https://github.com/$repository/releases/download/$tagName/"
     return assets
         .filter { asset ->
             asset.versionCode != null &&
                 asset.state == "uploaded" &&
-                asset.browserDownloadUrl.startsWith("https://github.com/") &&
+                asset.size in 1..MAX_APK_BYTES &&
+                asset.browserDownloadUrl == prefix + asset.name &&
                 asset.name.endsWith(suffix)
         }.maxByOrNull { it.versionCode ?: 0 }
 }
 
-/** 从发布 APK 名称读取版本码；未知名称返回 null，不猜测可安装性。 */
+private const val MAX_APK_BYTES = 256 * 1024 * 1024
+private val apkName = Regex("""BiliWave_([1-9][0-9]*)_[a-zA-Z0-9.-]+_(debug|release)(-android5)?-system-fonts[.]apk""")
+
+/** 使用版本码判断覆盖升级，避免按字符串比较版本名。 */
 val GithubRelease.Asset.versionCode: Int?
     get() =
-        Regex("^BiliWave_([0-9]+)_.+\\.apk$")
+        apkName
             .matchEntire(name)
             ?.groupValues
             ?.get(1)

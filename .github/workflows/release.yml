@@ -21,17 +21,17 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       RELEASE_BUILD: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
       ANDROID_BUILD_TOOLS_VERSION: '36.0.0'
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
       - uses: actions/setup-java@v4
         with:
           java-version: '17'
@@ -64,12 +64,14 @@ jobs:
           git diff --exit-code -- ../../app/src/main/assets/remote_input
       - name: Verify existing user data survives upgrades
         run: |
-          ./gradlew --no-daemon --no-parallel --max-workers=2 -PprivateFonts=false \
+          ./gradlew --no-daemon --no-parallel --max-workers=2 \
             :data:testDebugUnitTest \
             --tests '*.SettingsMigrationsTest' \
             --tests '*.DanmakuMasterPrefsTest' \
             --tests '*.AppDatabasePersistenceTest' \
-            :app:testDebugUnitTest \
+            :app:testStandardDebugUnitTest \
+            --tests '*.UpdateCheckTest' \
+            --tests '*.GithubReleaseTest' \
             --tests '*.RemotePairingStoreTest' \
             --tests '*.BackupRulesTest'
       - name: Decode release signing config
@@ -82,7 +84,7 @@ jobs:
           printf '%s' "$SIGNING_PROPERTIES" | base64 --decode > signing.properties
           printf '%s' "$SIGN_KEY" | base64 --decode > key.jks
           chmod 600 signing.properties key.jks
-      - name: Build system-font APK
+      - name: Build system-font APKs
         run: |
           chmod +x gradlew
           # Keep Kotlin compilation and R8 within the hosted runner's memory budget.
@@ -95,45 +97,62 @@ jobs:
             [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
             test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
             export NEWBV_VERSION_BASE="${RELEASE_TAG#v}"
-            ./gradlew "${gradle_ci_flags[@]}" :app:assembleRelease -PprivateFonts=false
+            ./gradlew "${gradle_ci_flags[@]}" :app:assembleStandardRelease :app:assembleLegacyRelease
           else
-            ./gradlew "${gradle_ci_flags[@]}" :app:assembleDebug -PprivateFonts=false
+            ./gradlew "${gradle_ci_flags[@]}" :app:assembleStandardDebug :app:assembleLegacyDebug
           fi
-      - name: Verify APK
+      - name: Verify APKs
         run: |
+          build=debug
+          flags=()
           if [ "$RELEASE_BUILD" = true ]; then
-            python3 .github/scripts/verify_apk.py --fonts system --signed app/build/outputs/apk/release/BiliWave_*-system-fonts.apk
-          else
-            python3 .github/scripts/verify_apk.py --fonts system app/build/outputs/apk/debug/BiliWave_*-system-fonts.apk
+            build=release
+            flags+=(--signed)
           fi
+          for platform in standard legacy; do
+            apks=(app/build/outputs/apk/"$platform"/"$build"/BiliWave_*-system-fonts.apk)
+            test "${#apks[@]}" -eq 1
+            test -f "${apks[0]}"
+            python3 .github/scripts/verify_apk.py --platform "$platform" "${flags[@]}" "${apks[0]}"
+            if [ "$platform" = standard ]; then
+              flags+=(--compare-apk "${apks[0]}")
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: BiliWave-system-fonts-${{ github.sha }}
-          path: app/build/outputs/apk/**/BiliWave_*-system-fonts.apk
+          path: app/build/outputs/apk/*/*/BiliWave_*-system-fonts.apk
+          retention-days: 7
           if-no-files-found: error
-      - name: Publish to this private repository
+      - name: Publish verified APKs to this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
         if: env.RELEASE_BUILD == 'true'
         run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          apks=(app/build/outputs/apk/{standard,legacy}/release/BiliWave_*-system-fonts.apk)
+          test "${#apks[@]}" -eq 2
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            apks=(app/build/outputs/apk/release/BiliWave_*-system-fonts.apk)
-            test "${#apks[@]}" -eq 1
-            test -f "${apks[0]}"
-            apk="${apks[0]}"
-            apk_name="$(basename "$apk")"
             asset_names="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-            if printf '%s\n' "$asset_names" | grep -Fxq -- "$apk_name"; then
-              download_dir="$(mktemp -d)"
-              trap 'rm -rf "$download_dir"' EXIT
-              gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk_name" --dir "$download_dir"
-              python3 .github/scripts/verify_apk.py --fonts system --signed --compare-apk "$apk" "$download_dir/$apk_name"
-              echo "Verified existing release asset: $apk_name"
-            else
-              gh release upload "$RELEASE_TAG" "$apk" --repo "$GITHUB_REPOSITORY"
+            download_dir="$(mktemp -d)"
+            trap 'rm -rf "$download_dir"' EXIT
+            missing=()
+            for apk in "${apks[@]}"; do
+              apk_name="$(basename "$apk")"
+              platform="${apk#app/build/outputs/apk/}"
+              platform="${platform%%/*}"
+              if printf '%s\n' "$asset_names" | grep -Fxq -- "$apk_name"; then
+                gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk_name" --dir "$download_dir"
+                python3 .github/scripts/verify_apk.py --platform "$platform" --signed --compare-apk "$apk" "$download_dir/$apk_name"
+              else
+                missing+=("$apk")
+              fi
+            done
+            if [ "${#missing[@]}" -gt 0 ]; then
+              gh release upload "$RELEASE_TAG" "${missing[@]}" --repo "$GITHUB_REPOSITORY"
             fi
           else
             GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/generate_release_body.py release_body.md
-            gh release create "$RELEASE_TAG" app/build/outputs/apk/release/BiliWave_*-system-fonts.apk --repo "$GITHUB_REPOSITORY" --verify-tag --title "BiliWave ${RELEASE_TAG#v}" --notes-file release_body.md
+            gh release create "$RELEASE_TAG" "${apks[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --title "BiliWave ${RELEASE_TAG#v}" --notes-file release_body.md
           fi
       - name: Remove signing material
         if: always()

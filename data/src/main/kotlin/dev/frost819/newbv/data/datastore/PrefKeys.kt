@@ -130,4 +130,8 @@ internal object PrefKeys {
     // ===== 存储设置 =====
     val cacheThreshold = intPreferencesKey("cache_threshold")
     val cacheAutoClean = booleanPreferencesKey("cache_auto_clean")
+
+    /** 首页自动检查稳定版及最近一次成功检查的时间。 */
+    val autoCheckUpdate = booleanPreferencesKey("auto_check_update")
+    val lastUpdateCheck = longPreferencesKey("last_update_check")
 }

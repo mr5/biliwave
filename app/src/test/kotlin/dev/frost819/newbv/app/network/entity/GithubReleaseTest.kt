@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.network.entity
 
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.BuildConfig
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 
@@ -333,7 +334,7 @@ class GithubReleaseTest {
                 name = "",
                 prerelease = false,
                 publishedAt = "",
-                tagName = "",
+                tagName = "test",
                 tarballUrl = "",
                 targetCommitish = "",
                 uploadUrl = "",
@@ -374,10 +375,8 @@ class GithubReleaseTest {
                         updateAsset("newBV_999_1.0_release-system-fonts.apk"),
                     ),
             )
-        assertThat(release.selectUpdateAsset(debug = false, privateFonts = true)?.versionCode).isEqualTo(203)
-        assertThat(release.selectUpdateAsset(debug = true, privateFonts = true)?.versionCode).isEqualTo(202)
-        assertThat(release.selectUpdateAsset(debug = false, privateFonts = false)?.versionCode).isEqualTo(201)
-        assertThat(release.selectUpdateAsset(debug = true, privateFonts = false)?.versionCode).isEqualTo(204)
+        assertThat(release.selectUpdateAsset(debug = false)?.versionCode).isEqualTo(201)
+        assertThat(release.selectUpdateAsset(debug = true)?.versionCode).isEqualTo(204)
     }
 
     @Test
@@ -394,13 +393,10 @@ class GithubReleaseTest {
                         updateAsset("BiliWave_200_1.0_release.apk"),
                     ),
             )
-        listOf(false, true).forEach { debug ->
-            listOf(false, true).forEach { privateFonts ->
-                assertThat(release.selectUpdateAsset(debug, privateFonts)).isNull()
-            }
-        }
+        assertThat(release.selectUpdateAsset(false)).isNull()
+        assertThat(release.selectUpdateAsset(true)).isNull()
         assertThat(updateAsset("newBV_999_1.0_release-system-fonts.apk").versionCode).isNull()
-        assertThat(updateAsset("BiliWave_203_1.0_release-apple-fonts.apk").versionCode).isEqualTo(203)
+        assertThat(updateAsset("BiliWave_203_1.0_release-apple-fonts.apk").versionCode).isNull()
     }
 
     @Test
@@ -409,6 +405,8 @@ class GithubReleaseTest {
             releaseWithName("test").copy(
                 assets =
                     listOf(
+                        updateAsset("BiliWave_220_../bad_release-system-fonts.apk"),
+                        updateAsset("BiliWave_221_1.0_release-system-fonts.apk").copy(size = 0),
                         updateAsset("BiliWave_bad_1.0_release-system-fonts.apk"),
                         updateAsset("BiliWave_999999999999_1.0_release-system-fonts.apk"),
                         updateAsset("BiliWave_200_1.0_release-system-fonts.apk.sha256"),
@@ -418,13 +416,28 @@ class GithubReleaseTest {
                         ).copy(browserDownloadUrl = "https://example.com/file.apk"),
                     ),
             )
-        assertThat(release.selectUpdateAsset(debug = false, privateFonts = false)).isNull()
+        assertThat(release.selectUpdateAsset(debug = false)).isNull()
         assertThat(release.copy(assets = emptyList()).selectUpdateAsset(false, false)).isNull()
+    }
+
+    @Test
+    fun `updates require the device platform as well as fonts and build type`() {
+        val standard = updateAsset("BiliWave_220_1.0_release-system-fonts.apk")
+        val legacy = updateAsset("BiliWave_219_1.0_release-android5-system-fonts.apk")
+        val release = releaseWithName("test").copy(assets = listOf(standard, legacy))
+        assertThat(release.selectUpdateAsset(false, android5 = true)).isEqualTo(legacy)
+        assertThat(release.selectUpdateAsset(false)).isEqualTo(standard)
+        assertThat(release.copy(draft = true).selectUpdateAsset(false)).isNull()
+        assertThat(release.copy(prerelease = true).selectUpdateAsset(false)).isNull()
+        assertThat(release.copy(tagName = "other").selectUpdateAsset(false)).isNull()
+        assertThat(release.selectUpdateAsset(false, repository = "another/repo")).isNull()
+        assertThat(release.copy(assets = listOf(standard)).selectUpdateAsset(false, true)).isNull()
+        assertThat(release.copy(assets = listOf(legacy)).selectUpdateAsset(false)).isNull()
     }
 
     private fun updateAsset(name: String) =
         GithubRelease.Asset(
-            browserDownloadUrl = "https://github.com/mr5/biliwave/releases/download/test/$name",
+            browserDownloadUrl = "https://github.com/${BuildConfig.UPDATE_REPOSITORY}/releases/download/test/$name",
             contentType = "application/vnd.android.package-archive",
             downloadCount = 0,
             id = 1,
@@ -446,7 +459,7 @@ class GithubReleaseTest {
             name = name,
             prerelease = false,
             publishedAt = "",
-            tagName = "",
+            tagName = "test",
             tarballUrl = "",
             targetCommitish = "",
             uploadUrl = "",

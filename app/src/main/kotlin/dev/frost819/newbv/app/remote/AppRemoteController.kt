@@ -3,6 +3,8 @@ package dev.frost819.newbv.app.remote
 import android.content.Context
 import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.frost819.newbv.app.network.RemoteInputServer
 import dev.frost819.newbv.app.network.RemoteInputSession
@@ -269,8 +271,8 @@ class AppRemoteController
 
 /** 只使用当前活动网络的IPv4地址，避免选中Wi-Fi Direct、失效网卡或回环地址。 */
 private fun localInputAddress(context: Context): String {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    val network = manager?.activeNetwork ?: error("No active network")
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network = manager.activeInputNetwork() ?: error("No active network")
     return manager
         .getLinkProperties(network)
         ?.linkAddresses
@@ -278,4 +280,15 @@ private fun localInputAddress(context: Context): String {
         ?.filterIsInstance<Inet4Address>()
         ?.firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
         ?.hostAddress ?: error("No local IPv4 address")
+}
+
+/** Android 5 只能按活动网络类型匹配。多个连接同类型时不猜测，避免把遥控服务绑定到其他网卡。 */
+@Suppress("DEPRECATION")
+internal fun ConnectivityManager.activeInputNetwork(): Network? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) return activeNetwork
+    val active = activeNetworkInfo?.takeIf { it.isConnected } ?: return null
+    return allNetworks.singleOrNull { network ->
+        val info = getNetworkInfo(network)
+        info != null && info.isConnected && info.type == active.type
+    }
 }

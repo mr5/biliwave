@@ -1,11 +1,19 @@
 package dev.frost819.newbv.player
 
 import android.content.Context
+import android.media.MediaCodecInfo.CodecProfileLevel
+import android.media.MediaCodecList
+import android.os.Build
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.RendererCapabilities
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * [ExoMediaPlayer] 真实流播放插桩测试。
  *
- * 使用本地 asset 视频（Sintel trailer，~4MB）验证完整播放生命周期：
+ * 使用本地 H.264 样片验证完整播放生命周期：
  * 加载 → 缓冲 → 就绪 → 播放 → 暂停 → seek → 停止 → 释放。
  *
  * 由于模拟器网络不稳定，使用 asset:// URI 绕过网络依赖。
@@ -36,9 +44,27 @@ class ExoMediaPlayerStreamTest {
     private lateinit var httpClient: OkHttpClient
 
     private companion object {
-        private const val TEST_VIDEO_URI = "asset:///test_video.mp4"
         private const val LATCH_TIMEOUT_SEC = 30L
     }
+
+    // Android 5 的部分解码器仅支持 Baseline，不能把不支持的 High Profile 样片当作输出故障。
+    // 高版本及支持原片的旧设备继续测试原片。仅插桩包内包含额外的 12 秒合成测试图。
+    private val testVideoUri by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M || supportsHighProfile()) {
+            "asset:///test_video.mp4"
+        } else {
+            "asset:///test_avc_baseline.mp4"
+        }
+    }
+
+    private fun supportsHighProfile(): Boolean =
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+            !codec.isEncoder &&
+                "video/avc" in codec.supportedTypes &&
+                codec.getCapabilitiesForType("video/avc").profileLevels.any {
+                    it.profile == CodecProfileLevel.AVCProfileHigh && it.level >= CodecProfileLevel.AVCLevel3
+                }
+        }
 
     private fun <T> runOnMain(block: () -> T): T {
         val result = arrayOfNulls<Any>(1)
@@ -139,7 +165,7 @@ class ExoMediaPlayerStreamTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent { BvVideoPlayer(videoPlayer = player, useTextureView = useTextureView) }
-                player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+                player.playUrl(videoUrl = testVideoUri, audioUrl = null)
                 player.prepare()
                 player.start()
             }
@@ -168,7 +194,7 @@ class ExoMediaPlayerStreamTest {
             player.setPlayerEventListener(
                 createTrackingListener(readyLatch, playLatch, errorRef = errorRef),
             )
-            player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+            player.playUrl(videoUrl = testVideoUri, audioUrl = null)
             player.prepare()
             player.start()
         }
@@ -184,6 +210,7 @@ class ExoMediaPlayerStreamTest {
     }
 
     @Test
+    @OptIn(UnstableApi::class)
     fun stream_playback_advances_position() {
         val readyLatch = CountDownLatch(1)
         val playLatch = CountDownLatch(1)
@@ -193,7 +220,7 @@ class ExoMediaPlayerStreamTest {
             player.setPlayerEventListener(
                 createTrackingListener(readyLatch, playLatch, errorRef = errorRef),
             )
-            player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+            player.playUrl(videoUrl = testVideoUri, audioUrl = null)
             player.prepare()
             player.start()
         }
@@ -203,8 +230,50 @@ class ExoMediaPlayerStreamTest {
 
         Thread.sleep(3000)
 
-        val position = runOnMain { player.currentPosition }
-        assertThat(position).isGreaterThan(0L)
+        runOnMainVoid {
+            val exo = requireNotNull(player.mPlayer)
+            assertThat(player.currentPosition).isGreaterThan(0L)
+            assertThat(exo.audioFormat?.sampleMimeType).isEqualTo(MimeTypes.AUDIO_AAC)
+            val counters = requireNotNull(exo.audioDecoderCounters)
+            counters.ensureUpdated()
+            assertThat(counters.renderedOutputBufferCount).isGreaterThan(0)
+            val needsFallback =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M &&
+                    MediaCodecSelector.DEFAULT
+                        .getDecoderInfos(MimeTypes.AUDIO_AAC, false, false)
+                        .firstOrNull()
+                        ?.name == "OMX.google.aac.decoder"
+            assertThat(player.audioRendererName)
+                .isEqualTo(if (needsFallback) "FfmpegAudioRenderer" else "MediaCodecAudioRenderer")
+        }
+    }
+
+    @Test
+    @OptIn(UnstableApi::class)
+    fun aacCompatibilityDoesNotReplaceOtherTracks() {
+        runOnMainVoid {
+            val exo = requireNotNull(player.mPlayer)
+            val renderers = (0 until exo.rendererCount).map { exo.getRenderer(it) }
+            assertThat(renderers.filter { it.trackType == C.TRACK_TYPE_VIDEO }.map { it.name })
+                .containsExactly("MediaCodecVideoRenderer")
+            val audio = renderers.filter { it.trackType == C.TRACK_TYPE_AUDIO }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                assertThat(audio.map { it.name }).containsExactly("MediaCodecAudioRenderer")
+            }
+            val mp3 = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_MPEG).build()
+            val encrypted =
+                Format
+                    .Builder()
+                    .setSampleMimeType(MimeTypes.AUDIO_AAC)
+                    .setCryptoType(C.CRYPTO_TYPE_FRAMEWORK)
+                    .build()
+            for (extension in audio.filter { it.name == "FfmpegAudioRenderer" }) {
+                for (format in listOf(mp3, encrypted)) {
+                    val support = extension.capabilities.supportsFormat(format)
+                    assertThat(RendererCapabilities.getFormatSupport(support)).isEqualTo(C.FORMAT_UNSUPPORTED_TYPE)
+                }
+            }
+        }
     }
 
     @Test
@@ -218,7 +287,7 @@ class ExoMediaPlayerStreamTest {
             player.setPlayerEventListener(
                 createTrackingListener(readyLatch, playLatch, pauseLatch, errorRef),
             )
-            player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+            player.playUrl(videoUrl = testVideoUri, audioUrl = null)
             player.prepare()
             player.start()
         }
@@ -242,7 +311,7 @@ class ExoMediaPlayerStreamTest {
             player.setPlayerEventListener(
                 createTrackingListener(readyLatch, errorRef = errorRef),
             )
-            player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+            player.playUrl(videoUrl = testVideoUri, audioUrl = null)
             player.prepare()
         }
 
@@ -269,7 +338,7 @@ class ExoMediaPlayerStreamTest {
             player.setPlayerEventListener(
                 createTrackingListener(readyLatch, playLatch, errorRef = errorRef),
             )
-            player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+            player.playUrl(videoUrl = testVideoUri, audioUrl = null)
             player.prepare()
             player.start()
         }
@@ -293,7 +362,7 @@ class ExoMediaPlayerStreamTest {
             player.setPlayerEventListener(
                 createTrackingListener(readyLatch, errorRef = errorRef),
             )
-            player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+            player.playUrl(videoUrl = testVideoUri, audioUrl = null)
             player.prepare()
         }
 

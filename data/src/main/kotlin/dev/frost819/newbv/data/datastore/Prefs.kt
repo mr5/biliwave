@@ -531,6 +531,12 @@ object Prefs {
     /** 缓存自动清空开关（关闭后不自动清理）。 */
     var cacheAutoClean by pref(PrefKeys.cacheAutoClean, true)
 
+    /** 仅控制自动检查，手动检查不受限制。 */
+    var autoCheckUpdate by pref(PrefKeys.autoCheckUpdate, true)
+
+    /** 上次自动检查成功的时间戳（毫秒）。 */
+    var lastUpdateCheck by pref(PrefKeys.lastUpdateCheck, 0L)
+
     /** 播放设置页及关联上次倍速的当前快照；所有字段在同一个缓存写锁下读取。 */
     fun playbackSettingsSnapshot(): PlaybackSettingsSnapshot =
         synchronized(writeLock) {

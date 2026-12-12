@@ -9,7 +9,9 @@ object AppConfiguration {
     const val applicationId = "io.github.mr5.biliwave"
     const val compileSdk = 36
 
-    const val minSdk = 23
+    // 共享模块按兼容版编译，主版在 app 和 player 中提高最低版本。
+    const val minSdk = 21
+    const val standardMinSdk = 23
     const val targetSdk = 36
 
     private const val major = 0

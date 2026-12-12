@@ -33,6 +33,12 @@ abstract class AbstractVideoPlayer {
         audioUrl: String? = null,
     )
 
+    /** 同一档位的点播地址按轨道排列，不支持备用地址的播放器只取首选。 */
+    open fun playWithBackups(
+        videoUrls: List<String>,
+        audioUrls: List<String>,
+    ) = playUrl(videoUrls.firstOrNull(), audioUrls.firstOrNull())
+
     /** 准备开始播放（加载流、初始化解码器） */
     abstract fun prepare()
 

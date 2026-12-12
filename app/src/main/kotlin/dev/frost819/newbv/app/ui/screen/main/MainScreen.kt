@@ -53,6 +53,7 @@ import dev.frost819.newbv.app.ui.component.RootBackToTopRegistry
 import dev.frost819.newbv.app.ui.component.rememberDoublePressExit
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.component.rememberTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.settings.HomeUpdatePrompt
 import dev.frost819.newbv.app.ui.component.user.UserPanel
 import dev.frost819.newbv.app.ui.navigation.PgcIndexRoute
 import dev.frost819.newbv.app.ui.screen.home.HomeContent
@@ -402,6 +403,7 @@ fun MainScreen(
                     }
                 }
             }
+            if (!showUserPanel) HomeUpdatePrompt()
             if (showUserPanel) {
                 val userPanelFocusRequester = remember { FocusRequester() }
                 LaunchedEffect(Unit) {

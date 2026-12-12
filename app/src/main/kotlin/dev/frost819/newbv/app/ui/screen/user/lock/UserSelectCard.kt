@@ -13,9 +13,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.data.db.entity.UserEntity
 
@@ -68,7 +70,7 @@ internal fun UserSelectCard(
                 style = MaterialTheme.typography.titleSmall,
             )
             if (user.lock.isNotBlank()) {
-                Text(text = "🔒", style = MaterialTheme.typography.labelSmall)
+                Icon(TvIcons.Lock, contentDescription = "账号已锁定", modifier = Modifier.size(14.dp))
             }
         }
     }

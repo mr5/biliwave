@@ -265,10 +265,10 @@ internal val MainSection.icon: ImageVector
             MainSection.Live -> TvIcons.Live
             MainSection.Popular -> TvIcons.Popular
             MainSection.Dynamics -> TvIcons.Dynamics
-            MainSection.Cinema -> TvIcons.Movies
+            MainSection.Cinema -> TvIcons.Cinema
             MainSection.Personal -> TvIcons.Personal
             MainSection.Search -> TvIcons.Search
-            MainSection.Anime -> TvIcons.Popular
+            MainSection.Anime -> TvIcons.Anime
             MainSection.FindMovies -> TvIcons.FindMovies
             MainSection.History -> TvIcons.History
             MainSection.WatchLater -> TvIcons.WatchLater

@@ -15,10 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ClearAll
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +55,7 @@ import androidx.tv.material3.Text
 import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.player.PlayerControlIcons
 import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuHeader
 import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuRow
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
@@ -73,9 +70,9 @@ enum class LivePlayerMenuNavItem(
     val displayName: String,
     val icon: ImageVector,
 ) {
-    Picture("画质", Icons.Outlined.Image),
-    Line("线路", Icons.Outlined.Wifi),
-    Danmaku("弹幕", Icons.Outlined.ClearAll),
+    Picture("画质", PlayerControlIcons.Quality),
+    Line("线路", PlayerControlIcons.Line),
+    Danmaku("弹幕", TvIcons.Danmaku),
     Information("简介", TvIcons.Info),
 }
 

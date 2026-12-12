@@ -24,9 +24,6 @@ if (signingPropertiesFile.exists()) {
     signingPropertiesFile.inputStream().use { signingProperties.load(it) }
 }
 
-// Explicit override keeps CI free of local-only font assets.
-val privateFontsOverride = providers.gradleProperty("privateFonts").orNull?.toBooleanStrict()
-
 android {
     namespace = AppConfiguration.appId
     compileSdk = AppConfiguration.compileSdk
@@ -48,15 +45,6 @@ android {
             "UPDATE_REPOSITORY",
             "\"${providers.gradleProperty("updateRepository").getOrElse("mr5/biliwave")}\"",
         )
-        buildConfigField(
-            "boolean",
-            "PRIVATE_RELEASE_REPOSITORY",
-            providers
-                .gradleProperty("privateReleaseRepository")
-                .getOrElse("true")
-                .toBooleanStrict()
-                .toString(),
-        )
         applicationId = AppConfiguration.applicationId
         minSdk = AppConfiguration.minSdk
         targetSdk = AppConfiguration.targetSdk
@@ -75,9 +63,21 @@ android {
         )
     }
 
+    flavorDimensions += "platform"
+    productFlavors {
+        create("standard") {
+            dimension = "platform"
+            minSdk = AppConfiguration.standardMinSdk
+            isDefault = true
+        }
+        create("legacy") {
+            dimension = "platform"
+            minSdk = AppConfiguration.minSdk
+        }
+    }
+
     buildTypes {
         release {
-            buildConfigField("boolean", "PRIVATE_FONTS", (privateFontsOverride ?: false).toString())
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -89,7 +89,6 @@ android {
             }
         }
         debug {
-            buildConfigField("boolean", "PRIVATE_FONTS", (privateFontsOverride ?: true).toString())
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
         }
@@ -97,10 +96,11 @@ android {
 
     androidComponents {
         onVariants { variant ->
+            val platform = if (variant.flavorName == "legacy") "-android5" else ""
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
                     output.outputFileName.set(
-                        "BiliWave_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.name}-${if (privateFontsOverride ?: (variant.buildType == "debug")) "apple" else "system"}-fonts.apk",
+                        "BiliWave_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.buildType}$platform-system-fonts.apk",
                     )
                 }
             }
@@ -108,7 +108,7 @@ android {
     }
 
     compileOptions {
-        // API 23–25 需要回补时间表的 LocalDate 和配对存储使用的 Map 默认方法。
+        // 旧系统需要回补时间表的 LocalDate 和配对存储使用的 Map 默认方法。
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

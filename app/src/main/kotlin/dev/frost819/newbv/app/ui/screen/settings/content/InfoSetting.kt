@@ -2,6 +2,7 @@ package dev.frost819.newbv.app.ui.screen.settings.content
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Point
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
@@ -77,8 +78,16 @@ fun InfoSetting(
                     } else {
                         windowManager?.defaultDisplay
                     }
-                val mode = checkNotNull(display).mode
-                Triple(mode.physicalWidth, mode.physicalHeight, mode.refreshRate)
+                checkNotNull(display)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val mode = display.mode
+                    Triple(mode.physicalWidth, mode.physicalHeight, mode.refreshRate)
+                } else {
+                    val size = Point()
+                    @Suppress("DEPRECATION")
+                    display.getRealSize(size)
+                    Triple(size.x, size.y, display.refreshRate)
+                }
             }.getOrNull()
         }
 

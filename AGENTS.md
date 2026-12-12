@@ -32,7 +32,7 @@ new BV 是基于 [BV](https://github.com/aaa1115910/bv)（源码在 `bv/` 目录
 | 仅 Media3 播放器 | 不接入 VLC，播放器抽象支持 VOD + Live |
 | 代理功能完全删除 | 不引入任何代理/ProxyArea/Ali CDN 逻辑 |
 | 无 Firebase | 崩溃监控用本地 + 可选自建上报 |
-| minSdk 23 | 最低 Android 6.0，较新 API 按版本与设备能力判断，保留高版本原有体验 |
+| minSdk | 主版 standard 为 23，兼容版 legacy 和共享模块为 21。较新 API 按版本与设备能力判断，保留高版本原有体验 |
 | Kotlin 2.4.10 / KSP 2.3.10 / Java 17 | 版本锁定，不擅自升级 |
 
 ### 1.4 模块结构
@@ -84,7 +84,7 @@ export JAVA_HOME="/path/to/jdk-17"
 # 方式 1：环境变量（推荐，不影响提交的配置文件）
 export https_proxy=http://127.0.0.1:7890
 export http_proxy=http://127.0.0.1:7890
-./gradlew assembleDebug
+./gradlew :app:assembleStandardDebug  # Android 5 使用 :app:assembleLegacyDebug
 
 # 方式 2：用户级 Gradle 配置（~/.gradle/gradle.properties，不提交到项目）
 # systemProp.https.proxyHost=127.0.0.1
@@ -97,18 +97,18 @@ export http_proxy=http://127.0.0.1:7890
 
 ```bash
 # 构建
-./gradlew assembleDebug
+./gradlew :app:assembleStandardDebug  # Android 5 使用 :app:assembleLegacyDebug
 
 # 运行所有单元测试
 ./gradlew test
 
 # 运行指定模块测试
 ./gradlew :bili-api:test
-./gradlew :app:testDebugUnitTest
+./gradlew :app:testStandardDebugUnitTest :app:testLegacyDebugUnitTest
 
 # 运行插桩测试（需连接设备/模拟器）
 ./gradlew connectedAndroidTest
-./gradlew :app:connectedDebugAndroidTest
+./gradlew :app:connectedStandardDebugAndroidTest  # Android 5 使用 :app:connectedLegacyDebugAndroidTest
 
 # 生成测试覆盖率报告（JaCoCo）
 ./gradlew test jacocoAggregatedReport                    # 聚合所有模块

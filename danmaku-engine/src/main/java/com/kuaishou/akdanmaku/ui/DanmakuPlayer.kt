@@ -261,6 +261,11 @@ class DanmakuPlayer(
         engine.seekTo(max(positionMs, 0L))
     }
 
+    /** 在内存紧张时释放空闲弹幕位图，保留屏幕上正在显示的弹幕。 */
+    fun trimIdleCaches() {
+        engine.context.cacheManager.trimIdleCaches()
+    }
+
     fun getCurrentTimeMs(): Long = engine.getCurrentTimeMs()
 
     fun updatePlaySpeed(speed: Float) {

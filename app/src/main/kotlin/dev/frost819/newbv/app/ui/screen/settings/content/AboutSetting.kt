@@ -1,7 +1,6 @@
 package dev.frost819.newbv.app.ui.screen.settings.content
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -9,54 +8,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.tv.material3.Text
 import dev.frost819.newbv.BuildConfig
-import dev.frost819.newbv.app.network.GithubApi
 import dev.frost819.newbv.app.ui.component.settings.SettingListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
+import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.UpdateDialog
-import dev.frost819.newbv.core.log.Loggers
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import dev.frost819.newbv.data.datastore.Prefs
 
 /**
  * 关于页。
  *
- * 显示当前版本号、最新版本号，按钮打开更新弹窗。
+ * 显示当前版本，管理自动检查并手动获取稳定版。
  */
 @Composable
 fun AboutSetting(modifier: Modifier = Modifier) {
-    val logger = Loggers.get("AboutSetting")
-
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var latestVersionName by remember { mutableStateOf("Loading...") }
-
-    LaunchedEffect(Unit) {
-        if (BuildConfig.PRIVATE_RELEASE_REPOSITORY) return@LaunchedEffect
-        launch(Dispatchers.IO) {
-            runCatching {
-                latestVersionName = GithubApi.getLatestBuild().versionLabel
-                logger.info { "Find latest version $latestVersionName" }
-            }.onFailure {
-                logger.error(it) { "Failed to get latest version" }
-                latestVersionName = "Error"
-            }
-        }
-    }
+    var automatic by remember { mutableStateOf(Prefs.autoCheckUpdate) }
 
     SettingsColumn(modifier) {
         SettingSectionTitle("版本信息")
         Text(text = "当前版本：${BuildConfig.VERSION_NAME}")
-        if (!BuildConfig.PRIVATE_RELEASE_REPOSITORY) {
-            Text(text = "最新版本：$latestVersionName")
+        if (!BuildConfig.DEBUG) {
+            SettingSwitchListItem(
+                title = "自动检查更新",
+                supportText = "每天在首页检查一次稳定版，确认后才下载",
+                checked = automatic,
+                onCheckedChange = {
+                    Prefs.autoCheckUpdate = it
+                    automatic = it
+                },
+            )
         }
         SettingListItem(
             title = "检查更新",
-            supportText =
-                if (BuildConfig.PRIVATE_RELEASE_REPOSITORY) {
-                    "在 GitHub Releases 查看更新（需登录仓库账号）"
-                } else {
-                    "查看发布说明和可用更新"
-                },
+            supportText = "从 GitHub Releases 获取最新稳定版",
             onClick = { showUpdateDialog = true },
         )
     }

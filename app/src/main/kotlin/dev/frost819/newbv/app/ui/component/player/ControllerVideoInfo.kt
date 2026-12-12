@@ -187,7 +187,7 @@ fun ControllerVideoInfo(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(TvIcons.Account, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color.White)
+                Icon(TvIcons.Watching, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color.White)
                 Text("${onlineWatching}人正在看", style = MaterialTheme.typography.bodySmall, color = Color.White)
             }
         }
@@ -317,11 +317,11 @@ fun ControllerVideoInfoTop(
                 }
                 if (playCount.isNotBlank() || commentCount.isNotBlank() || publishDate.isNotBlank()) {
                     if (authorName.isNotBlank()) MetadataText("│")
-                    if (playCount.isNotBlank()) MetadataItem(TvIcons.Live, playCount)
+                    if (playCount.isNotBlank()) MetadataItem(TvIcons.PlayCount, playCount)
                     if (commentCount.isNotBlank()) MetadataItem(TvIcons.Comments, commentCount)
                     if (publishDate.isNotBlank()) MetadataItem(TvIcons.Calendar, publishDate)
                 }
-                if (onlineWatching.isNotBlank()) MetadataItem(TvIcons.Account, "${onlineWatching}人正在看")
+                if (onlineWatching.isNotBlank()) MetadataItem(TvIcons.Watching, "${onlineWatching}人正在看")
             }
         }
         if (showClock) Clock(hour = clock.first, minute = clock.second)
@@ -450,24 +450,25 @@ fun ControllerVideoInfoBottom(
     }
     val icons =
         listOf(
-            ControllerIcon(PlayerControlIcons.Danmaku, "弹幕设置", { openCategory(VideoPlayerMenuNavItem.Danmaku) }),
+            ControllerIcon(TvIcons.Danmaku, "弹幕设置", { openCategory(VideoPlayerMenuNavItem.Danmaku) }),
             ControllerIcon(PlayerControlIcons.Speed, "倍速设置", { openCategory(VideoPlayerMenuNavItem.PlaySpeed) }),
             ControllerIcon(PlayerControlIcons.Quality, "画质设置", { openCategory(VideoPlayerMenuNavItem.Picture) }),
-            ControllerIcon(PlayerControlIcons.Subtitle, "字幕设置", { openCategory(VideoPlayerMenuNavItem.ClosedCaption) }),
-            ControllerIcon(PlayerControlIcons.Display, "调试设置", { (onShowDebugSettings ?: onShowSettings)() }),
+            ControllerIcon(TvIcons.Subtitle, "字幕设置", { openCategory(VideoPlayerMenuNavItem.ClosedCaption) }),
+            ControllerIcon(PlayerControlIcons.Debug, "调试设置", { (onShowDebugSettings ?: onShowSettings)() }),
             ControllerIcon(PlayerControlIcons.Audio, "音轨设置", { openPicture(VideoPlayerPictureMenuItem.Audio) }),
         )
     val extraActions =
         buildList {
-            add(ControllerIcon(TvIcons.Play, "播放/暂停", onPlayPause))
-            add(ControllerIcon(TvIcons.Danmaku, "弹幕开关", onDanmakuSwitchChange, danmakuEnabled))
+            add(ControllerIcon(if (isPlaying) TvIcons.Pause else TvIcons.Play, "播放/暂停", onPlayPause))
+            val switchIcon = if (danmakuEnabled) TvIcons.Danmaku else TvIcons.DanmakuOff
+            add(ControllerIcon(switchIcon, "弹幕开关", onDanmakuSwitchChange, danmakuEnabled))
             if (!isPgc && !isCourse) {
                 add(ControllerIcon(TvIcons.Up, "up主页", onGoToUpPage))
-                add(ControllerIcon(TvIcons.Discover, "相关视频", onShowRelatedVideos))
+                add(ControllerIcon(TvIcons.Subscriptions, "相关视频", onShowRelatedVideos))
             }
-            add(ControllerIcon(TvIcons.Repeat, "循环播放", onToggleLoop, isLooping))
+            add(ControllerIcon(TvIcons.RepeatOne, "循环播放", onToggleLoop, isLooping))
             if (!isCourse) {
-                add(ControllerIcon(TvIcons.Like, "交互", onShowInteraction))
+                add(ControllerIcon(TvIcons.Interaction, "交互", onShowInteraction))
                 add(ControllerIcon(TvIcons.Comments, "评论", onShowComments))
             }
             add(ControllerIcon(TvIcons.Settings, "打开设置", onShowSettings))

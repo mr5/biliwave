@@ -5,12 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -31,6 +34,17 @@ import org.junit.runner.RunWith
 class PlayerGestureInteractionTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun seekTip_followsDragDirection() {
+        val state = mutableStateOf(GestureTipState(isActive = true, type = GestureTipType.Seek, value = -1000f))
+        composeRule.setContent { GestureTip(state.value) }
+
+        composeRule.onNodeWithText("快退").assertIsDisplayed()
+        composeRule.runOnIdle { state.value = state.value.copy(value = 1000f) }
+        composeRule.onNodeWithText("快进").assertIsDisplayed()
+        composeRule.onNodeWithText("快退").assertDoesNotExist()
+    }
 
     /** 触摸画面空白区域应触发一次交互回调。 */
     @Test

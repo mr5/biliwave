@@ -136,7 +136,7 @@ class MediaCodecVideoCapabilityProvider(
     }
 
     private fun displaySupportsDolbyVision(): Boolean {
-        // Android 6 无 HDR 查询接口，Android 7 可直接查询类型，Android 8 起保留 isHdr 检查。
+        // Android 7 以前无 HDR 查询接口，Android 7 可直接查询类型，Android 8 起保留 isHdr 检查。
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         val display =
             (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)

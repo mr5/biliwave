@@ -389,13 +389,14 @@ class VideoPlayRepository(
         aid: Long,
         cid: Long,
         preferApiType: ApiType,
+        deferImages: Boolean = false,
     ): VideoShot? {
         val videoShortResponse =
             when (preferApiType) {
                 ApiType.Web -> BiliHttpApi.getWebVideoShot(aid = aid, cid = cid)
                 ApiType.App -> BiliHttpApi.getAppVideoShot(aid = aid, cid = cid)
             }
-        val videoShot = VideoShot.fromVideoShot(videoShortResponse.getResponseData())
+        val videoShot = VideoShot.fromVideoShot(videoShortResponse.getResponseData(), deferImages)
         return videoShot
     }
 }

@@ -259,7 +259,8 @@ class TabConfigurationScreenTest {
                 true
             }.getOrDefault(false)
         }
-        rule.onNodeWithText("导航样式").performKeyInput { repeat(7) { pressKey(Key.DirectionDown) } }
+        // 从导航样式依次经过启动页和两个置顶 Tab，进入 Tab 配置。
+        rule.onNodeWithText("导航样式").performKeyInput { repeat(4) { pressKey(Key.DirectionDown) } }
         rule.waitForIdle()
         focus("settings_tab_configuration")
         press("settings_tab_configuration", Key.DirectionCenter)

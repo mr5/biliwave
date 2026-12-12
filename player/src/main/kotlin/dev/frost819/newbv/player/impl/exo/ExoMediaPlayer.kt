@@ -1,6 +1,7 @@
 package dev.frost819.newbv.player.impl.exo
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -12,7 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderCounters
-import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -30,6 +31,8 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.OutputFrameRateTracker
+import dev.frost819.newbv.player.PlaybackMemoryBudget
+import dev.frost819.newbv.player.PlaybackPlatform
 import dev.frost819.newbv.player.VideoPlayerOptions
 import dev.frost819.newbv.player.formatMinSec
 import okhttp3.OkHttpClient
@@ -44,7 +47,7 @@ import java.util.Locale
  * - DASH 视频流（视频+音频分离，使用 [MergingMediaSource] 合并）
  * - HLS / FLV 直播流（使用 [ProgressiveMediaSource]）
  * - 软件解码 / 硬件解码切换
- * - FFmpeg 音频渲染器（需配合 ffmpegDecoder 库）
+ * - Android 5 的 AAC 兼容解码和可选 FFmpeg 音频后备
  *
  * @param context Android Context
  * @param options 播放器配置
@@ -89,13 +92,16 @@ class ExoMediaPlayer(
     private var behindLiveWindowRecoverCount = 0
     private var behindLiveWindowLastRecoverAtMs = 0L
 
-    private val httpDataSourceFactory =
-        OkHttpDataSource.Factory(httpClient).apply {
-            options.userAgent?.let { setUserAgent(it) }
-            options.referer?.let { setDefaultRequestProperties(mapOf("referer" to it)) }
-        }
+    private fun mediaDataSource(client: OkHttpClient): DefaultDataSource.Factory {
+        val factory =
+            OkHttpDataSource.Factory(client).apply {
+                options.userAgent?.let { setUserAgent(it) }
+                options.referer?.let { setDefaultRequestProperties(mapOf("referer" to it)) }
+            }
+        return DefaultDataSource.Factory(context, factory)
+    }
 
-    private val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+    private val dataSourceFactory = mediaDataSource(httpClient)
 
     init {
         initPlayer()
@@ -103,13 +109,7 @@ class ExoMediaPlayer(
 
     override fun initPlayer() {
         val renderersFactory =
-            DefaultRenderersFactory(context).apply {
-                setExtensionRendererMode(
-                    when (options.enableFfmpegAudioRenderer) {
-                        true -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-                        false -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
-                    },
-                )
+            PlaybackPlatform.renderers(context, options.enableFfmpegAudioRenderer).apply {
                 if (options.enableSoftwareVideoDecoder) {
                     // 强制软件解码：只选择 OMX.google.* / c2.android.* 开头的解码器
                     setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
@@ -134,7 +134,17 @@ class ExoMediaPlayer(
             ExoPlayer
                 .Builder(context)
                 .setRenderersFactory(renderersFactory)
-                .setSeekForwardIncrementMs(1000 * 10)
+                .apply {
+                    PlaybackMemoryBudget.current?.bufferBytes?.let { bytes ->
+                        setLoadControl(
+                            DefaultLoadControl
+                                .Builder()
+                                .setTargetBufferBytes(bytes)
+                                .setPrioritizeTimeOverSizeThresholds(false)
+                                .build(),
+                        )
+                    }
+                }.setSeekForwardIncrementMs(1000 * 10)
                 .setSeekBackIncrementMs(1000 * 5)
                 .build()
 
@@ -189,11 +199,23 @@ class ExoMediaPlayer(
     override fun playUrl(
         videoUrl: String?,
         audioUrl: String?,
+    ) = setSources(videoUrl, audioUrl)
+
+    override fun playWithBackups(
+        videoUrls: List<String>,
+        audioUrls: List<String>,
+    ) = setSources(videoUrls.firstOrNull(), audioUrls.firstOrNull(), videoUrls, audioUrls)
+
+    private fun setSources(
+        videoUrl: String?,
+        audioUrl: String?,
+        videoUrls: List<String> = emptyList(),
+        audioUrls: List<String> = emptyList(),
     ) {
         outputFrameRate.reset()
         streamProtocol = resolveStreamProtocol(videoUrl, audioUrl)
-        val videoMediaSource = videoUrl?.let { createMediaSource(it) }
-        val audioMediaSource = audioUrl?.let { createMediaSource(it) }
+        val videoMediaSource = videoUrl?.let { createMediaSource(it, videoUrls) }
+        val audioMediaSource = audioUrl?.let { createMediaSource(it, audioUrls) }
 
         val mediaSources = listOfNotNull(videoMediaSource, audioMediaSource)
         mMediaSource =
@@ -235,7 +257,10 @@ class ExoMediaPlayer(
      * 因此对 `.m3u8` URL 使用 [HlsMediaSource] 并通过自定义 [HlsPlaylistParserFactory]
      * 剥离该标签；其余格式（DASH / FLV / progressive）走 [DefaultMediaSourceFactory]。
      */
-    private fun createMediaSource(url: String): MediaSource {
+    private fun createMediaSource(
+        url: String,
+        candidates: List<String>,
+    ): MediaSource {
         val isHls =
             url
                 .substringBefore('?')
@@ -248,7 +273,14 @@ class ExoMediaPlayer(
                 .setPlaylistParserFactory(ExtXStartStrippingHlsPlaylistParserFactory())
                 .createMediaSource(MediaItem.fromUri(url))
         } else {
-            DefaultMediaSourceFactory(dataSourceFactory)
+            val factory =
+                if (candidates.size > 1 && Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                    // newBuilder 共享连接池和调度器，不在全局客户端中保存播放地址。
+                    mediaDataSource(PlaybackPlatform.trackClient(httpClient, candidates))
+                } else {
+                    dataSourceFactory
+                }
+            DefaultMediaSourceFactory(factory)
                 .createMediaSource(MediaItem.fromUri(url))
         }
     }
@@ -316,6 +348,9 @@ class ExoMediaPlayer(
         get() = 0L
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        if (android.os.Build.VERSION.SDK_INT < 23) {
+            Log.i("BiliWaveVideo", "state=$playbackState positionMs=$currentPosition")
+        }
         when (playbackState) {
             Player.STATE_IDLE -> {}
             Player.STATE_BUFFERING -> mPlayerEventListener?.onBuffering()

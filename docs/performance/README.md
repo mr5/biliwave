@@ -40,7 +40,7 @@
 
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
-./gradlew --offline :app:assembleDebug :app:assembleDebugAndroidTest
+./gradlew --offline :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
 python3 scripts/record_ui_performance.py \
   --serial emulator-5554 \
   --label before \
@@ -81,7 +81,7 @@ UI 帧记录使用 Android 10 `dumpsys gfxinfo ... framestats`，与模拟器 `W
 ```bash
 python3 scripts/record_tv_ui_performance.py \
   --serial 192.168.2.203:5555 --label before-release \
-  --apk /path/to/installed-apple-fonts-release.apk \
+  --apk /path/to/installed-system-fonts-release.apk \
   --expected-authors 2 \
   --output docs/performance/runs/YYYY-MM-DD-tv/before
 ```

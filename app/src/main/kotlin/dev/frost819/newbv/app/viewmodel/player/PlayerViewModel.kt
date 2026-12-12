@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.viewmodel.player
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -1405,7 +1406,7 @@ class PlayerViewModel
                     val currentPosition = player.currentPosition
                     val mediaUrls = resolveMediaUrls(new.qualityId, new.videoCodec, new.audio)
                     if (mediaUrls != null) {
-                        player.playUrl(mediaUrls.videoUrl, mediaUrls.audioUrl)
+                        mediaUrls.playOn(player)
                         player.prepare()
                         if (currentPosition > 0) player.seekTo(currentPosition)
                         player.start()
@@ -1467,7 +1468,7 @@ class PlayerViewModel
                 )
             }
             player.pause()
-            player.playUrl(urls.videoUrl, urls.audioUrl)
+            urls.playOn(player)
             player.prepare()
             if (position > 0) player.seekTo(position)
             player.start()
@@ -1766,11 +1767,10 @@ class PlayerViewModel
                 }
             cdnFallbackIndex = 0
 
-            val videoUrl = videoCdnCandidates.firstOrNull() ?: return null
-            val audioUrl = audioCdnCandidates.firstOrNull()
+            if (videoCdnCandidates.isEmpty()) return null
 
             _uiState.update { it.copy(videoHeight = foundVideo.height, videoWidth = foundVideo.width) }
-            return MediaUrls(videoUrl, audioUrl)
+            return MediaUrls(videoCdnCandidates, audioCdnCandidates)
         }
 
         private fun executePlayback(mediaUrls: MediaUrls) {
@@ -1779,7 +1779,7 @@ class PlayerViewModel
                     logger.error { "VideoPlayer is not initialized!" }
                     return
                 }
-            player.playUrl(mediaUrls.videoUrl, mediaUrls.audioUrl)
+            mediaUrls.playOn(player)
             player.prepare()
             player.start()
             isResourceSwitchPending = false
@@ -1790,6 +1790,7 @@ class PlayerViewModel
             runCatching {
                 val shot =
                     videoPlayRepository.getVideoShot(
+                        deferImages = Build.VERSION.SDK_INT in 21..22,
                         aid = state.aid,
                         cid = state.cid,
                         preferApiType = getApiType(),
@@ -2188,9 +2189,17 @@ class PlayerViewModel
         )
 
         private data class MediaUrls(
-            val videoUrl: String,
-            val audioUrl: String?,
-        )
+            val video: List<String>,
+            val audio: List<String>,
+        ) {
+            fun playOn(player: AbstractVideoPlayer) {
+                if (Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M) {
+                    player.playWithBackups(video, audio)
+                } else {
+                    player.playUrl(video.first(), audio.firstOrNull())
+                }
+            }
+        }
 
         override fun onCleared() {
             super.onCleared()

@@ -14,6 +14,7 @@ import com.kuaishou.akdanmaku.render.SimpleRenderer
 import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
+import dev.frost819.newbv.app.util.LegacyPlaybackCaches
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.danmaku.DanmakuMask
 import dev.frost819.newbv.biliapi.entity.danmaku.DanmakuMeta
@@ -24,6 +25,7 @@ import dev.frost819.newbv.danmaku.config.DanmakuMaskStatus
 import dev.frost819.newbv.danmaku.config.DanmakuState
 import dev.frost819.newbv.data.datastore.DanmakuPreferences
 import dev.frost819.newbv.data.datastore.Prefs
+import dev.frost819.newbv.player.PlaybackMemoryBudget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,6 +102,7 @@ class DanmakuViewModel
 
         /** 蒙版请求独立于弹幕数据；取消、代际与资源身份共同隔离旧结果。 */
         private var maskFetchJob: Job? = null
+        private var maskOnDemand = false
         private var maskGeneration = 0L
         private var maskAid = 0L
         private var maskCid = 0L
@@ -143,7 +146,10 @@ class DanmakuViewModel
         fun init() {
             invalidateMaskRequest()
             danmakuPlayer?.release()
-            danmakuPlayer = DanmakuPlayer(SimpleRenderer())
+            danmakuPlayer =
+                DanmakuPlayer(SimpleRenderer()).also {
+                    if (android.os.Build.VERSION.SDK_INT in 21..22) LegacyPlaybackCaches.track(it)
+                }
             restorePreferences()
         }
 
@@ -404,18 +410,23 @@ class DanmakuViewModel
          *
          * @param aid 视频 AV 号
          * @param cid 视频 CID
+         * @param onDemand 小堆设备仅在开启防遮挡时下载并保留蒙版。
          */
         fun loadDanmakuMask(
             aid: Long,
             cid: Long,
+            onDemand: Boolean = PlaybackMemoryBudget.current != null,
         ) {
             invalidateMaskRequest()
+            maskOnDemand = onDemand
             maskAid = aid
             maskCid = cid
             if (aid <= 0L || cid <= 0L) {
                 _danmakuState.update { it.copy(maskStatus = DanmakuMaskStatus.Unavailable) }
                 return
             }
+            // 保留当前视频身份，开关打开时再请求；关闭时也走上面的取消和清理流程。
+            if (onDemand && !_danmakuState.value.maskEnabled) return
             val generation = maskGeneration
             _danmakuState.update { it.copy(maskStatus = DanmakuMaskStatus.Loading) }
             maskFetchJob =
@@ -514,7 +525,7 @@ class DanmakuViewModel
          */
         fun updateDanmakuState(action: DanmakuSettingAction) {
             if (action == DanmakuSettingAction.RetryMask) {
-                if (maskAid > 0L && maskCid > 0L) loadDanmakuMask(maskAid, maskCid)
+                if (maskAid > 0L && maskCid > 0L) loadDanmakuMask(maskAid, maskCid, maskOnDemand)
                 return
             }
             val old = _danmakuState.value
@@ -568,6 +579,7 @@ class DanmakuViewModel
             }
             if (new.maskEnabled != old.maskEnabled) {
                 Prefs.defaultDanmakuMask = new.maskEnabled
+                if (maskOnDemand && maskAid > 0L && maskCid > 0L) loadDanmakuMask(maskAid, maskCid, onDemand = true)
             }
             if (new.bold != old.bold || new.allowOverlap != old.allowOverlap) {
                 // 引擎按 config 差异刷新字形缓存或碰撞轨道，不重建播放器或改变时钟。

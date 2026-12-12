@@ -96,6 +96,12 @@ def main() -> None:
         if summary:
             lines.extend([summary, ""])
 
+    lines.extend([
+        "Android 5.0 和 5.1 请下载文件名含 `-android5-` 的兼容版。"
+        "Android 6 及以上请下载不含 `-android5-` 的主版。",
+        "",
+    ])
+
     if subjects:
         grouped = _group_commits(subjects)
         lines.extend(["<details>", "<summary>全部提交</summary>", ""])

@@ -4,6 +4,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
 import android.util.Range
+import androidx.annotation.RequiresApi
 import androidx.core.util.toRange
 
 /**
@@ -197,6 +198,7 @@ private fun MediaCodecInfo.getSupportedFrameRates(): List<SupportedFrameRate> =
         )
     }
 
+@RequiresApi(Build.VERSION_CODES.M)
 private fun MediaCodecInfo.getAchievableFrameRates(): List<SupportedFrameRate> =
     resolutions.map { (width, height) ->
         val frameRates =

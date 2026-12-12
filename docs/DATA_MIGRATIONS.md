@@ -39,8 +39,12 @@
 ## 验证与发布
 
 - `:data:testDebugUnitTest`：设置迁移、原有偏好回归、当前数据库基线与未知版本保护。
-- `:app:testDebugUnitTest --tests '*RemotePairingStoreTest' --tests '*RemoteInputServerTest' --tests '*BackupRulesTest'`：配对持久化、授权服务及两代备份规则。
+- `:app:testStandardDebugUnitTest --tests '*RemotePairingStoreTest' --tests '*RemoteInputServerTest' --tests '*BackupRulesTest'`：配对持久化、授权服务及两代备份规则。
 - CI固定运行迁移、弹幕兼容、数据库、配对与备份检查后才构建发布包。
 - 真机覆盖升级必须保持包名与签名，不卸载、不清数据、不自动恢复默认；Debug并排安装使用独立设置和登录状态。
 
 实现依据：[DataStore原子更新](https://developer.android.com/topic/libraries/architecture/datastore)、[Room数据库迁移](https://developer.android.com/training/data-storage/room/migrating-db-versions)、[Android备份规则](https://developer.android.com/identity/data/autobackup)。
+
+## 稳定版更新检查
+
+在原 DataStore 中添加 `auto_check_update`（布尔，默认开启）和 `last_update_check`（长整数，毫秒，默认 0）。只增加可缺省字段，无需更改数据库或迁移已有偏好。正式版每天最多成功自动检查一次，手动检查不受该时间戳限制。历史 BiliWave 字体变体可由同包名、同签名的后续系统字体包覆盖。

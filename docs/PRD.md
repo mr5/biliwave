@@ -37,7 +37,7 @@
 | 代理功能 | **完全删除**所有代理相关功能 |
 | 崩溃监控 | 本地为主 + 可选自建上报（移除 Firebase Crashlytics） |
 | 诊断日志 | Core Logger 输出 Logcat，崩溃/手动日志由 Ktor 网页端查看 |
-| minSdk | 23（Android 6.0+） |
+| minSdk | 主版 23（Android 6+），兼容版 21（Android 5.0、5.1） |
 | Kotlin / KSP / Java | 2.4.10 / 2.3.10 / 17 |
 | AGP / Gradle | 9.1.1 / 9.3.1 |
 | compileSdk / targetSdk | 36 / 36 |
@@ -135,7 +135,7 @@ BV 是一款基于 Jetpack Compose 开发的哔哩哔哩第三方 Android TV 应
 | KSP | 2.3.10 | Kotlin Symbol Processing（适配 Kotlin 2.4 + AGP 9） |
 | Java (JDK) | 17 | AGP 9 最低要求 |
 | compileSdk | 36 | Android 16 Baklava |
-| minSdk | 23 | Android 6.0+，保留高版本原有能力 |
+| minSdk | 主版 23，兼容版 21 | 仅兼容版引入 Conscrypt 和 FFmpeg 音频扩展 |
 | targetSdk | 36 | 最新 |
 
 #### 2.1.2 核心依赖
@@ -156,7 +156,7 @@ BV 是一款基于 Jetpack Compose 开发的哔哩哔哩第三方 Android TV 应
 | akdanmaku | 1.0.4 | 弹幕渲染 | 同原版（Frost819 fork） |
 | kotlinx.serialization | 1.8.1 | JSON 序列化 | 同原版 |
 | kotlinx.coroutines | 1.10.2 | 协程 | 同原版 |
-| qrcode-kotlin | 3.3.0 | 二维码生成（minSDK 23 以下限制） | 同原版 |
+| qrcode-kotlin | 3.3.0 | 二维码生成（最低 API 21） | 同原版 |
 | protobuf | 4.31.0 | protobuf 运行时 | 同原版 |
 | Lottie | 6.6.6 | 动画 | 同原版 |
 
@@ -548,7 +548,7 @@ CDN 选择 [简化]:
 **解码模式**：
 - 硬件解码（默认）：使用设备 MediaCodec 硬件解码器
 - 软件视频解码（可选）：过滤到 `OMX.google.*` / `c2.android.*` 软件解码器
-- FFmpeg 音频解码（可选）：通过 `EXTENSION_RENDERER_MODE_ON` 启用 FFmpeg 音频渲染器（支持 flac/mp3/aac/ac3/eac3）
+- Android 5.0 和 5.1 首选 `OMX.google.aac.decoder` 时，普通未加密 AAC 优先由 FFmpeg 解码，保留厂商首选解码器。Android 6 起默认使用原生 Media3 播放路径。兼容版中用户单独开启的 FFmpeg 音频扩展作为后备，不注册实验性视频渲染器。
 
 ---
 
@@ -1231,6 +1231,7 @@ VideoPlayerScreen
 - 过滤 `.szbdyd.com` URL
 - 过滤纯 IP URL
 - 选首个有效 URL
+- Android 5.0 和 5.1 的点播在连接失败或收到部分临时错误状态时，可在同一轨道的 HTTPS 候选中重试。音视频相互独立，沿用原画质、编码和 Range。自动选源开关控制主动测速排序，关闭时仍能在连接失败后尝试备用地址。Android 6 及以上保留原有逻辑。
 
 **直播流 [新增]**：直接使用直播 API 返回的流地址，无 CDN 选择
 
@@ -1956,9 +1957,9 @@ CompositionLocalProvider(LocalInteractionTracker provides tracker) {
 
 #### 5.3.1 Android 版本兼容
 
-- minSdk 23（Android 6.0+），compileSdk 和 targetSdk 保持 36
+- 主版 minSdk 23，兼容版 minSdk 21，compileSdk 和 targetSdk 保持 36
 - 使用 `androidx.core` 兼容包处理版本差异
-- Android 6.0 无标准 HDR 查询接口，Android 7 按显示器支持的类型判断，Android 8 及以上保留原有 HDR 检测
+- Android 5 和 6 无标准 HDR 查询接口，Android 7 按显示器支持的类型判断，Android 8 及以上保留原有 HDR 检测
 - 编解码能力检测，不支持 H.265/AV1 的设备自动降级 H.264
 
 #### 5.3.2 分辨率适配
