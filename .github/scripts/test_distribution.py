@@ -47,6 +47,19 @@ class NoticeTest(unittest.TestCase):
 
 
 class ReleaseBodyTest(unittest.TestCase):
+    def test_update_dialog_shows_summary_before_download_instructions(self):
+        tag = 'v0.1.12'
+        summary = (ROOT / '.github/release-notes' / f'{tag}.md').read_text(encoding='utf-8').strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'body.md'
+            with patch.dict(os.environ, GITHUB_REF_NAME=tag, GITHUB_REPOSITORY='sample/project'), \
+                    patch.object(generate_release_body, '_previous_tag', return_value='v0.1.11'), \
+                    patch.object(generate_release_body, '_git', return_value='feat: 优化影视页'), \
+                    patch('sys.argv', ['generate_release_body.py', str(out)]):
+                generate_release_body.main()
+            body = out.read_text(encoding='utf-8')
+        self.assertTrue(body.startswith(summary + '\n\n## 下载安装包'))
+
     def test_source_links_follow_the_release_even_without_manual_notes(self):
         tag = 'v99.88.77'
         repo = 'sample/project'

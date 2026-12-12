@@ -106,7 +106,8 @@ def main() -> None:
         with open(notes_path, encoding="utf-8") as handle:
             summary = handle.read().strip()
         if summary:
-            lines.extend([summary, ""])
+            # 电视端的更新弹窗只展示正文开头几行，优先显示本版改动。
+            lines[:0] = [summary, ""]
 
     lines.extend([
         f"[本版源代码]({source}) · [构建方法]({files}/docs/DEVELOPMENT.md) · "
