@@ -108,6 +108,8 @@ android {
     }
 
     compileOptions {
+        // API 23–25 需要回补时间表的 LocalDate 和配对存储使用的 Map 默认方法。
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -135,6 +137,8 @@ ksp {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+
     // === Project modules ===
     implementation(project(":bili-api"))
     implementation(project(":bili-subtitle"))

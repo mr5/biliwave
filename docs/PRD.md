@@ -37,7 +37,7 @@
 | 代理功能 | **完全删除**所有代理相关功能 |
 | 崩溃监控 | 本地为主 + 可选自建上报（移除 Firebase Crashlytics） |
 | 诊断日志 | Core Logger 输出 Logcat，崩溃/手动日志由 Ktor 网页端查看 |
-| minSdk | 28（Android 9+，2026-10-23 用户指定本分支最低目标版本） |
+| minSdk | 23（Android 6.0+） |
 | Kotlin / KSP / Java | 2.4.10 / 2.3.10 / 17 |
 | AGP / Gradle | 9.1.1 / 9.3.1 |
 | compileSdk / targetSdk | 36 / 36 |
@@ -135,7 +135,7 @@ BV 是一款基于 Jetpack Compose 开发的哔哩哔哩第三方 Android TV 应
 | KSP | 2.3.10 | Kotlin Symbol Processing（适配 Kotlin 2.4 + AGP 9） |
 | Java (JDK) | 17 | AGP 9 最低要求 |
 | compileSdk | 36 | Android 16 Baklava |
-| minSdk | 28 | Android 9+，按本分支用户要求；高 API 能力仍须兼容 |
+| minSdk | 23 | Android 6.0+，保留高版本原有能力 |
 | targetSdk | 36 | 最新 |
 
 #### 2.1.2 核心依赖
@@ -1956,9 +1956,9 @@ CompositionLocalProvider(LocalInteractionTracker provides tracker) {
 
 #### 5.3.1 Android 版本兼容
 
-- minSdk 21（Android 5.0+），与原版一致
+- minSdk 23（Android 6.0+），compileSdk 和 targetSdk 保持 36
 - 使用 `androidx.core` 兼容包处理版本差异
-- Android 6.0 以下字体降级（原版逻辑保留）
+- Android 6.0 无标准 HDR 查询接口，Android 7 按显示器支持的类型判断，Android 8 及以上保留原有 HDR 检测
 - 编解码能力检测，不支持 H.265/AV1 的设备自动降级 H.264
 
 #### 5.3.2 分辨率适配

@@ -1,6 +1,12 @@
 package dev.frost819.newbv.player
 
 import android.content.Context
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -118,6 +124,37 @@ class ExoMediaPlayerStreamTest {
     fun teardown() {
         runOnMainVoid {
             if (this::player.isInitialized) player.release()
+        }
+    }
+
+    @Test
+    fun stream_renders_frames_on_default_surface() = verifyVideoOutput(useTextureView = false)
+
+    @Test
+    fun stream_renders_frames_on_compatible_texture() = verifyVideoOutput(useTextureView = true)
+
+    // 无 Surface 时播放进度也会前进，必须验证应用实际绑定的输出持续收到视频帧。
+    @OptIn(UnstableApi::class)
+    private fun verifyVideoOutput(useTextureView: Boolean) {
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent { BvVideoPlayer(videoPlayer = player, useTextureView = useTextureView) }
+                player.playUrl(videoUrl = TEST_VIDEO_URI, audioUrl = null)
+                player.prepare()
+                player.start()
+            }
+            val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(LATCH_TIMEOUT_SEC)
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val frames =
+                    runOnMain {
+                        val exo = requireNotNull(player.mPlayer)
+                        exo.playerError?.let { throw AssertionError("Video output failed", it) }
+                        exo.videoDecoderCounters?.apply { ensureUpdated() }?.renderedOutputBufferCount ?: 0
+                    }
+                if (frames >= 24) return
+                SystemClock.sleep(100)
+            }
+            throw AssertionError("Expected at least 24 rendered frames. ${runOnMain { player.debugInfo }}")
         }
     }
 

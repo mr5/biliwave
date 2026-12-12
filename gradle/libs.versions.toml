@@ -1,6 +1,7 @@
 [versions]
 # === Build tools ===
 agp = "9.1.1"
+desugar = "2.1.5"
 kotlin = "2.4.10"
 ksp = "2.3.10"
 protobuf-gradle = "0.9.5"
@@ -70,6 +71,8 @@ espresso = "3.5.1"
 leakcanary = "2.14"
 
 [libraries]
+desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
+
 # === AndroidX - Core ===
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "core-splashscreen" }

@@ -16,7 +16,7 @@
 
 </div>
 
-BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115910/bv](https://github.com/aaa1115910/bv)，使用 Jetpack Compose 开发，面向 Android 9+ 电视与盒子，兼容触屏操作。界面与交互逐步按个人使用习惯调整。当前私有仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。
+BiliWave 基于 [Frost819/newBV](https://github.com/Frost819/newBV) 与 [aaa1115910/bv](https://github.com/aaa1115910/bv)，使用 Jetpack Compose 开发，面向 Android 6.0+（API 23）电视与盒子，兼容触屏操作。界面与交互逐步按个人使用习惯调整。当前私有仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。
 
 ## 主要功能
 

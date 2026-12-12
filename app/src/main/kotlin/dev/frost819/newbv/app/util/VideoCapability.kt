@@ -2,6 +2,7 @@ package dev.frost819.newbv.app.util
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -135,11 +136,13 @@ class MediaCodecVideoCapabilityProvider(
     }
 
     private fun displaySupportsDolbyVision(): Boolean {
+        // Android 6 无 HDR 查询接口，Android 7 可直接查询类型，Android 8 起保留 isHdr 检查。
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         val display =
             (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
-                ?.getDisplay(Display.DEFAULT_DISPLAY)
-        return display?.isHdr == true &&
-            display.hdrCapabilities.supportedHdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)
+                ?.getDisplay(Display.DEFAULT_DISPLAY) ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !display.isHdr) return false
+        return display.hdrCapabilities.supportedHdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)
     }
 
     /**
