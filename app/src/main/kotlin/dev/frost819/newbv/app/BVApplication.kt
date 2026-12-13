@@ -14,6 +14,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.kuaishou.akdanmaku.DanmakuConfig
 import dagger.hilt.android.HiltAndroidApp
+import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.app.network.HttpServer
 import dev.frost819.newbv.app.util.CacheManager
 import dev.frost819.newbv.app.util.LegacyPlaybackCaches
@@ -66,6 +67,9 @@ class BVApplication : Application() {
     @Inject
     lateinit var channelRepository: ChannelRepository
 
+    @Inject
+    lateinit var accountRepository: Provider<AccountRepositoryImpl>
+
     /**
      * 播放器与 CDN 测速共用的 OkHttpClient。
      *
@@ -83,31 +87,12 @@ class BVApplication : Application() {
 
         Prefs.init(dataStore)
 
-        val buvid3 = Prefs.buvid3
-        val deviceCookies = Prefs.deviceCookies
-        val sessData = Prefs.sessData
-        val biliJct = Prefs.biliJct
-        val mid = Prefs.uid.takeIf { it > 0 }
-        val accessToken = Prefs.accessToken
-
-        authRepository.buvid3 = buvid3
-        authRepository.deviceCookies = deviceCookies
-        authRepository.sessionData = sessData
-        authRepository.biliJct = biliJct
-        authRepository.mid = mid
-        authRepository.accessToken = accessToken
-        BiliHttpApi.init(
-            buvid3 = buvid3,
-            deviceCookies = deviceCookies,
-            sessData = sessData,
-            biliJct = biliJct,
-            mid = mid,
-            accessToken = accessToken,
-        )
-        if (accessToken.isNotBlank() && Prefs.buvid.isNotBlank()) {
-            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-                channelRepository.initDefaultChannel(accessToken, Prefs.buvid)
-            }
+        // 账号仓库在偏好初始化后恢复会话，预热任务只使用当前会话。
+        accountRepository.get()
+        BiliHttpApi.warmUpClient()
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            channelRepository.warmUp()
+            BiliHttpApi.updateWbi()
         }
 
         if (!Prefs.buvid3FromSpi) {

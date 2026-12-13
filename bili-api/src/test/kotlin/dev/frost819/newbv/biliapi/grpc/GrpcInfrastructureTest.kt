@@ -5,8 +5,11 @@ import dev.frost819.newbv.biliapi.grpc.utils.BiliGrpcCode
 import dev.frost819.newbv.biliapi.grpc.utils.GrpcErrorKind
 import dev.frost819.newbv.biliapi.grpc.utils.handleGrpcException
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
+import io.grpc.ManagedChannel
 import io.grpc.Metadata
 import io.grpc.Status
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
@@ -22,6 +25,31 @@ class GrpcInfrastructureTest {
             }
 
         assertThat(exception.message).isEqualTo("App gRPC channel is not initialized")
+    }
+
+    @Test
+    fun `warmup uses only the current account and releases a used channel once`() {
+        val created = mutableListOf<String>()
+        val first = mockk<ManagedChannel>(relaxed = true)
+        val second = mockk<ManagedChannel>(relaxed = true)
+        val repository =
+            ChannelRepository { key, _ ->
+                created.add(key)
+                if (key == "first") first else second
+            }
+
+        repository.initDefaultChannel("stale", "device")
+        repository.initDefaultChannel("first", "device")
+        repository.warmUp()
+        assertThat(repository.requireDefaultChannel()).isSameInstanceAs(first)
+        repository.initDefaultChannel("second", "device")
+        verify(exactly = 1) { first.shutdownNow() }
+        assertThat(repository.requireDefaultChannel()).isSameInstanceAs(second)
+        repository.close()
+        repository.warmUp()
+        verify(exactly = 1) { second.shutdownNow() }
+        assertThat(repository.defaultChannel).isNull()
+        assertThat(created).containsExactly("first", "second").inOrder()
     }
 
     @Test

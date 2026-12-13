@@ -3,6 +3,7 @@ package dev.frost819.newbv.app.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.http.entity.BiliResponse
@@ -19,9 +20,11 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterAll
@@ -260,14 +263,12 @@ class AccountRepositoryImplTest {
     @Test
     fun `logout clears Prefs and AuthRepository`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
-            Prefs.sessData = "sess"
-            Prefs.biliJct = "jct"
-            authRepository.mid = 100L
-            authRepository.sessionData = "sess"
-
             coEvery { userDao.findUserByUid(100L) } returns null
+            repository.addUser(AuthData(100L, "md5", "sid", "jct", "sess", 0L, "token"))
+            assertThat(BiliHttpApi.mid).isEqualTo(100L)
+            assertThat(BiliHttpApi.sessData).isEqualTo("sess")
+            assertThat(BiliHttpApi.biliJct).isEqualTo("jct")
+            assertThat(BiliHttpApi.accessToken).isEqualTo("token")
 
             repository.logout()
 
@@ -276,7 +277,52 @@ class AccountRepositoryImplTest {
             assertThat(Prefs.sessData).isEmpty()
             assertThat(authRepository.mid).isNull()
             assertThat(authRepository.sessionData).isNull()
+            assertThat(authRepository.biliJct).isNull()
+            assertThat(authRepository.accessToken).isNull()
+            assertThat(BiliHttpApi.mid).isNull()
+            assertThat(BiliHttpApi.sessData).isEmpty()
+            assertThat(BiliHttpApi.biliJct).isEmpty()
+            assertThat(BiliHttpApi.accessToken).isEmpty()
         }
+
+    @Test
+    fun `logout stays anonymous when preferences are loaded again`() =
+        runTest {
+            val login = booleanPreferencesKey("il")
+            coEvery { userDao.findUserByUid(any()) } returns null
+            repository.addUser(AuthData(1L, "md5", "sid", "jct", "sess", 0L, "token"))
+            testDataStore.data.first { it[login] == true }
+            repository.logout()
+            testDataStore.data.first { it[login] == false }
+
+            Prefs.resetForTesting()
+            Prefs.init(testDataStore)
+            val restored = AccountRepositoryImpl(userDao, authRepository, ChannelRepository(), userRepository)
+
+            assertThat(restored.uiState.value.isLogin).isFalse()
+            assertThat(authRepository.mid).isNull()
+            assertThat(BiliHttpApi.mid).isNull()
+            assertThat(BiliHttpApi.sessData).isEmpty()
+            assertThat(BiliHttpApi.accessToken).isEmpty()
+        }
+
+    @Test
+    fun `signed out startup ignores leftover account fields`() {
+        Prefs.uid = 100L
+        Prefs.sessData = "old"
+        Prefs.accessToken = "old"
+        Prefs.isLogin = false
+        BiliHttpApi.sessData = "old"
+        val channels = mockk<ChannelRepository>(relaxed = true)
+
+        AccountRepositoryImpl(userDao, authRepository, channels, userRepository)
+
+        assertThat(authRepository.mid).isNull()
+        assertThat(BiliHttpApi.mid).isNull()
+        assertThat(BiliHttpApi.sessData).isEmpty()
+        assertThat(BiliHttpApi.accessToken).isEmpty()
+        verify { channels.close() }
+    }
 
     @Test
     fun `logout deletes user from DB if exists`() =

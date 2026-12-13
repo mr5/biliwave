@@ -9,10 +9,22 @@ import io.grpc.ManagedChannel
  * Web 请求不依赖此类。账号或 access_token 变化时必须重建 channel，避免继续使用旧账号
  * 的 authorization metadata。
  */
-class ChannelRepository {
-    /** 当前账号的 App gRPC channel。 */
-    var defaultChannel: ManagedChannel? = null
-        private set
+class ChannelRepository internal constructor(
+    private val createChannel: (String, String) -> ManagedChannel,
+) {
+    constructor() : this({ key, buvid -> generateChannel(key, buvid) })
+
+    private var channel: Lazy<ManagedChannel>? = null
+
+    /** 预热和请求共用同一条连接，切换账号后不会再初始化旧连接。 */
+    @get:Synchronized
+    val defaultChannel: ManagedChannel?
+        get() = channel?.value
+
+    @Synchronized
+    fun warmUp() {
+        channel?.value
+    }
 
     /**
      * 使用新的 App 凭证初始化 channel。
@@ -21,6 +33,7 @@ class ChannelRepository {
      * @param buvid 当前设备 buvid。
      * @throws IllegalArgumentException access token 或 buvid 为空。
      */
+    @Synchronized
     fun initDefaultChannel(
         accessKey: String,
         buvid: String,
@@ -28,7 +41,7 @@ class ChannelRepository {
         require(accessKey.isNotBlank()) { "access_token is empty" }
         require(buvid.isNotBlank()) { "buvid is empty" }
         close()
-        defaultChannel = generateChannel(accessKey, buvid)
+        channel = lazy { createChannel(accessKey, buvid) }
     }
 
     /**
@@ -36,9 +49,11 @@ class ChannelRepository {
      *
      * 账号退出登录或切换账号时调用，避免 gRPC 工作线程泄漏。
      */
+    @Synchronized
     fun close() {
-        defaultChannel?.shutdownNow()
-        defaultChannel = null
+        val previous = channel
+        channel = null
+        if (previous != null && previous.isInitialized()) previous.value.shutdownNow()
     }
 
     /**

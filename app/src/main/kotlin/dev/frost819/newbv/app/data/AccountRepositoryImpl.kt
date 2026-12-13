@@ -47,64 +47,31 @@ class AccountRepositoryImpl
         val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
 
         init {
-            initFromPrefs()
-        }
-
-        /**
-         * 从 Prefs 初始化登录态。
-         *
-         * 在 Application 启动后首次构造时调用，
-         * 将 Prefs 中已有的凭证同步到 [AuthRepository] 和 [uiState]。
-         */
-        private fun initFromPrefs() {
-            if (Prefs.isLogin) {
-                syncToAuthRepository(
-                    uid = Prefs.uid,
-                    sessData = Prefs.sessData,
-                    biliJct = Prefs.biliJct,
-                    accessToken = Prefs.accessToken,
-                )
-                _uiState.update {
-                    it.copy(
-                        isLogin = true,
-                        uid = Prefs.uid,
-                        username = "",
-                        avatar = "",
-                    )
-                }
+            val auth = if (Prefs.isLogin && Prefs.uid > 0L) AuthData.fromPrefs() else null
+            applySession(auth)
+            if (auth != null) {
+                _uiState.update { it.copy(isLogin = true, uid = auth.uid) }
             }
         }
 
-        /**
-         * 将凭证同步到 [AuthRepository]。
-         *
-         * bili-api 层的 Repository 通过 [AuthRepository] 读取当前凭证，
-         * 此方法在用户切换或登录后调用。
-         *
-         * @param uid 用户 UID。
-         * @param sessData SESSDATA Cookie。
-         * @param biliJct bili_jct CSRF token。
-         * @param accessToken App 接口 token。
-         */
-        private fun syncToAuthRepository(
-            uid: Long,
-            sessData: String,
-            biliJct: String,
-            accessToken: String,
-        ) {
-            authRepository.mid = uid
-            authRepository.sessionData = sessData
-            authRepository.biliJct = biliJct
-            authRepository.accessToken = accessToken
+        /** 启动、登录、切换和退出共用同一个会话入口，匿名时只保留设备标识。 */
+        private fun applySession(auth: AuthData?) {
+            authRepository.mid = auth?.uid
+            authRepository.sessionData = auth?.sessData
+            authRepository.biliJct = auth?.biliJct
+            authRepository.accessToken = auth?.accessToken
             authRepository.buvid3 = Prefs.buvid3
             authRepository.buvid = Prefs.buvid
+            authRepository.deviceCookies = Prefs.deviceCookies
 
-            BiliHttpApi.sessData = sessData
-            BiliHttpApi.biliJct = biliJct
-            BiliHttpApi.mid = uid
-            BiliHttpApi.accessToken = accessToken
-            if (accessToken.isNotBlank() && Prefs.buvid.isNotBlank()) {
-                channelRepository.initDefaultChannel(accessToken, Prefs.buvid)
+            BiliHttpApi.buvid3 = Prefs.buvid3
+            BiliHttpApi.deviceCookies = Prefs.deviceCookies
+            BiliHttpApi.sessData = auth?.sessData.orEmpty()
+            BiliHttpApi.biliJct = auth?.biliJct.orEmpty()
+            BiliHttpApi.mid = auth?.uid
+            BiliHttpApi.accessToken = auth?.accessToken.orEmpty()
+            if (auth != null && auth.accessToken.isNotBlank() && Prefs.buvid.isNotBlank()) {
+                channelRepository.initDefaultChannel(auth.accessToken, Prefs.buvid)
             } else {
                 channelRepository.close()
             }
@@ -146,12 +113,7 @@ class AccountRepositoryImpl
         override suspend fun setCurrentUser(user: UserEntity) {
             val authData = AuthData.fromJson(user.auth)
             authData.saveToPrefs()
-            syncToAuthRepository(
-                uid = authData.uid,
-                sessData = authData.sessData,
-                biliJct = authData.biliJct,
-                accessToken = authData.accessToken,
-            )
+            applySession(authData)
             _uiState.update {
                 it.copy(
                     isLogin = true,
@@ -189,12 +151,7 @@ class AccountRepositoryImpl
                 )
             upsertUser(user)
             authData.saveToPrefs()
-            syncToAuthRepository(
-                uid = authData.uid,
-                sessData = authData.sessData,
-                biliJct = authData.biliJct,
-                accessToken = authData.accessToken,
-            )
+            applySession(authData)
             _uiState.update {
                 it.copy(
                     isLogin = true,
@@ -294,13 +251,7 @@ class AccountRepositoryImpl
                 refreshToken = ""
                 tokenExpiredDate = java.util.Date(0)
             }
-            authRepository.apply {
-                mid = null
-                sessionData = null
-                biliJct = null
-                accessToken = null
-            }
-            channelRepository.close()
+            applySession(null)
             _uiState.value = AccountUiState()
         }
 
