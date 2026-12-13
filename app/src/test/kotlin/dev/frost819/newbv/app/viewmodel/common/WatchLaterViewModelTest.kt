@@ -165,7 +165,7 @@ class WatchLaterViewModelTest {
     @Test
     fun `loadMembership reads complete server list and caches it`() =
         runTest(testDispatcher) {
-            coEvery { toViewRepository.getToView(0, BiliApiType.Web) } returns membership(1, 2, 300)
+            coEvery { toViewRepository.getToView(BiliApiType.Web) } returns membership(1, 2, 300)
             viewModel = createViewModel()
 
             viewModel.loadMembership()
@@ -173,7 +173,7 @@ class WatchLaterViewModelTest {
             advanceUntilIdle()
 
             assertThat(viewModel.addedAids.value).containsExactly(1L, 2L, 300L)
-            coVerify(exactly = 1) { toViewRepository.getToView(0, BiliApiType.Web) }
+            coVerify(exactly = 1) { toViewRepository.getToView(BiliApiType.Web) }
         }
 
     @Test
@@ -191,7 +191,7 @@ class WatchLaterViewModelTest {
 
             assertThat(viewModel.addedAids.value).isEmpty()
             assertThat(viewModel.pendingAids.value).isEmpty()
-            coVerify(exactly = 0) { toViewRepository.getToView(any(), any()) }
+            coVerify(exactly = 0) { toViewRepository.getToView(any()) }
             coVerify(exactly = 0) { toViewRepository.addToView(any(), any(), any()) }
             coVerify(exactly = 0) { toViewRepository.delToView(any(), any(), any()) }
         }
@@ -199,7 +199,7 @@ class WatchLaterViewModelTest {
     @Test
     fun `toggle removes existing member and adds it on next click`() =
         runTest(testDispatcher) {
-            coEvery { toViewRepository.getToView(0, BiliApiType.Web) } returns membership(1)
+            coEvery { toViewRepository.getToView(BiliApiType.Web) } returns membership(1)
             coEvery { toViewRepository.delToView(1, false, BiliApiType.Web) } returns Unit
             coEvery { toViewRepository.addToView(1, "BV1xxx", BiliApiType.Web) } returns Unit
             viewModel = createViewModel()
@@ -219,7 +219,7 @@ class WatchLaterViewModelTest {
     fun `toggle adds missing member and ignores repeated clicks while pending`() =
         runTest(testDispatcher) {
             val response = CompletableDeferred<Unit>()
-            coEvery { toViewRepository.getToView(0, BiliApiType.Web) } returns membership()
+            coEvery { toViewRepository.getToView(BiliApiType.Web) } returns membership()
             coEvery { toViewRepository.addToView(1, null, BiliApiType.Web) } coAnswers { response.await() }
             viewModel = createViewModel()
 
@@ -240,7 +240,7 @@ class WatchLaterViewModelTest {
     @Test
     fun `failed deletion preserves existing membership and permits retry`() =
         runTest(testDispatcher) {
-            coEvery { toViewRepository.getToView(0, BiliApiType.Web) } returns membership(1)
+            coEvery { toViewRepository.getToView(BiliApiType.Web) } returns membership(1)
             coEvery { toViewRepository.delToView(1, false, BiliApiType.Web) } throws IOException("network error")
             viewModel = createViewModel()
 
@@ -261,7 +261,7 @@ class WatchLaterViewModelTest {
     @Test
     fun `failed initial lookup does not write and can be retried`() =
         runTest(testDispatcher) {
-            coEvery { toViewRepository.getToView(0, BiliApiType.Web) } throws IOException("network error")
+            coEvery { toViewRepository.getToView(BiliApiType.Web) } throws IOException("network error")
             viewModel = createViewModel()
 
             viewModel.toggle(1)
@@ -271,7 +271,7 @@ class WatchLaterViewModelTest {
             coVerify(exactly = 0) { toViewRepository.addToView(any(), any(), any()) }
             coVerify(exactly = 0) { toViewRepository.delToView(any(), any(), any()) }
 
-            coEvery { toViewRepository.getToView(0, BiliApiType.Web) } returns membership(2)
+            coEvery { toViewRepository.getToView(BiliApiType.Web) } returns membership(2)
             viewModel.loadMembership()
             advanceUntilIdle()
             assertThat(viewModel.addedAids.value).containsExactly(2L)
@@ -310,7 +310,7 @@ class WatchLaterViewModelTest {
     fun `initial list does not overwrite successful concurrent addition`() =
         runTest(testDispatcher) {
             val response = CompletableDeferred<ToViewData>()
-            coEvery { toViewRepository.getToView(0, BiliApiType.Web) } coAnswers { response.await() }
+            coEvery { toViewRepository.getToView(BiliApiType.Web) } coAnswers { response.await() }
             coEvery { toViewRepository.addToView(any(), any(), any()) } returns Unit
             viewModel = createViewModel()
 
@@ -326,7 +326,6 @@ class WatchLaterViewModelTest {
 
     private fun membership(vararg aids: Long): ToViewData =
         ToViewData(
-            cursor = 0,
             data = aids.map { aid -> mockk<ToViewItem> { every { oid } returns aid } },
         )
 }

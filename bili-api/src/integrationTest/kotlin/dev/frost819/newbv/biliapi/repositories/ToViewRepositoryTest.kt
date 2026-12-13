@@ -54,25 +54,19 @@ class ToViewRepositoryTest {
             // 查询类：断言返回稍后再看列表数据（可能为空，仅验证结构）
             val result =
                 toViewRepository.getToView(
-                    cursor = 0L,
                     preferApiType = ApiType.Web,
                 )
-            println("web toview count: ${result.data.size}")
-            result.data.take(3).forEach { println("  - ${it.title}") }
             assertThat(result.data).isNotNull()
         }
     }
 
     @Test
-    fun `get toview with grpc`() {
+    fun `get toview with app http`() {
         runBlocking {
             val result =
                 toViewRepository.getToView(
-                    cursor = 0L,
                     preferApiType = ApiType.App,
                 )
-            println("grpc toview count: ${result.data.size}")
-            result.data.take(3).forEach { println("  - ${it.title}") }
             assertThat(result.data).isNotNull()
         }
     }

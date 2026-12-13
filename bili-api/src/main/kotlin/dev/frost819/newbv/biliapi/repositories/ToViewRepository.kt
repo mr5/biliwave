@@ -8,36 +8,16 @@ class ToViewRepository(
     private val authRepository: AuthRepository,
 ) {
     private fun requireCsrf(): String =
-        authRepository.biliJct?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("bili_jct is empty")
+        checkNotNull(authRepository.biliJct?.takeIf { it.isNotBlank() }) { "bili_jct is empty" }
 
     private fun requireAccessToken(): String =
-        authRepository.accessToken?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("access_token is empty")
+        checkNotNull(authRepository.accessToken?.takeIf { it.isNotBlank() }) { "access_token is empty" }
 
-    suspend fun getToView(
-        cursor: Long,
-        preferApiType: ApiType,
-    ): ToViewData =
-        when (preferApiType) {
-            ApiType.Web -> {
-                val data =
-                    BiliHttpApi
-                        .getToView(
-                            // viewAt = cursor,
-                        ).getResponseData()
-                ToViewData.fromToViewResponse(data)
-            }
-
-            ApiType.App -> {
-                val data =
-                    BiliHttpApi
-                        .getToView(
-                            accessKey = requireAccessToken(),
-                        ).getResponseData()
-                ToViewData.fromToViewResponse(data)
-            }
-        }
+    /** 两种鉴权共用同一个 HTTP 整表接口。 */
+    suspend fun getToView(preferApiType: ApiType): ToViewData {
+        val accessKey = if (preferApiType == ApiType.App) requireAccessToken() else null
+        return ToViewData.fromToViewResponse(BiliHttpApi.getToView(accessKey).getResponseData())
+    }
 
     suspend fun addToView(
         aid: Long,

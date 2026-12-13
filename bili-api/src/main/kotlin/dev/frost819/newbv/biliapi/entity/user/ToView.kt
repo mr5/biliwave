@@ -1,38 +1,11 @@
 package dev.frost819.newbv.biliapi.entity.user
 
-import bilibili.app.interfaces.v1.CursorItem
-
-// TODO 暂时仅解析 UGC 和 PGC
 data class ToViewData(
-    val cursor: Long,
     val data: List<ToViewItem>,
 ) {
     companion object {
         fun fromToViewResponse(data: dev.frost819.newbv.biliapi.http.entity.toview.ToViewData) =
-            ToViewData(
-//               cursor = data.cursor.viewAt,
-                cursor = 0,
-                data =
-                    data.list
-//                    .filter { it.history.business == "archive" || it.history.business == "pgc" }
-                        .map { ToViewItem.fromToViewItem(it) },
-            )
-
-        /**
-         * 将 App gRPC `History.CursorV2` 响应转换为稍后再看领域模型。
-         *
-         * App 接口复用历史游标响应，业务字段位于 `CursorItem` 的 UGC/OGV card 中。
-         */
-        fun fromToViewResponse(data: bilibili.app.interfaces.v1.CursorV2Reply) =
-            ToViewData(
-                cursor = data.cursor.max,
-                data =
-                    data.itemsList
-                        .filter {
-                            it.cardItemCase == CursorItem.CardItemCase.CARD_UGC ||
-                                it.cardItemCase == CursorItem.CardItemCase.CARD_OGV
-                        }.map { ToViewItem.fromToViewItem(it) },
-            )
+            ToViewData(data.list.map { ToViewItem.fromToViewItem(it) })
     }
 }
 
@@ -50,7 +23,7 @@ data class ToViewItem(
     val duration: Int,
     val progress: Int,
     val type: ToViewItemType,
-    /** 响应已提供的 UP 主头像；无头像的 App 历史卡片保持 null。 */
+    /** 响应已提供的 UP 主头像；缺失时保持 null。 */
     val authorAvatar: String? = null,
 ) {
     companion object {
@@ -70,70 +43,6 @@ data class ToViewItem(
                 duration = item.duration,
                 progress = item.progress,
                 type = ToViewItemType.Archive,
-                // type = when (item.history.business) {
-                //     "archive" -> HistoryItemType.Archive
-                //     "pgc" -> HistoryItemType.Pgc
-                //     else -> HistoryItemType.Unknown
-                // }
-            )
-
-        @Suppress("RemoveRedundantQualifierName")
-        fun fromToViewItem(item: bilibili.app.interfaces.v1.CursorItem) =
-            ToViewItem(
-                oid = item.oid,
-                bvid =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.bvid
-                        CursorItem.CardItemCase.CARD_OGV -> ""
-                        else -> ""
-                    },
-                cid =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.cid
-                        CursorItem.CardItemCase.CARD_OGV -> 0
-                        else -> 0
-                    },
-                kid = item.kid.toInt(),
-                epid = null,
-                // App 接口不提供 season id（item.kid 是历史记录 id，非 season id）
-                seasonId = null,
-                title = item.title,
-                cover =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.cover
-                        CursorItem.CardItemCase.CARD_OGV -> item.cardOgv.cover
-                        else -> ""
-                    },
-                author =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.name
-                        CursorItem.CardItemCase.CARD_OGV -> ""
-                        else -> ""
-                    },
-                mid =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.mid
-                        CursorItem.CardItemCase.CARD_OGV -> null
-                        else -> null
-                    },
-                duration =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.duration.toInt()
-                        CursorItem.CardItemCase.CARD_OGV -> item.cardOgv.duration.toInt()
-                        else -> 0
-                    },
-                progress =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.progress.toInt()
-                        CursorItem.CardItemCase.CARD_OGV -> item.cardOgv.progress.toInt()
-                        else -> 0
-                    },
-                type =
-                    when (item.cardItemCase) {
-                        CursorItem.CardItemCase.CARD_UGC -> ToViewItemType.Archive
-                        CursorItem.CardItemCase.CARD_OGV -> ToViewItemType.Pgc
-                        else -> ToViewItemType.Unknown
-                    },
             )
     }
 }

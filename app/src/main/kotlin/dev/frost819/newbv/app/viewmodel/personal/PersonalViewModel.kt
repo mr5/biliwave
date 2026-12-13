@@ -187,7 +187,7 @@ class PersonalViewModel
                     try {
                         val data =
                             withTimeout(LOAD_TIMEOUT_MS) {
-                                toViewRepository.getToView(cursor = 0, preferApiType = prefApiType())
+                                toViewRepository.getToView(preferApiType = prefApiType())
                             }
                         currentCoroutineContext().ensureActive()
                         if (generation != toViewGeneration) return@async false

@@ -482,42 +482,6 @@ object BiliHttpApi {
     }
 
     /**
-     * 获取剧集视频流
-     */
-    suspend fun getPgcVideoPlayUrl(
-        av: Long? = null,
-        bv: String? = null,
-        epid: Int? = null,
-        cid: Long? = null,
-        qn: Int? = null,
-        fnval: Int? = null,
-        fnver: Int? = null,
-        fourk: Int? = null,
-        session: String? = null,
-        supportMultiAudio: Boolean? = null,
-        drmTechType: Int? = null,
-        fromClient: String? = null,
-    ): BiliResponse<PlayUrlData> =
-        client
-            .get("/pgc/player/web/playurl") {
-                require(av != null || bv != null) { "av and bv cannot be null at the same time" }
-                require(epid != null || cid != null) { "epid and cid cannot be null at the same time" }
-                av?.let { parameter("avid", it) }
-                bv?.let { parameter("bvid", it) }
-                epid?.let { parameter("ep_id", it) }
-                cid?.let { parameter("cid", it) }
-                qn?.let { parameter("qn", it) }
-                fnval?.let { parameter("fnval", it) }
-                fnver?.let { parameter("fnver", it) }
-                fourk?.let { parameter("fourk", it) }
-                session?.let { parameter("session", it) }
-                supportMultiAudio?.let { parameter("support_multi_audio", it) }
-                drmTechType?.let { parameter("drm_tech_type", it) }
-                fromClient?.let { parameter("from_client", it) }
-                header("referer", "https://www.bilibili.com")
-            }.body()
-
-    /**
      * 获取剧集视频流 v2
      */
     suspend fun getPgcVideoPlayUrlV2(

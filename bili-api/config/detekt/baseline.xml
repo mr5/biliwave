@@ -23,7 +23,6 @@
     <ID>ForEachOnRange:UserRepository.kt$UserRepository$(2..pageCount) .map { pageNumber -&gt; async { BiliHttpApi .getUserFollow( mid = mid, pageNumber = pageNumber, accessKey = authRepository.accessToken, ).getResponseData() } }.awaitAll()</ID>
     <ID>LateinitUsage:BiliLiveHttpApi.kt$BiliLiveHttpApi$private lateinit var client: HttpClient</ID>
     <ID>LateinitUsage:BiliPassportHttpApi.kt$BiliPassportHttpApi$private lateinit var client: HttpClient</ID>
-    <ID>UnusedParameter:ToViewRepository.kt$ToViewRepository$cursor: Long</ID>
     <ID>UnusedPrivateProperty:BiliLiveHttpApi.kt$BiliLiveHttpApi$private val logger = BiliLogger</ID>
     <ID>UnusedPrivateProperty:BiliLiveHttpApi.kt$BiliLiveHttpApi$private var endPoint: String = ""</ID>
     <ID>UnusedPrivateProperty:Buvid.kt$i</ID>
@@ -38,8 +37,6 @@
     <ID>UseCheckOrError:RecommendVideoRepository.kt$RecommendVideoRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
     <ID>UseCheckOrError:SearchRepository.kt$SearchRepository$throw IllegalStateException("App gRPC search stub is not initialized")</ID>
     <ID>UseCheckOrError:SearchRepository.kt$SearchRepository$throw IllegalStateException("Search result stub is not initialized")</ID>
-    <ID>UseCheckOrError:ToViewRepository.kt$ToViewRepository$throw IllegalStateException("access_token is empty")</ID>
-    <ID>UseCheckOrError:ToViewRepository.kt$ToViewRepository$throw IllegalStateException("bili_jct is empty")</ID>
     <ID>UseCheckOrError:UserRepository.kt$UserRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
     <ID>UseCheckOrError:VideoDetailRepository.kt$VideoDetailRepository$throw IllegalStateException("Player stub is not initialized")</ID>
     <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("All codec types are failed to get play data")</ID>

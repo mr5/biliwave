@@ -1,15 +1,12 @@
 package dev.frost819.newbv.biliapi.entity.user
 
-import bilibili.app.interfaces.v1.cardOGV
-import bilibili.app.interfaces.v1.cardUGC
-import bilibili.app.interfaces.v1.cursorItem
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
 /**
  * [ToViewData] 与 [ToViewItem] 实体的单元测试。
  *
- * 覆盖 `fromToViewResponse` 与 `fromToViewItem`（HTTP 与 gRPC 版本）的字段映射
+ * 覆盖 `fromToViewResponse` 与 `fromToViewItem`的字段映射
  * 与空列表处理。不依赖网络。
  */
 class ToViewEntityTest {
@@ -69,18 +66,6 @@ class ToViewEntityTest {
         assertThat(result.data[0].duration).isEqualTo(300)
         assertThat(result.data[0].progress).isEqualTo(60)
         assertThat(result.data[0].type).isEqualTo(ToViewItemType.Archive)
-    }
-
-    @Test
-    fun `fromToViewResponse sets cursor to 0`() {
-        val httpToViewData =
-            dev.frost819.newbv.biliapi.http.entity.toview.ToViewData(
-                list = emptyList(),
-            )
-
-        val result = ToViewData.fromToViewResponse(httpToViewData)
-
-        assertThat(result.cursor).isEqualTo(0L)
     }
 
     @Test
@@ -155,99 +140,5 @@ class ToViewEntityTest {
 
         assertThat(result.type).isEqualTo(ToViewItemType.Archive)
         assertThat(result.authorAvatar).isNull()
-    }
-
-    // ------------------------------------------------------------------
-    // ToViewItem.fromToViewItem (gRPC CursorItem)
-    // ------------------------------------------------------------------
-
-    @Test
-    fun `fromToViewItem gRPC CARD_UGC maps all fields`() {
-        val item =
-            cursorItem {
-                oid = 999L
-                kid = 0L
-                title = "测试视频"
-                cardUgc =
-                    cardUGC {
-                        bvid = "BV999"
-                        cid = 888L
-                        cover = "http://cover.test"
-                        name = "test-up"
-                        mid = 777L
-                        duration = 900L
-                        progress = 120L
-                    }
-            }
-
-        val result = ToViewItem.fromToViewItem(item)
-
-        assertThat(result.oid).isEqualTo(999L)
-        assertThat(result.bvid).isEqualTo("BV999")
-        assertThat(result.cid).isEqualTo(888L)
-        assertThat(result.kid).isEqualTo(0)
-        assertThat(result.epid).isNull()
-        assertThat(result.seasonId).isNull()
-        assertThat(result.title).isEqualTo("测试视频")
-        assertThat(result.cover).isEqualTo("http://cover.test")
-        assertThat(result.author).isEqualTo("test-up")
-        assertThat(result.mid).isEqualTo(777L)
-        assertThat(result.duration).isEqualTo(900)
-        assertThat(result.progress).isEqualTo(120)
-        assertThat(result.type).isEqualTo(ToViewItemType.Archive)
-    }
-
-    @Test
-    fun `fromToViewItem gRPC CARD_OGV does not map seasonId from kid`() {
-        val item =
-            cursorItem {
-                oid = 100L
-                kid = 40000L
-                title = "番剧标题"
-                cardOgv =
-                    cardOGV {
-                        cover = "http://pgc-cover.test"
-                        duration = 1200L
-                        progress = 600L
-                    }
-            }
-
-        val result = ToViewItem.fromToViewItem(item)
-
-        assertThat(result.oid).isEqualTo(100L)
-        assertThat(result.bvid).isEmpty()
-        assertThat(result.cid).isEqualTo(0L)
-        assertThat(result.kid).isEqualTo(40000)
-        // kid 是历史记录 id，不是 season id，不能用于导航
-        assertThat(result.seasonId).isNull()
-        assertThat(result.epid).isNull()
-        assertThat(result.title).isEqualTo("番剧标题")
-        assertThat(result.cover).isEqualTo("http://pgc-cover.test")
-        assertThat(result.author).isEmpty()
-        assertThat(result.mid).isNull()
-        assertThat(result.duration).isEqualTo(1200)
-        assertThat(result.progress).isEqualTo(600)
-        assertThat(result.type).isEqualTo(ToViewItemType.Pgc)
-    }
-
-    @Test
-    fun `fromToViewItem gRPC unknown card type maps to Unknown`() {
-        val item =
-            cursorItem {
-                oid = 1L
-                kid = 0L
-                title = "未知类型"
-            }
-
-        val result = ToViewItem.fromToViewItem(item)
-
-        assertThat(result.type).isEqualTo(ToViewItemType.Unknown)
-        assertThat(result.bvid).isEmpty()
-        assertThat(result.cid).isEqualTo(0L)
-        assertThat(result.cover).isEmpty()
-        assertThat(result.author).isEmpty()
-        assertThat(result.mid).isNull()
-        assertThat(result.duration).isEqualTo(0)
-        assertThat(result.progress).isEqualTo(0)
     }
 }

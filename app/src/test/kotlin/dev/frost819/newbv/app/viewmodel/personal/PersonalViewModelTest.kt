@@ -143,7 +143,6 @@ class PersonalViewModelTest {
 
     private fun fakeToViewData(items: List<ToViewItem>) =
         ToViewData(
-            cursor = 0,
             data = items,
         )
 
@@ -231,7 +230,7 @@ class PersonalViewModelTest {
     fun `account switch clears old pages and stale requests cannot restore them`() =
         runTest(testDispatcher) {
             val delayed = CompletableDeferred<HistoryData>()
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(listOf(fakeToViewItem(1)))
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(listOf(fakeToViewItem(1)))
             coEvery { historyRepo.getHistories(any(), any()) } coAnswers {
                 withContext(NonCancellable) { delayed.await() }
             }
@@ -241,7 +240,7 @@ class PersonalViewModelTest {
 
             val second = fakeHistoryData(listOf(fakeHistoryItem(2)), cursor = 0)
             coEvery { historyRepo.getHistories(0, any()) } returns second
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(emptyList())
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(emptyList())
             vm.onAccountChanged(2)
             assertThat(vm.toViewItems).isEmpty()
             vm.onAccountChanged(2)
@@ -265,7 +264,7 @@ class PersonalViewModelTest {
     fun `loadToView loads items successfully`() =
         runTest(testDispatcher) {
             val items = listOf(fakeToViewItem(1), fakeToViewItem(2))
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(items)
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(items)
 
             val vm = createViewModel()
             advanceUntilIdle()
@@ -278,7 +277,7 @@ class PersonalViewModelTest {
     @Test
     fun `loadToView sets error on failure`() =
         runTest(testDispatcher) {
-            coEvery { toViewRepo.getToView(any(), any()) } throws RuntimeException("network error")
+            coEvery { toViewRepo.getToView(any()) } throws RuntimeException("network error")
 
             val vm = createViewModel()
             advanceUntilIdle()
@@ -292,7 +291,7 @@ class PersonalViewModelTest {
     fun `delToView removes item from list`() =
         runTest(testDispatcher) {
             val items = listOf(fakeToViewItem(1), fakeToViewItem(2))
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(items)
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(items)
             coEvery { toViewRepo.delToView(any(), any(), any()) } returns Unit
 
             val vm = createViewModel()
@@ -309,7 +308,7 @@ class PersonalViewModelTest {
     fun `refreshToView clears and reloads`() =
         runTest(testDispatcher) {
             val items1 = listOf(fakeToViewItem(1))
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(items1)
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(items1)
 
             val vm = createViewModel()
             advanceUntilIdle()
@@ -317,7 +316,7 @@ class PersonalViewModelTest {
             assertThat(vm.toViewItems).hasSize(1)
 
             val items2 = listOf(fakeToViewItem(3), fakeToViewItem(4))
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(items2)
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(items2)
 
             vm.refreshToView()
             advanceUntilIdle()
@@ -532,13 +531,13 @@ class PersonalViewModelTest {
     fun `refresh dispatches to correct tab method`() =
         runTest(testDispatcher) {
             val items = listOf(fakeToViewItem(1))
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(items)
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(items)
 
             val vm = createViewModel()
             advanceUntilIdle()
 
             val newItems = listOf(fakeToViewItem(99))
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(newItems)
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(newItems)
 
             vm.refresh(dev.frost819.newbv.data.datastore.PersonalTopNavItem.ToView)
             advanceUntilIdle()
@@ -552,7 +551,7 @@ class PersonalViewModelTest {
     fun `delToView with viewed true removes item from list`() =
         runTest(testDispatcher) {
             val items = listOf(fakeToViewItem(1), fakeToViewItem(2))
-            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(items)
+            coEvery { toViewRepo.getToView(any()) } returns fakeToViewData(items)
             coEvery { toViewRepo.delToView(any(), any(), any()) } returns Unit
 
             val vm = createViewModel()
@@ -807,7 +806,7 @@ class PersonalViewModelTest {
             val vm = createViewModel()
             advanceUntilIdle()
 
-            coVerify(exactly = 0) { toViewRepo.getToView(any(), any()) }
+            coVerify(exactly = 0) { toViewRepo.getToView(any()) }
             coVerify(exactly = 0) { historyRepo.getHistories(any(), any()) }
             coVerify(exactly = 0) { favoriteRepo.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) }
             coVerify(exactly = 0) { seasonRepo.getFollowingSeasons(any(), any(), any(), any(), any()) }
@@ -816,7 +815,7 @@ class PersonalViewModelTest {
     @Test
     fun `loadToView is no-op when already loading`() =
         runTest(testDispatcher) {
-            coEvery { toViewRepo.getToView(any(), any()) } returns
+            coEvery { toViewRepo.getToView(any()) } returns
                 fakeToViewData(
                     listOf(fakeToViewItem(1)),
                 )
@@ -826,7 +825,7 @@ class PersonalViewModelTest {
             vm.loadToView()
             advanceUntilIdle()
 
-            coVerify(exactly = 2) { toViewRepo.getToView(any(), any()) }
+            coVerify(exactly = 2) { toViewRepo.getToView(any()) }
         }
 
     @Test
@@ -1154,7 +1153,7 @@ class PersonalViewModelTest {
             val vm = createViewModel()
             Prefs.isLogin = true
             val response = CompletableDeferred<ToViewData>()
-            coEvery { toViewRepo.getToView(any(), any()) } coAnswers { response.await() }
+            coEvery { toViewRepo.getToView(any()) } coAnswers { response.await() }
             val refresh = async { vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.ToView) }
             runCurrent()
             assertThat(refresh.isCompleted).isFalse()
@@ -1172,11 +1171,11 @@ class PersonalViewModelTest {
             Prefs.isLogin = false
             val vm = createViewModel()
             Prefs.isLogin = true
-            coEvery { toViewRepo.getToView(any(), any()) } throws IllegalStateException("offline")
+            coEvery { toViewRepo.getToView(any()) } throws IllegalStateException("offline")
             assertThat(vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.ToView)).isFalse()
             assertThat(vm.uiState.value.toViewError).isTrue()
             val response = CompletableDeferred<ToViewData>()
-            coEvery { toViewRepo.getToView(any(), any()) } coAnswers { response.await() }
+            coEvery { toViewRepo.getToView(any()) } coAnswers { response.await() }
             val refresh = async { vm.refreshForUser(dev.frost819.newbv.data.datastore.PersonalTopNavItem.ToView) }
             runCurrent()
             refresh.cancel()

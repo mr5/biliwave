@@ -128,7 +128,7 @@ class WatchLaterViewModel
         private suspend fun ensureMembership() {
             membershipMutex.withLock {
                 if (membershipLoaded || !Prefs.isLogin) return
-                val data = withTimeout(15_000) { toViewRepository.getToView(0, prefApiType()) }
+                val data = withTimeout(15_000) { toViewRepository.getToView(prefApiType()) }
                 // 列表查询期间可能有兼容 API 的写操作完成，保留这些更新以免被旧快照覆盖。
                 _addedAids.value =
                     data.data.map { it.oid }.toSet().toMutableSet().apply {

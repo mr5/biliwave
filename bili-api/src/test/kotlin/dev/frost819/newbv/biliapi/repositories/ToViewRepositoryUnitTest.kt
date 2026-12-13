@@ -58,7 +58,7 @@ class ToViewRepositoryUnitTest {
             val toViewData = toViewDataResponse()
             coEvery { BiliHttpApi.getToView(any()) } returns BiliResponse(code = 0, message = "", data = toViewData)
 
-            val result = repository.getToView(cursor = 0L, preferApiType = ApiType.Web)
+            val result = repository.getToView(preferApiType = ApiType.Web)
 
             assertThat(result.data).hasSize(2)
             assertThat(result.data[0].title).isEqualTo("video-1")
@@ -72,7 +72,7 @@ class ToViewRepositoryUnitTest {
             coEvery { BiliHttpApi.getToView(any()) } returns
                 BiliResponse(code = 0, message = "", data = toViewDataResponse())
 
-            repository.getToView(cursor = 0L, preferApiType = ApiType.Web)
+            repository.getToView(preferApiType = ApiType.Web)
 
             coVerify { BiliHttpApi.getToView(isNull()) }
         }
@@ -83,7 +83,7 @@ class ToViewRepositoryUnitTest {
             val toViewData = toViewDataResponse()
             coEvery { BiliHttpApi.getToView(any()) } returns BiliResponse(code = 0, message = "", data = toViewData)
 
-            val result = repository.getToView(cursor = 0L, preferApiType = ApiType.App)
+            val result = repository.getToView(preferApiType = ApiType.App)
 
             assertThat(result.data).hasSize(2)
             coVerify { BiliHttpApi.getToView(eq(ACCESS_TOKEN)) }
@@ -96,7 +96,7 @@ class ToViewRepositoryUnitTest {
 
             val exception =
                 assertThrows<IllegalStateException> {
-                    repository.getToView(cursor = 0L, preferApiType = ApiType.App)
+                    repository.getToView(preferApiType = ApiType.App)
                 }
 
             assertThat(exception.message).isEqualTo("access_token is empty")
@@ -109,7 +109,7 @@ class ToViewRepositoryUnitTest {
 
             val exception =
                 assertThrows<IllegalStateException> {
-                    repository.getToView(cursor = 0L, preferApiType = ApiType.App)
+                    repository.getToView(preferApiType = ApiType.App)
                 }
 
             assertThat(exception.message).isEqualTo("access_token is empty")
