@@ -1575,6 +1575,7 @@ class PlayDataTest {
                                 dashVideo =
                                     dashVideo {
                                         baseUrl = "http://cdn.test/pgc-video.m4s"
+                                        widevinePssh = "test-video"
                                         bandwidth = 2_000_000
                                         codecid = 7
                                         width = 1920
@@ -1586,6 +1587,7 @@ class PlayDataTest {
                             dashItem {
                                 id = 30280
                                 baseUrl = "http://cdn.test/pgc-audio.m4s"
+                                widevinePssh = "test-audio"
                                 bandwidth = 500_000
                             }
                         dolby =
@@ -1606,6 +1608,18 @@ class PlayDataTest {
         assertThat(playData.dashVideos).hasSize(1)
         assertThat(playData.dashVideos[0].quality).isEqualTo(80)
         assertThat(playData.dashVideos[0].baseUrl).isEqualTo("http://cdn.test/pgc-video.m4s")
+        assertThat(
+            playData.dashVideos
+                .single()
+                .widevine
+                ?.encoded,
+        ).isEqualTo("test-video")
+        assertThat(
+            playData.dashAudios
+                .single()
+                .widevine
+                ?.encoded,
+        ).isEqualTo("test-audio")
         assertThat(playData.dashAudios).hasSize(1)
         assertThat(playData.dolby).isNotNull()
         assertThat(playData.dolby?.baseUrl).isEqualTo("http://cdn.test/pgc-dolby.m4s")

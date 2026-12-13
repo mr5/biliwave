@@ -86,40 +86,60 @@ class VideoPlayRepository(
     ): PlayData =
         when (preferApiType) {
             ApiType.Web -> {
-                val playUrlData =
-                    BiliHttpApi
-                        .getPgcVideoPlayUrlV2(
-                            av = aid,
-                            cid = cid,
-                            epid = epid,
-                            fnval = 4048,
-                            qn = 127,
-                            fnver = 0,
-                            fourk = 1,
-                        ).getResponseData()
-
-                PlayData.fromPlayUrlV2Data(playUrlData)
+                val response = BiliHttpApi.getOgvPlayView(epid)
+                // 仅参数或端点不兼容时兼容旧影视接口，鉴权、风控、付费和 DRM 错误不降级。
+                if (response.code != -400 && response.code != -404) {
+                    response.getResponseData().playData()
+                } else {
+                    getLegacyPgcPlayData(aid, cid, epid)
+                }
             }
 
-            ApiType.App ->
-                withContext(Dispatchers.IO) {
-                    val stub = PgcPlayURLGrpcKt.PlayURLCoroutineStub(channelRepository.requireDefaultChannel())
-                    collectCodecData(preferCodec) { codec ->
-                        val request =
-                            playViewReq {
-                                this.epid = epid.toLong()
-                                cid?.let { this.cid = it }
-                                qn = 127
-                                fnver = 0
-                                fnval = 4048
-                                fourk = true
-                                forceHost = 0
-                                download = 0
-                                preferCodecType = codec.toPgcPlayUrlCodeType()
-                            }
-                        PlayData.fromPgcPlayViewReply(stub.playView(request))
+            ApiType.App -> getAppPgcPlayData(cid, epid, preferCodec)
+        }
+
+    private suspend fun getLegacyPgcPlayData(
+        aid: Long?,
+        cid: Long?,
+        epid: Int,
+    ): PlayData {
+        val playUrlData =
+            BiliHttpApi
+                .getPgcVideoPlayUrlV2(
+                    av = aid,
+                    cid = cid,
+                    epid = epid,
+                    fnval = 4048,
+                    qn = 127,
+                    fnver = 0,
+                    fourk = 1,
+                ).getResponseData()
+        check(!playUrlData.videoInfo.isDrm || playUrlData.videoInfo.isPreview == 1) { "此片需使用新版影视接口获取版权授权" }
+        return PlayData.fromPlayUrlV2Data(playUrlData)
+    }
+
+    private suspend fun getAppPgcPlayData(
+        cid: Long?,
+        epid: Int,
+        preferCodec: CodeType,
+    ): PlayData =
+        withContext(Dispatchers.IO) {
+            val stub = PgcPlayURLGrpcKt.PlayURLCoroutineStub(channelRepository.requireDefaultChannel())
+            collectCodecData(preferCodec) { codec ->
+                val request =
+                    playViewReq {
+                        this.epid = epid.toLong()
+                        cid?.let { this.cid = it }
+                        qn = 127
+                        fnver = 0
+                        fnval = 4048
+                        fourk = true
+                        forceHost = 0
+                        download = 0
+                        preferCodecType = codec.toPgcPlayUrlCodeType()
                     }
-                }
+                PlayData.fromPgcPlayViewReply(stub.playView(request))
+            }
         }
 
     suspend fun getSubtitle(

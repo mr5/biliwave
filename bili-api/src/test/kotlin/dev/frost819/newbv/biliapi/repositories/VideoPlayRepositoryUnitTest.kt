@@ -185,12 +185,34 @@ class VideoPlayRepositoryUnitTest {
 
     // ------------------------------------------------------------------
     // getPgcPlayData - Web
+
+    @Test
+    fun `auth and risk errors must not trigger legacy playback`() =
+        runTest {
+            coEvery { BiliHttpApi.getOgvPlayView(EPID) } returns BiliResponse(-352, "risk")
+            assertThrows<RiskControlException> {
+                repository.getPgcPlayData(AID, CID, EPID, preferApiType = ApiType.Web)
+            }
+            coVerify(exactly = 0) {
+                BiliHttpApi.getPgcVideoPlayUrlV2(
+                    av = any(),
+                    cid = any(),
+                    epid = any(),
+                    fnval = any(),
+                    qn = any(),
+                    fnver = any(),
+                    fourk = any(),
+                )
+            }
+        }
+
     // ------------------------------------------------------------------
 
     @Test
-    fun `getPgcPlayData Web returns PlayData from PlayUrlV2Data`() =
+    fun `Web falls back to the legacy season API on endpoint mismatch`() =
         runTest {
             val playUrlV2Data = fakePlayUrlV2Data()
+            coEvery { BiliHttpApi.getOgvPlayView(EPID) } returns BiliResponse(-404, "missing")
             coEvery {
                 BiliHttpApi.getPgcVideoPlayUrlV2(
                     any(),
@@ -223,8 +245,9 @@ class VideoPlayRepositoryUnitTest {
         }
 
     @Test
-    fun `getPgcPlayData Web passes fnval 4048 and qn 127`() =
+    fun `legacy season fallback preserves quality parameters`() =
         runTest {
+            coEvery { BiliHttpApi.getOgvPlayView(EPID) } returns BiliResponse(-404, "missing")
             coEvery {
                 BiliHttpApi.getPgcVideoPlayUrlV2(
                     any(),

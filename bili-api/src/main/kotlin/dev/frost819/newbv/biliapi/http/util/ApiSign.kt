@@ -159,6 +159,7 @@ suspend fun HttpRequestBuilder.encWbi() {
 /** WBI 路径包含少数不带 wbi 字样的实际端点，排行榜须使用同一签名机制。 */
 internal fun isWbiSignedPath(path: String): Boolean =
     path.contains("wbi") ||
+        path == "/ogv/player/playview" ||
         path.contains("/pgc/player/web/playurl") ||
         path.contains("/pgc/player/web/v2/playurl") ||
         path == "/x/web-interface/ranking/v2" ||

@@ -156,6 +156,7 @@ data class PlayData(
                             frameRate = it.dashVideo.frameRate,
                             backUrl = it.dashVideo.backupUrlList,
                             codecs = CodeType.fromCodecId(it.dashVideo.codecid).str,
+                            widevine = WidevineInit.from(it.dashVideo.widevinePssh),
                         )
                     }.toMutableList()
 
@@ -193,6 +194,7 @@ data class PlayData(
                         bandwidth = it.bandwidth,
                         codecId = it.id,
                         backUrl = it.backupUrlList,
+                        widevine = WidevineInit.from(it.widevinePssh),
                     )
                 }
 
@@ -203,6 +205,7 @@ data class PlayData(
                         bandwidth = it.bandwidth,
                         codecId = it.codecid,
                         backUrl = it.backupUrlList,
+                        widevine = WidevineInit.from(it.widevinePssh),
                     )
                 }
 
@@ -363,6 +366,7 @@ data class DashVideo(
     val frameRate: String,
     val backUrl: List<String>,
     val codecs: String? = null,
+    val widevine: WidevineInit? = null,
 )
 
 /**
@@ -376,4 +380,14 @@ data class DashAudio(
     val bandwidth: Int,
     val codecId: Int,
     val backUrl: List<String>,
+    val widevine: WidevineInit? = null,
 )
+
+/** Widevine PSSH 仅供播放器使用，不参与日志输出。 */
+class WidevineInit private constructor(
+    val encoded: String,
+) {
+    companion object {
+        fun from(pssh: String): WidevineInit? = pssh.takeIf { it.isNotBlank() }?.let(::WidevineInit)
+    }
+}

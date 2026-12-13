@@ -62,6 +62,7 @@ import dev.frost819.newbv.biliapi.http.entity.user.garb.EquipPart
 import dev.frost819.newbv.biliapi.http.entity.video.AddCoin
 import dev.frost819.newbv.biliapi.http.entity.video.CheckSentCoin
 import dev.frost819.newbv.biliapi.http.entity.video.CheckVideoFavoured
+import dev.frost819.newbv.biliapi.http.entity.video.OgvPlayView
 import dev.frost819.newbv.biliapi.http.entity.video.OneClickTripleAction
 import dev.frost819.newbv.biliapi.http.entity.video.OnlineTotal
 import dev.frost819.newbv.biliapi.http.entity.video.OnlineTotalApp
@@ -480,6 +481,25 @@ object BiliHttpApi {
         }
         return json.decodeFromString(rawText)
     }
+
+    /** 影视分集使用独立的 WBI 签名端点，登录态和设备 Cookie 由 client 注入。 */
+    internal suspend fun getOgvPlayView(epid: Int): BiliResponse<OgvPlayView> =
+        client
+            .get("/ogv/player/playview") {
+                parameter("biz_type", "ogv")
+                parameter("scene", "normal")
+                parameter("from_client", "BROWSER")
+                parameter("ep_id", epid)
+                parameter("qn", 0)
+                parameter("fnver", 0)
+                parameter("fnval", 4048)
+                parameter("drm_tech_type", 2)
+                parameter("version_name", "4.10.18")
+                parameter("app_id", 100)
+                parameter("web_location", "666.25")
+                header("Origin", "https://www.bilibili.com")
+                header("Referer", "https://www.bilibili.com/")
+            }.body()
 
     /**
      * 获取剧集视频流 v2

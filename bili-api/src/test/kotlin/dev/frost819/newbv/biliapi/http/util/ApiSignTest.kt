@@ -266,6 +266,7 @@ class ApiSignTest {
 
     @Test
     fun `ranking v2 uses WBI signing without signing unrelated popular collection endpoints`() {
+        assertThat(isWbiSignedPath("/ogv/player/playview")).isTrue()
         assertThat(isWbiSignedPath("/x/web-interface/ranking/v2")).isTrue()
         assertThat(isWbiSignedPath("/x/web-interface/wbi/search/type")).isTrue()
         assertThat(isWbiSignedPath("/xlive/web-room/v1/index/getDanmuInfo")).isTrue()
