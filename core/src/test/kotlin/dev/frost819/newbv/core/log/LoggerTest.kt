@@ -2,6 +2,7 @@ package dev.frost819.newbv.core.log
 
 import android.util.Log
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.core.BuildConfig
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.Test
  * 验证各日志级别调用时传入了正确的 priority、tag 和消息内容。
  */
 class LoggerTest {
+    private val messageCount = if (BuildConfig.DEBUG) 1 else 0
+
     @BeforeEach
     fun setUp() {
         mockkStatic(Log::class)
@@ -35,7 +38,7 @@ class LoggerTest {
 
         logger.debug { "debug msg" }
 
-        verify { Log.println(Log.DEBUG, "TestTag", "debug msg") }
+        verify(exactly = messageCount) { Log.println(Log.DEBUG, "TestTag", "debug msg") }
     }
 
     @Test
@@ -44,7 +47,7 @@ class LoggerTest {
 
         logger.info { "info msg" }
 
-        verify { Log.println(Log.INFO, "TestTag", "info msg") }
+        verify(exactly = messageCount) { Log.println(Log.INFO, "TestTag", "info msg") }
     }
 
     @Test
@@ -53,17 +56,18 @@ class LoggerTest {
 
         logger.warn { "warn msg" }
 
-        verify { Log.println(Log.WARN, "TestTag", "warn msg") }
+        verify(exactly = messageCount) { Log.println(Log.WARN, "TestTag", "warn msg") }
     }
 
     @Test
-    fun `warn with throwable appends stack trace`() {
+    fun `warn with throwable only includes details in debug builds`() {
         val logger = Loggers.get("TestTag")
         val exception = IllegalStateException("boom")
 
         logger.warn(exception) { "warn msg" }
 
-        verify { Log.println(Log.WARN, "TestTag", "warn msg\nstack-trace") }
+        val expected = if (BuildConfig.DEBUG) "warn msg\nstack-trace" else exception.javaClass.name
+        verify { Log.println(Log.WARN, "TestTag", expected) }
     }
 
     @Test
@@ -72,17 +76,18 @@ class LoggerTest {
 
         logger.error { "error msg" }
 
-        verify { Log.println(Log.ERROR, "TestTag", "error msg") }
+        verify(exactly = messageCount) { Log.println(Log.ERROR, "TestTag", "error msg") }
     }
 
     @Test
-    fun `error with throwable appends stack trace`() {
+    fun `error with throwable only includes details in debug builds`() {
         val logger = Loggers.get("TestTag")
         val exception = RuntimeException("fail")
 
         logger.error(exception) { "error msg" }
 
-        verify { Log.println(Log.ERROR, "TestTag", "error msg\nstack-trace") }
+        val expected = if (BuildConfig.DEBUG) "error msg\nstack-trace" else exception.javaClass.name
+        verify { Log.println(Log.ERROR, "TestTag", expected) }
     }
 
     @Test
@@ -93,12 +98,12 @@ class LoggerTest {
         logger1.info { "first" }
         logger2.info { "second" }
 
-        verify(exactly = 1) { Log.println(Log.INFO, "TagA", "first") }
-        verify(exactly = 1) { Log.println(Log.INFO, "TagA", "second") }
+        verify(exactly = messageCount) { Log.println(Log.INFO, "TagA", "first") }
+        verify(exactly = messageCount) { Log.println(Log.INFO, "TagA", "second") }
     }
 
     @Test
-    fun `message lambda is lazy and not evaluated when write fails`() {
+    fun `free text is evaluated only in debug builds`() {
         val logger = Loggers.get("TestTag")
         var evaluated = false
 
@@ -109,7 +114,7 @@ class LoggerTest {
             "should not be used"
         }
 
-        assertThat(evaluated).isTrue()
+        assertThat(evaluated).isEqualTo(BuildConfig.DEBUG)
     }
 
     @Test
