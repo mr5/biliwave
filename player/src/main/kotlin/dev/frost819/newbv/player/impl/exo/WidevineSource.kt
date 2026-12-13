@@ -53,7 +53,7 @@ internal fun widevineSource(
             .Builder()
             .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
-            .build(callback)
+            .build(WidevineProvisioning(callback))
     return ProgressiveMediaSource
         .Factory(factory, ExtractorsFactory { arrayOf<Extractor>(WidevineExtractor(pssh)) })
         .setDrmSessionManagerProvider { sessions }
