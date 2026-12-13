@@ -3,6 +3,7 @@ package dev.frost819.newbv.app.viewmodel.search
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.search.Hotword
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -197,7 +199,7 @@ class SearchInputViewModelTest {
         }
 
     @Test
-    fun `commitSearch calls completion after history is persisted`() =
+    fun `commitSearch records the keyword and notifies the caller`() =
         runTest(testDispatcher) {
             var completed = false
 
@@ -206,6 +208,60 @@ class SearchInputViewModelTest {
 
             coVerify { historyRepo.addHistory("搜索词") }
             assertThat(completed).isTrue()
+        }
+
+    @Test
+    fun `late suggestions or errors cannot overwrite new suggestions or repopulate a cleared field`() =
+        runTest(testDispatcher) {
+            for (fail in listOf(false, true)) {
+                val late = CompletableDeferred<List<String>>()
+                coEvery { searchRepo.getSearchSuggest("old", any()) } coAnswers {
+                    withContext(NonCancellable) { late.await() }
+                }
+                viewModel.updateKeyword("old")
+                runCurrent()
+                viewModel.updateKeyword("new")
+                runCurrent()
+                if (fail) late.completeExceptionally(IllegalStateException("late")) else late.complete(listOf("old"))
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value.suggests).containsExactly("建议1", "建议2")
+            }
+            val pending = CompletableDeferred<List<String>>()
+            coEvery { searchRepo.getSearchSuggest("pending", any()) } coAnswers {
+                withContext(NonCancellable) { pending.await() }
+            }
+            viewModel.updateKeyword("pending")
+            runCurrent()
+            viewModel.updateKeyword("")
+            pending.complete(listOf("late"))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.suggests).isEmpty()
+            assertThat(viewModel.uiState.value.isLoadingSuggests).isFalse()
+        }
+
+    @Test
+    fun `navigation does not wait for history and repeated confirmation opens one destination`() =
+        runTest(testDispatcher) {
+            val pending = CompletableDeferred<Unit>()
+            coEvery { historyRepo.addHistory(any()) } coAnswers { pending.await() }
+            var navigations = 0
+            repeat(2) { viewModel.commitSearch("query") { navigations++ } }
+            runCurrent()
+            assertThat(navigations).isEqualTo(1)
+            pending.completeExceptionally(IllegalStateException("disk"))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { historyRepo.addHistory("query") }
+            assertThat(navigations).isEqualTo(1)
+        }
+
+    @Test
+    fun `leaving before the submission runs does not navigate`() =
+        runTest(testDispatcher) {
+            var navigations = 0
+            viewModel.commitSearch("query") { navigations++ }
+            viewModel.viewModelScope.cancel()
+            advanceUntilIdle()
+            assertThat(navigations).isEqualTo(0)
         }
 
     @Test

@@ -360,11 +360,13 @@ fun MainScreen(
                                             focusRequester = contentFocusRequesters.getValue(screen),
                                             focusSaver = focusSaver,
                                             onSearch = { keyword ->
-                                                searchInputViewModel.commitSearch(keyword) {
-                                                    navController.navigate(
-                                                        dev.frost819.newbv.app.ui.navigation
-                                                            .SearchResultRoute(keyword = keyword),
-                                                    )
+                                                if (lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                                    searchInputViewModel.commitSearch(keyword) {
+                                                        navController.navigate(
+                                                            dev.frost819.newbv.app.ui.navigation
+                                                                .SearchResultRoute(keyword = keyword),
+                                                        ) { launchSingleTop = true }
+                                                    }
                                                 }
                                             },
                                         )

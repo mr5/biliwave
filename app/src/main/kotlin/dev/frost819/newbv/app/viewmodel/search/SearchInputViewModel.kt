@@ -11,7 +11,7 @@ import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.repository.SearchHistoryRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import javax.inject.Inject
 import dev.frost819.newbv.data.datastore.ApiType as DataApiType
 
@@ -49,6 +49,9 @@ class SearchInputViewModel
 
         private val _uiState = MutableStateFlow(SearchInputUiState())
         val uiState = _uiState.asStateFlow()
+        private var submission: Job? = null
+        private var suggestionJob: Job? = null
+        private var historiesJob: Job? = null
         private var hotwordsJob: Deferred<Boolean>? = null
         private var hotwordsGeneration = 0L
 
@@ -65,51 +68,48 @@ class SearchInputViewModel
          * @return 本次编辑的修订号，供输入框识别尚未追上本地编辑的状态回显。
          */
         fun updateKeyword(keyword: String): Long {
+            suggestionJob?.cancel()
             val updated =
                 _uiState.updateAndGet {
-                    it.copy(keyword = keyword, keywordRevision = it.keywordRevision + 1)
+                    it.copy(
+                        keyword = keyword,
+                        keywordRevision = it.keywordRevision + 1,
+                        suggests = emptyList(),
+                        isLoadingSuggests = keyword.isNotBlank(),
+                    )
                 }
-            if (keyword.isNotEmpty()) {
-                loadSuggests(keyword)
-            } else {
-                _uiState.update { it.copy(suggests = emptyList()) }
-            }
+            if (updated.isLoadingSuggests) loadSuggests(updated)
             return updated.keywordRevision
         }
 
-        /**
-         * 提交搜索：记录历史。
-         *
-         * @param keyword 搜索关键词
-         */
+        /** 同一轮确认只发出一次导航，历史写入独立完成。 */
         fun commitSearch(
             keyword: String,
             onCompleted: () -> Unit = {},
         ) {
-            if (keyword.isBlank()) return
-            viewModelScope.launch {
-                // 页面会在提交后跳转，确保数据库写入不会因源页面销毁而被取消。
-                withContext(NonCancellable) {
-                    searchHistoryRepository.addHistory(keyword)
+            if (keyword.isBlank() || submission?.isActive == true) return
+            submission =
+                viewModelScope.launch {
+                    onCompleted()
+                    changeHistories { searchHistoryRepository.addHistory(keyword) }
+                    yield()
                 }
-                loadHistories()
-                onCompleted()
-            }
         }
 
-        /** 删除指定搜索历史。 */
-        fun deleteHistory(keyword: String) {
-            viewModelScope.launch {
-                searchHistoryRepository.deleteHistory(keyword)
-                loadHistories()
-            }
-        }
+        fun deleteHistory(keyword: String) = changeHistories { searchHistoryRepository.deleteHistory(keyword) }
 
-        /** 清空全部搜索历史。 */
-        fun clearAllHistories() {
+        fun clearAllHistories() = changeHistories { searchHistoryRepository.clearAll() }
+
+        private fun changeHistories(change: suspend () -> Unit) {
             viewModelScope.launch {
-                searchHistoryRepository.clearAll()
-                loadHistories()
+                try {
+                    change()
+                    loadHistories()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    logger.warn { "Failed to update search history" }
+                }
             }
         }
 
@@ -175,38 +175,45 @@ class SearchInputViewModel
             _uiState.update { it.copy(hotwordsError = true) }
         }
 
-        private fun loadSuggests(keyword: String) {
-            _uiState.update { it.copy(isLoadingSuggests = true) }
-
-            viewModelScope.launch {
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
-                        searchRepository.getSearchSuggest(
-                            keyword = keyword,
-                            preferApiType = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web,
-                        )
+        private fun loadSuggests(request: SearchInputUiState) {
+            suggestionJob =
+                viewModelScope.launch {
+                    val suggestions =
+                        try {
+                            withTimeout(LOAD_TIMEOUT_MS) {
+                                searchRepository.getSearchSuggest(
+                                    keyword = request.keyword,
+                                    preferApiType = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web,
+                                )
+                            }
+                        } catch (_: TimeoutCancellationException) {
+                            emptyList()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    ensureActive()
+                    _uiState.update {
+                        if (it.keywordRevision != request.keywordRevision) return@update it
+                        it.copy(suggests = suggestions, isLoadingSuggests = false)
                     }
-                }.onSuccess { suggests ->
-                    _uiState.update { it.copy(suggests = suggests, isLoadingSuggests = false) }
-                }.onFailure { e ->
-                    if (e is CancellationException && e !is TimeoutCancellationException) {
-                        throw e
-                    }
-                    logger.warn { "Failed to load suggests: $e" }
-                    _uiState.update { it.copy(suggests = emptyList(), isLoadingSuggests = false) }
                 }
-            }
         }
 
         private fun loadHistories() {
-            viewModelScope.launch {
-                runCatching {
-                    searchHistoryRepository.getHistories(20)
-                }.onSuccess { histories ->
-                    _uiState.update { it.copy(histories = histories) }
-                }.onFailure { e ->
-                    logger.warn { "Failed to load histories: $e" }
+            historiesJob?.cancel()
+            historiesJob =
+                viewModelScope.launch {
+                    try {
+                        val histories = searchHistoryRepository.getHistories(20)
+                        ensureActive()
+                        _uiState.update { it.copy(histories = histories) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        logger.warn { "Failed to load search history" }
+                    }
                 }
-            }
         }
     }
