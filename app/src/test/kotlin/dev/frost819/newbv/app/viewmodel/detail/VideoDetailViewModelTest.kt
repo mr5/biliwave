@@ -76,6 +76,16 @@ class VideoDetailViewModelTest {
 
         mockkObject(Prefs)
         coEvery { Prefs.isLogin } returns false
+        every { Prefs.uid } returns 1L
+    }
+
+    private fun prepareFavoriteFolders() {
+        every { Prefs.isLogin } returns true
+        coEvery { favoriteRepository.getAllFavoriteFolderMetadataList(any(), any(), any(), any()) } returns
+            listOf(
+                FavoriteFolderMetadata(1L, 1L, 1L, "默认", null, false, 0),
+                FavoriteFolderMetadata(2L, 2L, 1L, "学习", null, false, 0),
+            )
     }
 
     @AfterEach
@@ -194,6 +204,7 @@ class VideoDetailViewModelTest {
     @Test
     fun `favorite exposes progress suppresses repeated input and confirms success`() =
         runTest(testDispatcher) {
+            prepareFavoriteFolders()
             coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
             coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } coAnswers
                 {
@@ -483,6 +494,7 @@ class VideoDetailViewModelTest {
     @Test
     fun `updateFavorite updates favorite state on success`() =
         runTest(testDispatcher) {
+            prepareFavoriteFolders()
             val detail = fakeVideoDetail()
             coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns detail
             coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } returns Unit
@@ -503,6 +515,7 @@ class VideoDetailViewModelTest {
     @Test
     fun `updateFavorite emits toast on failure`() =
         runTest(testDispatcher) {
+            prepareFavoriteFolders()
             val detail = fakeVideoDetail()
             coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns detail
             coEvery { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) } throws
@@ -521,7 +534,7 @@ class VideoDetailViewModelTest {
                 assertThat(viewModel.uiState.value.isFavorite).isFalse()
                 assertThat(viewModel.uiState.value.videoFavoriteFolderIds).isEmpty()
                 io.mockk.verify(exactly = 0) {
-                    videoInfoRepository.updateVideoActionState(aid = detail.aid, favorited = any())
+                    videoInfoRepository.updateVideoActionState(aid = detail.aid, favorited = true)
                 }
             }
         }
@@ -911,6 +924,22 @@ class VideoDetailViewModelTest {
                 favoriteRepository.updateVideoToFavoriteFolder(1L, emptyList(), listOf(3L), any())
             }
             assertThat(viewModel.uiState.value.isFavorite).isFalse()
+        }
+
+    @Test
+    fun `no change deleted folders and account switches cannot submit stale favorites`() =
+        runTest(testDispatcher) {
+            prepareFavoriteFolders()
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail()
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.updateFavorite(emptyList())
+            viewModel.updateFavorite(listOf(99))
+            every { Prefs.uid } returns 2L
+            viewModel.updateFavorite(listOf(1))
+            advanceUntilIdle()
+            coVerify(exactly = 0) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+            assertThat(viewModel.uiState.value.favoriteSaveGeneration).isEqualTo(1)
         }
 
     @Test

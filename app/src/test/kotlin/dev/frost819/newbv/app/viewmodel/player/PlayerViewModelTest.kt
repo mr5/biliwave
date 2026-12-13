@@ -400,6 +400,18 @@ class PlayerViewModelTest {
         }
 
     @Test
+    fun `favorite picker ignores missing folders and changed account`() =
+        runPlayerTest {
+            prepareFavoriteFolders()
+            runCurrent()
+            viewModel.updateVideoFavoriteFolders(listOf(999))
+            every { authRepository.mid } returns 2L
+            viewModel.updateVideoFavoriteFolders(listOf(1))
+            runCurrent()
+            coVerify(exactly = 0) { favoriteRepository.updateVideoToFavoriteFolder(any(), any(), any(), any()) }
+        }
+
+    @Test
     fun `favorite picker unchanged selection closes without writing`() =
         runPlayerTest {
             prepareFavoriteFolders(selected = true)

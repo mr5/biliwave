@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.datasource.HttpDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.data.VideoInfoRepository
+import dev.frost819.newbv.app.data.favoriteSelection
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.action.player.MediaProfileSettingAction
@@ -139,6 +140,7 @@ class PlayerViewModel
         private var playData: PlayData? = null
         private var favoriteFoldersGeneration = 0
         private var favoriteFoldersAid: Long? = null
+        private var favoriteOwner: Long? = null
 
         /** 区分最高策略的加载占位与本资源已解析的实际画质，重试不能用占位覆盖策略。 */
         private var hasResolvedQuality = false
@@ -789,6 +791,7 @@ class PlayerViewModel
             val aid = _uiState.value.aid.takeIf { it > 0L } ?: return
             if (_uiState.value.pendingInteraction?.aid == aid) return
             val generation = ++favoriteFoldersGeneration
+            val owner = authRepository.mid
             favoriteFoldersAid = null
             _uiState.update {
                 it.copy(
@@ -802,13 +805,18 @@ class PlayerViewModel
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         favoriteRepository.getAllFavoriteFolderMetadataList(
-                            mid = authRepository.mid ?: error("未登录"),
+                            mid = owner ?: error("未登录"),
                             rid = aid,
                             preferApiType = getApiType(),
                         )
                     }
                 }.onSuccess { folders ->
                     if (_uiState.value.aid != aid || generation != favoriteFoldersGeneration) return@launch
+                    if (owner != authRepository.mid) {
+                        _uiState.update { it.copy(favoriteFoldersLoading = false) }
+                        return@launch
+                    }
+                    favoriteOwner = owner
                     favoriteFoldersAid = aid
                     _uiState.update {
                         it.copy(
@@ -843,12 +851,11 @@ class PlayerViewModel
             if (state.isCourse || favoriteFoldersAid != aid || state.favoriteFoldersLoading) return
             if (state.pendingInteraction?.aid == aid) return
             val generation = favoriteFoldersGeneration
-            val availableIds = state.favoriteFolders.map { it.id }.toSet()
-            val selected = folderIds.toSet()
-            if (!availableIds.containsAll(selected)) return
-            val added = selected - state.videoFavoriteFolderIds
-            val removed = state.videoFavoriteFolderIds - selected
-            if (added.isEmpty() && removed.isEmpty()) {
+            val owner = favoriteOwner ?: return
+            if (owner != authRepository.mid) return
+            val selection = favoriteSelection(state.favoriteFolders, state.videoFavoriteFolderIds, folderIds) ?: return
+            val selected = selection.selected
+            if (selection.unchanged) {
                 _uiState.update { it.copy(favoriteSaveGeneration = it.favoriteSaveGeneration + 1) }
                 return
             }
@@ -858,23 +865,18 @@ class PlayerViewModel
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         favoriteRepository.updateVideoToFavoriteFolder(
                             aid = aid,
-                            addMediaIds = added.toList(),
-                            delMediaIds = removed.toList(),
+                            addMediaIds = selection.added,
+                            delMediaIds = selection.removed,
                             preferApiType = getApiType(),
                         )
                     }
                 }.onSuccess {
+                    if (owner != authRepository.mid) return@launchInteraction
                     if (_uiState.value.aid != aid || generation != favoriteFoldersGeneration) return@launchInteraction
                     _uiState.update {
                         it.copy(
                             videoFavoriteFolderIds = selected,
-                            favoriteFolders =
-                                it.favoriteFolders.map { folder ->
-                                    folder.copy(
-                                        videoInThisFav =
-                                            folder.id in selected,
-                                    )
-                                },
+                            favoriteFolders = selection.applyTo(it.favoriteFolders),
                             favoriteSaveGeneration = it.favoriteSaveGeneration + 1,
                         )
                     }
@@ -883,6 +885,7 @@ class PlayerViewModel
                     _uiEffect.emit(PlayerUiEffect.ShowToast(if (selected.isNotEmpty()) "已收藏" else "已取消收藏"))
                 }.onFailure { error ->
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    if (owner != authRepository.mid) return@launchInteraction
                     if (_uiState.value.aid != aid || generation != favoriteFoldersGeneration) return@launchInteraction
                     _uiEffect.emit(PlayerUiEffect.ShowToast("收藏失败: ${error.message ?: "未知错误"}"))
                 }
@@ -898,6 +901,7 @@ class PlayerViewModel
                     ?.takeIf { it.aid == aid }
                     ?.favorited ?: false
             launchInteraction(VideoInteractionAction.Favorite, aid) {
+                if (owner != authRepository.mid || generation != favoriteFoldersGeneration) return@launchInteraction
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         val folders =

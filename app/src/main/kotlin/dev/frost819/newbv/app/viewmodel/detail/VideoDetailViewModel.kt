@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.data.VideoInfoRepository
+import dev.frost819.newbv.app.data.favoriteSelection
 import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.app.ui.state.VideoInteractionAction
 import dev.frost819.newbv.app.ui.state.VideoInteractionProgress
@@ -113,6 +114,7 @@ class VideoDetailViewModel
         private val logger = Loggers.get("VideoDetailViewModel")
 
         private var favoriteRequestGeneration = 0L
+        private var favoriteOwner: Long? = null
 
         private val routeAid: Long = savedStateHandle.get<Long>("aid") ?: 0L
         val aid: Long = routeAid
@@ -243,18 +245,22 @@ class VideoDetailViewModel
         private suspend fun fetchFavoriteFolders() {
             val targetAid = _uiState.value.detail?.aid ?: aid
             val generation = ++favoriteRequestGeneration
+            favoriteOwner = null
             _uiState.update { it.copy(favoriteFoldersLoading = true, favoriteFoldersError = null) }
             try {
                 check(Prefs.isLogin) { "请先登录" }
+                val owner = Prefs.uid
                 val folders =
                     withTimeout(LOAD_TIMEOUT_MS) {
                         favoriteRepository.getAllFavoriteFolderMetadataList(
-                            mid = Prefs.uid,
+                            mid = owner,
                             rid = targetAid,
                             preferApiType = prefApiType(),
                         )
                     }
                 if (generation != favoriteRequestGeneration || _uiState.value.detail?.aid != targetAid) return
+                if (!Prefs.isLogin || Prefs.uid != owner) return
+                favoriteOwner = owner
                 val folderIds = folders.filter { it.videoInThisFav }.map { it.id }.toSet()
                 _uiState.update {
                     it.copy(
@@ -427,21 +433,37 @@ class VideoDetailViewModel
          * @param folderIds 目标收藏夹 ID 列表。
          */
         fun updateFavorite(folderIds: List<Long>) {
-            val currentDetail = _uiState.value.detail ?: return
-            val currentFolderIds = _uiState.value.videoFavoriteFolderIds
-            val targetFolderIds = folderIds.toSet()
+            val state = _uiState.value
+            val currentDetail = state.detail ?: return
+            val owner = favoriteOwner ?: return
+            val generation = favoriteRequestGeneration
+            if (state.favoriteFoldersLoading || state.pendingInteraction?.aid == currentDetail.aid) return
+            if (!Prefs.isLogin || owner != Prefs.uid) return
+            val selection = favoriteSelection(state.favoriteFolders, state.videoFavoriteFolderIds, folderIds) ?: return
+            if (selection.unchanged) {
+                _uiState.update { it.copy(favoriteSaveGeneration = it.favoriteSaveGeneration + 1) }
+                return
+            }
+
+            fun current(): Boolean =
+                owner == Prefs.uid &&
+                    Prefs.isLogin &&
+                    generation == favoriteRequestGeneration &&
+                    _uiState.value.detail?.aid == currentDetail.aid
+
             launchInteraction(VideoInteractionAction.Favorite, currentDetail.aid) {
+                if (!current()) return@launchInteraction
                 runCatching {
                     withTimeout(LOAD_TIMEOUT_MS) {
                         favoriteRepository.updateVideoToFavoriteFolder(
                             aid = currentDetail.aid,
-                            addMediaIds = (targetFolderIds - currentFolderIds).toList(),
-                            delMediaIds = (currentFolderIds - targetFolderIds).toList(),
+                            addMediaIds = selection.added,
+                            delMediaIds = selection.removed,
                             preferApiType = prefApiType(),
                         )
                     }
                 }.onSuccess {
-                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
+                    if (!current()) return@launchInteraction
                     refreshInteractionStatistics(currentDetail.aid)
                     videoInfoRepository.updateVideoActionState(
                         aid = currentDetail.aid,
@@ -450,14 +472,15 @@ class VideoDetailViewModel
                     _uiState.update {
                         it.copy(
                             isFavorite = folderIds.isNotEmpty(),
-                            videoFavoriteFolderIds = targetFolderIds,
+                            videoFavoriteFolderIds = selection.selected,
+                            favoriteFolders = selection.applyTo(it.favoriteFolders),
                             favoriteSaveGeneration = it.favoriteSaveGeneration + 1,
                         )
                     }
                     _uiEffect.emit(VideoDetailUiEffect.ShowToast(if (folderIds.isNotEmpty()) "已收藏" else "已取消收藏"))
                 }.onFailure { error ->
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
-                    if (_uiState.value.detail?.aid != currentDetail.aid) return@launchInteraction
+                    if (!current()) return@launchInteraction
                     logger.error(error) { "Failed to update favorite" }
                     _uiEffect.emit(
                         VideoDetailUiEffect.ShowToast("收藏失败: ${error.message ?: "未知错误"}"),
