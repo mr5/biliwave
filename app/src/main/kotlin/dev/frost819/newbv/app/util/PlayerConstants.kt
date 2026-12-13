@@ -33,6 +33,12 @@ object PlayerConstants {
             ApiType.App -> null
         }
 
+    fun mediaHeaders(apiType: ApiType): Map<String, String> =
+        buildMap {
+            put("User-Agent", getUserAgent(apiType))
+            getReferer(apiType)?.let { put("Referer", it) }
+        }
+
     /** Seek 加速基础增量（毫秒）。 */
     const val SEEK_BASE_INCREMENT_MS = 10_000L
 

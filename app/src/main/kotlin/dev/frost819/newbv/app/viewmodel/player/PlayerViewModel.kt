@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -161,6 +162,7 @@ class PlayerViewModel
         private val attemptedDecodeProfiles = mutableSetOf<String>()
 
         private var currentMedia: MediaUrls? = null
+        private var playDataApi = ApiType.Web
 
         /** 运行时 CDN 回退已尝试到的候选下标。 */
         private var cdnFallbackIndex = 0
@@ -223,7 +225,19 @@ class PlayerViewModel
                 override fun onError(error: Exception) {
                     logger.info { "onError: $error" }
                     // 自动选源模式下，优先尝试切换到下一个候选 CDN，避免单个节点故障导致播放中断
-                    if (error !is WidevinePlaybackException && Prefs.autoSelectCdn && tryNextCdnFallback(error)) return
+                    if (error !is WidevinePlaybackException && Prefs.autoSelectCdn) {
+                        if (tryNextCdnFallback(error)) return
+                        val state = _uiState.value
+                        if (currentMedia != null &&
+                            state.isPgc &&
+                            !state.isCourse &&
+                            error is PlaybackException &&
+                            canRetryOgvOnWeb(playDataApi, error.errorCode)
+                        ) {
+                            retryPlayback(ApiType.Web)
+                            return
+                        }
+                    }
                     _uiState.update {
                         it.copy(
                             playerState = PlayerState.Error(error.message ?: "Unknown error"),
@@ -1266,7 +1280,9 @@ class PlayerViewModel
          * 清除已耗尽的解码/CDN 回退候选，错误状态同样可以重试；资源加载失败时保留
          * 待续播位置供下一次重试。有效会话和播放器尚未就绪时忽略调用。
          */
-        fun retryPlayback() {
+        fun retryPlayback() = retryPlayback(getApiType())
+
+        private fun retryPlayback(apiType: ApiType) {
             invalidateAutomaticPlayback()
             val player = videoPlayer ?: return
             val state = _uiState.value
@@ -1310,7 +1326,7 @@ class PlayerViewModel
                 state.mediaProfileState.takeUnless {
                     Prefs.defaultQuality == Resolution.HighestAvailable && !hasResolvedQuality
                 }
-            loadVideoWithResources(profile)
+            loadVideoWithResources(profile, apiType)
         }
 
         /**
@@ -1320,7 +1336,10 @@ class PlayerViewModel
          */
         fun loadVideoWithResources() = loadVideoWithResources(preferredProfile = null)
 
-        private fun loadVideoWithResources(preferredProfile: MediaProfileState?) {
+        private fun loadVideoWithResources(
+            preferredProfile: MediaProfileState?,
+            apiType: ApiType = getApiType(),
+        ) {
             val state = _uiState.value
             val aid = state.aid
             val cid = state.cid
@@ -1335,7 +1354,9 @@ class PlayerViewModel
                 viewModelScope.launch {
                     try {
                         if (state.isCourse && !loadCourseDetail()) return@launch
-                        resolveUrlsAndPlay(aid, cid, epid ?: 0, preferredProfile)
+                        val config = loadPlaybackConfig(aid, cid, epid ?: 0, preferredProfile, apiType)
+                        val media = resolveMediaUrls(config.qn, config.codec, config.audio) ?: error("视频源解析失败")
+                        executePlayback(media)
                         launch(Dispatchers.IO) { updateVideoShot() }
                         if (!state.isCourse) launch(Dispatchers.IO) { updateVideoPages() }
                     } catch (e: CancellationException) {
@@ -1599,47 +1620,20 @@ class PlayerViewModel
 
         // ── 私有方法 ──────────────────────────────────────────────
 
-        private suspend fun resolveUrlsAndPlay(
-            aid: Long,
-            cid: Long,
-            epid: Int = 0,
-            preferredProfile: MediaProfileState? = null,
-        ) {
-            try {
-                val mediaUrls = fetchMediaUrls(aid, cid, epid, preferredProfile)
-                executePlayback(mediaUrls)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.error(e) { "Failed to load media: ${e.message}" }
-                throw IllegalStateException(e.message, e)
-            }
-        }
-
-        private suspend fun fetchMediaUrls(
-            aid: Long,
-            cid: Long,
-            epid: Int,
-            preferredProfile: MediaProfileState? = null,
-        ): MediaUrls {
-            val config = loadPlaybackConfig(aid, cid, epid, preferredProfile)
-            return resolveMediaUrls(config.qn, config.codec, config.audio)
-                ?: throw IllegalStateException("视频源解析失败")
-        }
-
         private suspend fun loadPlaybackConfig(
             aid: Long,
             cid: Long,
-            epid: Int = 0,
-            preferredProfile: MediaProfileState? = null,
+            epid: Int,
+            preferredProfile: MediaProfileState?,
+            apiType: ApiType,
         ): PlaybackConfig {
-            val apiType = getApiType()
             val frameRateFilter = FrameRateFilter(Prefs.filterAbove60Fps, Prefs.filterAbove30Fps)
             val originalData = withContext(Dispatchers.IO) { fetchPlayData(aid, cid, epid, apiType) }
             currentCoroutineContext().ensureActive()
             val playData = frameRateFilter.applyTo(originalData)
             // 菜单、默认选择、手切、解码回退与最终 URL 兜底共用已过滤数据，不能暗中绕过策略。
             this.playData = playData
+            playDataApi = apiType
             if (frameRateFilter.enabled && playData.dashVideos.isEmpty()) {
                 _uiState.update {
                     it.copy(
@@ -2236,6 +2230,7 @@ class PlayerViewModel
         )
 
         private fun MediaUrls.playOn(player: AbstractVideoPlayer): Boolean {
+            player.setHeader(PlayerConstants.mediaHeaders(playDataApi))
             val legacy = Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M
             if (tracks != null) {
                 try {

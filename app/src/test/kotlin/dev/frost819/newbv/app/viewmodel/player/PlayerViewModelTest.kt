@@ -1,8 +1,10 @@
 package dev.frost819.newbv.app.viewmodel.player
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.MutableState
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.PlaybackException
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.data.RelatedPlaybackResolution
@@ -18,7 +20,9 @@ import dev.frost819.newbv.app.ui.state.player.PlayerState
 import dev.frost819.newbv.app.ui.state.player.PlayerUiEffect
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
 import dev.frost819.newbv.app.ui.state.player.SeekerState
+import dev.frost819.newbv.app.util.PlayerConstants
 import dev.frost819.newbv.app.util.VideoCapabilityProvider
+import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.DashAudio
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
@@ -57,7 +61,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -1513,6 +1519,40 @@ class PlayerViewModelTest {
                 set(viewModel, PlayerViewModel.MediaUrls(video, audio))
             }
     }
+
+    @Test
+    fun `App movie retries network failure once with Web media headers without changing preferences`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.apiType } returns DataApiType.App
+            every { Prefs.autoSelectCdn } returns true
+            coEvery { videoPlayRepository.getPgcPlayData(10, 111, 51, any(), any()) } returns retryPlayData()
+            updateUiState { it.copy(aid = 10, cid = 111, epid = 51, playbackSource = PlaybackSource.Pgc) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            verify { mockPlayer.setHeader(PlayerConstants.mediaHeaders(ApiType.App)) }
+            val listener = getVideoPlayerListener()
+            listener.onError(WidevinePlaybackException("授权失败"))
+            coVerify(exactly = 0) { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), ApiType.Web) }
+            mockkStatic(SystemClock::class)
+            val error =
+                try {
+                    every { SystemClock.elapsedRealtime() } returns 100L
+                    PlaybackException("offline", null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+                } finally {
+                    unmockkStatic(SystemClock::class)
+                }
+            listener.onError(error)
+            awaitResourceLoad()
+            verify { mockPlayer.setHeader(PlayerConstants.mediaHeaders(ApiType.Web)) }
+            listener.onError(error)
+            awaitResourceLoad()
+            coVerify(exactly = 1) { videoPlayRepository.getPgcPlayData(10, 111, 51, any(), ApiType.Web) }
+            assertThat(Prefs.apiType).isEqualTo(DataApiType.App)
+            val timeout = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+            assertThat(canRetryOgvOnWeb(ApiType.App, timeout)).isTrue()
+            assertThat(canRetryOgvOnWeb(ApiType.App, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)).isFalse()
+        }
 
     @Test
     fun `protected source preserves both DRM tracks on CDN retry and stops on license error`() =

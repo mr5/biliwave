@@ -13,6 +13,7 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.app.util.PlayerConstants
+import dev.frost819.newbv.app.viewmodel.player.canRetryOgvOnWeb
 import dev.frost819.newbv.app.viewmodel.player.resolveTrackUrls
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.PlayData
@@ -67,7 +68,32 @@ class OgvPlaybackDeviceTest {
             check(account.isLogin()) { "调试版未登录" }
             check(runBlocking { BiliHttpApi.getWebInterfaceNav().data?.isLogin == true }) { "调试版登录已失效" }
         }
-        val api = if (args.getString("ogvApi") == "app") ApiType.App else ApiType.Web
+        val choice = args.getString("ogvApi") ?: "web"
+        val api = if (choice == "app" || choice == "auto") ApiType.App else ApiType.Web
+        val mode = checkNotNull(args.getString("ogvMode"))
+        val failure = tryEpisode(ep, api, mode)
+        if (failure != null && choice == "auto" && Prefs.autoSelectCdn && canRetryOgvOnWeb(api, failure.code)) {
+            InstrumentationRegistry.getInstrumentation().sendStatus(
+                2,
+                android.os.Bundle().apply { putString("stream", "\nApp 线路连接失败，切换 Web\n") },
+            )
+            val retry = tryEpisode(ep, ApiType.Web, mode)
+            check(retry == null) { "播放器错误 ${retry?.details}" }
+        } else {
+            check(failure == null) { "播放器错误 ${failure?.details}" }
+        }
+    }
+
+    private data class Failure(
+        val code: Int,
+        val details: String,
+    )
+
+    private fun tryEpisode(
+        ep: Int,
+        api: ApiType,
+        expected: String,
+    ): Failure? {
         val data =
             try {
                 runBlocking {
@@ -84,20 +110,20 @@ class OgvPlaybackDeviceTest {
                 data.dashVideos.any { it.widevine != null } -> "widevine"
                 else -> "clear"
             }
-        check(mode == args.getString("ogvMode")) { "实际轨道 $mode" }
+        check(mode == expected) { "实际轨道 $mode" }
         check(!data.needPay || data.dashVideos.none { it.widevine != null })
-        play(data, api)
+        return play(data, api)
     }
 
     private fun play(
         data: PlayData,
         api: ApiType,
-    ) {
+    ): Failure? {
         val video = data.dashVideos.firstOrNull { it.quality == 80 && it.codecId == 7 } ?: data.dashVideos.first()
         val audio = data.dashAudios.firstOrNull()
         val media = checkNotNull(runBlocking { resolveTrackUrls(video, audio, selector, Prefs.autoSelectCdn) })
         val result = CountDownLatch(1)
-        var failure: String? = null
+        var failure: Failure? = null
         val status = AtomicReference("未请求认证")
         val client =
             factory.client
@@ -111,13 +137,14 @@ class OgvPlaybackDeviceTest {
                         else -> DrmEvents("设备认证", status)
                     }
                 }.build()
-        val options = VideoPlayerOptions(PlayerConstants.getUserAgent(api), PlayerConstants.getReferer(api))
+        val options = VideoPlayerOptions()
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var player: ExoMediaPlayer
             scenario.onActivity { activity ->
                 val surface = SurfaceView(activity).apply { setSecure(true) }
                 activity.setContentView(surface)
                 player = ExoPlayerFactory(client).create(activity.applicationContext, options)
+                player.setHeader(PlayerConstants.mediaHeaders(api))
                 val exo = checkNotNull(player.mPlayer)
                 exo.volume = 0f
                 exo.setVideoSurfaceView(surface)
@@ -131,9 +158,13 @@ class OgvPlaybackDeviceTest {
                             val causes = generateSequence<Throwable>(error) { it.cause }.take(6)
                             val details =
                                 causes.joinToString {
-                                    if (it is InvalidResponseCodeException) "HTTP ${it.responseCode}" else it.javaClass.simpleName
+                                    if (it is InvalidResponseCodeException) {
+                                        "HTTP ${it.responseCode}"
+                                    } else {
+                                        it.javaClass.simpleName
+                                    }
                                 }
-                            failure = "${error.errorCodeName} $details"
+                            failure = Failure(error.errorCode, "${status.get()} ${error.errorCodeName} $details")
                             result.countDown()
                         }
                     },
@@ -149,7 +180,7 @@ class OgvPlaybackDeviceTest {
             }
             try {
                 check(result.await(90, TimeUnit.SECONDS)) { "等待首帧超时 ${status.get()}" }
-                check(failure == null) { "播放器错误 ${status.get()} $failure" }
+                return failure
             } finally {
                 scenario.onActivity { player.release() }
             }

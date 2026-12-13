@@ -1,5 +1,7 @@
 package dev.frost819.newbv.app.viewmodel.player
 
+import androidx.media3.common.PlaybackException
+import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.DashAudio
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.player.CdnSelector
@@ -7,6 +9,17 @@ import dev.frost819.newbv.player.WidevineTracks
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val CDN_RANK_TIMEOUT_MS = 2_500L
+
+/** 仅处理 App 影视线路耗尽后的连接错误，HTTP 拒绝、认证和许可错误不切换接口。 */
+internal fun canRetryOgvOnWeb(
+    api: ApiType,
+    errorCode: Int,
+): Boolean =
+    api == ApiType.App &&
+        (
+            errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        )
 
 internal suspend fun resolveTrackUrls(
     video: DashVideo,

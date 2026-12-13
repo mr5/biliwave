@@ -95,16 +95,22 @@ class ExoMediaPlayer(
     private var behindLiveWindowRecoverCount = 0
     private var behindLiveWindowLastRecoverAtMs = 0L
 
+    private var mediaHeaders =
+        buildMap {
+            options.userAgent?.let { put("User-Agent", it) }
+            options.referer?.let { put("Referer", it) }
+        }
+
     private fun mediaDataSource(client: OkHttpClient): DefaultDataSource.Factory {
         val factory =
             OkHttpDataSource.Factory(client).apply {
-                options.userAgent?.let { setUserAgent(it) }
-                options.referer?.let { setDefaultRequestProperties(mapOf("referer" to it)) }
+                mediaHeaders["User-Agent"]?.let { setUserAgent(it) }
+                mediaHeaders["Referer"]?.let { setDefaultRequestProperties(mapOf("referer" to it)) }
             }
         return DefaultDataSource.Factory(context, factory)
     }
 
-    private val dataSourceFactory = mediaDataSource(httpClient)
+    private var dataSourceFactory = mediaDataSource(httpClient)
 
     init {
         initPlayer()
@@ -196,7 +202,9 @@ class ExoMediaPlayer(
     }
 
     override fun setHeader(headers: Map<String, String>) {
-        // ExoPlayer 通过 dataSourceFactory 设置默认请求头，此方法预留
+        if (mediaHeaders == headers) return
+        mediaHeaders = headers.toMap()
+        dataSourceFactory = mediaDataSource(httpClient)
     }
 
     override fun playUrl(
