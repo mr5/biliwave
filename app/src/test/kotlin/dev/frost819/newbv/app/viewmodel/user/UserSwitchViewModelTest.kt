@@ -7,6 +7,7 @@ import dev.frost819.newbv.data.db.entity.UserEntity
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test
  *
  * 验证账户列表加载、切换账户、删除账户逻辑。
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class UserSwitchViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
 
@@ -71,36 +73,61 @@ class UserSwitchViewModelTest {
         }
 
     @Test
-    fun `deleteUser switches to first remaining when deleting current`() =
+    fun `cancelling removal leaves the list and active account alone`() =
         runTest(testDispatcher) {
-            coEvery { accountRepository.getAllUsers() } returnsMany
-                listOf(
-                    listOf(user1, user2),
-                    listOf(user2),
-                )
-            coEvery { accountRepository.currentUid() } returns 100L
+            coEvery { accountRepository.getAllUsers() } returns listOf(user1, user2)
+            coEvery { accountRepository.currentUid() } returns user2.uid
             viewModel = UserSwitchViewModel(accountRepository)
+            viewModel.requestDelete(user1)
+            assertThat(viewModel.uiState.value.deleting).isEqualTo(user1)
+            viewModel.cancelDelete()
+            viewModel.confirmDelete()
 
-            viewModel.deleteUser(user1)
-
-            coVerify { accountRepository.deleteUser(user1) }
-            coVerify { accountRepository.setCurrentUser(user2) }
+            coVerify(exactly = 0) { accountRepository.deleteUser(any()) }
+            assertThat(viewModel.uiState.value.currentUid).isEqualTo(user2.uid)
         }
 
     @Test
-    fun `deleteUser logs out when no remaining users`() =
+    fun `repeated confirmation removes only the selected account and never selects another`() =
         runTest(testDispatcher) {
-            coEvery { accountRepository.getAllUsers() } returnsMany
-                listOf(
-                    listOf(user1),
-                    emptyList(),
-                )
-            coEvery { accountRepository.currentUid() } returns 100L
+            val pending = CompletableDeferred<Unit>()
+            coEvery { accountRepository.getAllUsers() } returnsMany listOf(listOf(user1, user2), listOf(user2))
+            coEvery { accountRepository.currentUid() } returns user2.uid
+            coEvery { accountRepository.deleteUser(user1) } coAnswers { pending.await() }
             viewModel = UserSwitchViewModel(accountRepository)
+            viewModel.requestDelete(user1)
+            viewModel.confirmDelete()
+            viewModel.confirmDelete()
+            viewModel.cancelDelete()
+            assertThat(viewModel.uiState.value.saving).isTrue()
+            pending.complete(Unit)
 
-            viewModel.deleteUser(user1)
+            coVerify(exactly = 1) { accountRepository.deleteUser(user1) }
+            coVerify(exactly = 0) { accountRepository.setCurrentUser(any()) }
+            assertThat(viewModel.uiState.value.users).containsExactly(user2)
+            assertThat(viewModel.uiState.value.currentUid).isEqualTo(user2.uid)
+            assertThat(viewModel.uiState.value.deleting).isNull()
+        }
 
-            coVerify { accountRepository.deleteUser(user1) }
-            coVerify { accountRepository.logout() }
+    @Test
+    fun `failed removal can be retried for the last account`() =
+        runTest(testDispatcher) {
+            coEvery { accountRepository.getAllUsers() } returnsMany listOf(listOf(user1), emptyList())
+            coEvery { accountRepository.currentUid() } returns user1.uid
+            coEvery { accountRepository.deleteUser(user1) } throws java.io.IOException("disk")
+            viewModel = UserSwitchViewModel(accountRepository)
+            viewModel.requestDelete(user1)
+            viewModel.confirmDelete()
+
+            assertThat(viewModel.uiState.value.saving).isFalse()
+            assertThat(viewModel.uiState.value.deleting).isEqualTo(user1)
+            assertThat(viewModel.uiState.value.errorMessage).isNotNull()
+            assertThat(viewModel.uiState.value.users).containsExactly(user1)
+            coEvery { accountRepository.deleteUser(user1) } returns Unit
+            coEvery { accountRepository.currentUid() } returns 0L
+            viewModel.confirmDelete()
+            assertThat(viewModel.uiState.value.users).isEmpty()
+            assertThat(viewModel.uiState.value.currentUid).isEqualTo(0L)
+            assertThat(viewModel.uiState.value.errorMessage).isNull()
         }
 }

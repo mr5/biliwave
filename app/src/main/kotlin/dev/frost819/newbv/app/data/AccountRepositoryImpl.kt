@@ -108,7 +108,14 @@ class AccountRepositoryImpl
         }
 
         override suspend fun deleteUser(user: UserEntity) {
-            userDao.delete(user)
+            sessionMutex.withLock {
+                if (Prefs.isLogin && Prefs.uid == user.uid) {
+                    // 不自动激活其他账号，尤其是受锁保护的账号。
+                    commitSession(null, null) { userDao.delete(user) }
+                } else {
+                    userDao.delete(user)
+                }
+            }
         }
 
         override fun isLogin(): Boolean = Prefs.isLogin
@@ -118,7 +125,7 @@ class AccountRepositoryImpl
         override suspend fun setCurrentUser(user: UserEntity) {
             val auth = AuthData.fromJson(user.auth)
             if (auth.uid != user.uid) return
-            commitSession(auth, user)
+            sessionMutex.withLock { commitSession(auth, user) }
             refreshUserInfo()
         }
 
@@ -137,30 +144,28 @@ class AccountRepositoryImpl
                     avatar = "",
                     auth = authData.toJson(),
                 )
-            commitSession(authData, user) { upsertUser(user) }
+            sessionMutex.withLock { commitSession(authData, user) { upsertUser(user) } }
             refreshUserInfo()
         }
 
-        /** 等待锁时可取消。开始写入后，确保偏好、网络和界面使用同一次提交的身份。 */
+        /** 调用方持有 sessionMutex。开始写入后，确保偏好、网络和界面使用同一次提交的身份。 */
         private suspend fun commitSession(
             auth: AuthData?,
             user: UserEntity?,
             changeUsers: suspend () -> Unit = {},
         ) {
-            sessionMutex.withLock {
-                currentCoroutineContext().ensureActive()
-                withContext(NonCancellable) {
-                    var saved = false
-                    try {
-                        userDao.changeAccount {
-                            changeUsers()
-                            Prefs.saveAccount(auth)
-                            saved = true
-                        }
-                    } finally {
-                        // 即使 Room 在最后提交时失败，运行中的身份也应与重启时的持久会话一致。
-                        if (saved) applySession(auth, user)
+            currentCoroutineContext().ensureActive()
+            withContext(NonCancellable) {
+                var saved = false
+                try {
+                    userDao.changeAccount {
+                        changeUsers()
+                        Prefs.saveAccount(auth)
+                        saved = true
                     }
+                } finally {
+                    // 即使 Room 在最后提交时失败，运行中的身份也应与重启时的持久会话一致。
+                    if (saved) applySession(auth, user)
                 }
             }
         }
@@ -231,8 +236,10 @@ class AccountRepositoryImpl
         }
 
         override suspend fun logout() {
-            commitSession(auth = null, user = null) {
-                if (Prefs.isLogin) userDao.findUserByUid(Prefs.uid)?.let { userDao.delete(it) }
+            sessionMutex.withLock {
+                commitSession(auth = null, user = null) {
+                    if (Prefs.isLogin) userDao.findUserByUid(Prefs.uid)?.let { userDao.delete(it) }
+                }
             }
         }
 

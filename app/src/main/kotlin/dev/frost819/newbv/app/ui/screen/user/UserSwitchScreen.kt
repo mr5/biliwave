@@ -19,10 +19,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,11 +43,14 @@ import coil3.compose.AsyncImage
 import dev.frost819.newbv.R
 import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.design.BiliIconButton
+import dev.frost819.newbv.app.ui.component.design.BiliModalDialog
+import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.viewmodel.user.UserSwitchViewModel
 import dev.frost819.newbv.core.focus.focusInvertedColors
 import dev.frost819.newbv.core.focus.touchClickable
+import dev.frost819.newbv.core.theme.BiliWaveDesign
 import dev.frost819.newbv.data.db.entity.UserEntity
 
 /**
@@ -74,6 +81,17 @@ fun UserSwitchScreen(
         onPauseOrDispose { }
     }
 
+    uiState.deleting?.let { user ->
+        RemoveAccountDialog(
+            name = user.username.ifBlank { "UID ${user.uid}" },
+            current = user.uid == uiState.currentUid,
+            saving = uiState.saving,
+            errorMessage = uiState.errorMessage,
+            onDismiss = viewModel::cancelDelete,
+            onConfirm = viewModel::confirmDelete,
+        )
+    }
+
     Surface(modifier = modifier.fillMaxSize()) {
         Column(
             modifier =
@@ -89,6 +107,12 @@ fun UserSwitchScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
+            if (uiState.deleting == null) {
+                uiState.errorMessage?.let { message ->
+                    Text(text = message, color = MaterialTheme.colorScheme.error)
+                    BiliOutlinedButton(onClick = viewModel::updateData) { Text("重新加载") }
+                }
+            }
             if (uiState.loading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -109,6 +133,7 @@ fun UserSwitchScreen(
                         Spacer(modifier = Modifier.height(24.dp))
                         BiliButton(
                             onClick = onNavigateLogin,
+                            enabled = !uiState.saving,
                             modifier =
                                 Modifier
                                     .focusSaverItem(focusSaver, "add_user_empty"),
@@ -128,18 +153,49 @@ fun UserSwitchScreen(
                             user = user,
                             isCurrentUser = user.uid == uiState.currentUid,
                             onClick = { viewModel.switchUser(user) },
-                            onDelete = { viewModel.deleteUser(user) },
+                            onDelete = { viewModel.requestDelete(user) },
+                            enabled = !uiState.saving,
                             modifier = Modifier.focusSaverItem(focusSaver, "user_${user.uid}"),
                         )
                     }
                     item {
                         AddUserButton(
                             onClick = onNavigateLogin,
+                            enabled = !uiState.saving,
                             modifier = Modifier.focusSaverItem(focusSaver, "add_user"),
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun RemoveAccountDialog(
+    name: String,
+    current: Boolean,
+    saving: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    BiliModalDialog(onDismissRequest = { if (!saving) onDismiss() }) {
+        val cancelFocus = remember { FocusRequester() }
+        Text("从本机移除账号？", style = MaterialTheme.typography.titleLarge)
+        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(if (current) "将退出当前账号，其他账号不会自动登录。" else "当前登录账号不受影响。")
+        errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.ControlGap)) {
+            BiliOutlinedButton(
+                onClick = onDismiss,
+                enabled = !saving,
+                modifier = Modifier.focusRequester(cancelFocus),
+            ) { Text("取消") }
+            BiliButton(onClick = onConfirm, enabled = !saving) { Text(if (saving) "正在移除" else "移除") }
+        }
+        LaunchedEffect(saving) {
+            if (!saving) cancelFocus.requestFocus()
         }
     }
 }
@@ -161,6 +217,7 @@ private fun UserListItem(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier =
@@ -175,7 +232,8 @@ private fun UserListItem(
                 Modifier
                     .weight(1f)
                     .then(modifier)
-                    .touchClickable(onClick = onClick),
+                    .touchClickable(onClick = { if (enabled) onClick() }),
+            enabled = enabled,
             onClick = onClick,
             colors =
                 focusInvertedColors(
@@ -233,11 +291,11 @@ private fun UserListItem(
 
         BiliIconButton(
             onClick = onDelete,
-            modifier = Modifier,
+            enabled = enabled,
         ) {
             Icon(
                 imageVector = Icons.Default.Delete,
-                contentDescription = "删除用户",
+                contentDescription = "从本机移除账号",
             )
         }
     }
@@ -250,9 +308,11 @@ private fun UserListItem(
 private fun AddUserButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     BiliButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier,
     ) {
         Row(

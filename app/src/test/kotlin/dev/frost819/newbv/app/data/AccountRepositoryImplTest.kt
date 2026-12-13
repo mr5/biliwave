@@ -186,6 +186,24 @@ class AccountRepositoryImplTest {
         }
 
     @Test
+    fun `deleting a different account keeps the current one and removing it signs out`() =
+        runTest {
+            restoreAccount(2L)
+            val other = UserEntity(id = 1, uid = 1L, username = "other", avatar = "", auth = "{}")
+            val current = other.copy(id = 2, uid = 2L)
+            repository.deleteUser(other)
+            assertThat(repository.currentUid()).isEqualTo(2L)
+            assertThat(BiliHttpApi.mid).isEqualTo(2L)
+
+            repository.deleteUser(current)
+            assertThat(repository.currentUid()).isEqualTo(0L)
+            assertThat(repository.uiState.value.isLogin).isFalse()
+            assertThat(BiliHttpApi.mid).isNull()
+            coVerify(exactly = 1) { userDao.delete(other) }
+            coVerify(exactly = 1) { userDao.delete(current) }
+        }
+
+    @Test
     fun `deleteUser delegates to userDao`() =
         runTest {
             val user = UserEntity(uid = 100L, username = "test", avatar = "", auth = "{}")

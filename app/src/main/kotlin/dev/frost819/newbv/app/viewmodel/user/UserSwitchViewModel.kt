@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.data.db.entity.UserEntity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +25,9 @@ data class UserSwitchUiState(
     val loading: Boolean = true,
     val users: List<UserEntity> = emptyList(),
     val currentUid: Long = 0L,
+    val deleting: UserEntity? = null,
+    val saving: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 /**
@@ -41,56 +46,81 @@ class UserSwitchViewModel
         private val _uiState = MutableStateFlow(UserSwitchUiState())
         val uiState: StateFlow<UserSwitchUiState> = _uiState.asStateFlow()
 
+        private var refreshJob: Job? = null
+
         init {
             updateData()
         }
 
-        /**
-         * 刷新账户列表。
-         */
         fun updateData() {
-            viewModelScope.launch {
-                val users = accountRepository.getAllUsers()
-                _uiState.update {
-                    it.copy(
-                        loading = false,
-                        users = users,
-                        currentUid = accountRepository.currentUid(),
-                    )
+            if (_uiState.value.saving || refreshJob?.isActive == true) return
+            refreshJob =
+                viewModelScope.launch {
+                    try {
+                        val users = accountRepository.getAllUsers()
+                        _uiState.update {
+                            it.copy(
+                                loading = false,
+                                users = users,
+                                currentUid = accountRepository.currentUid(),
+                                deleting = it.deleting?.takeIf(users::contains),
+                                errorMessage = null,
+                            )
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        _uiState.update { it.copy(loading = false, errorMessage = "账号列表加载失败，请重试") }
+                    }
                 }
-            }
         }
 
-        /**
-         * 切换到指定用户。
-         *
-         * @param user 目标用户。
-         */
         fun switchUser(user: UserEntity) {
-            viewModelScope.launch {
-                accountRepository.setCurrentUser(user)
-                updateData()
+            if (_uiState.value.deleting != null) return
+            save("切换账号失败，请重试") { accountRepository.setCurrentUser(user) }
+        }
+
+        fun requestDelete(user: UserEntity) {
+            _uiState.update {
+                if (it.saving || it.deleting != null || user !in it.users) return@update it
+                it.copy(deleting = user, errorMessage = null)
             }
         }
 
-        /**
-         * 删除指定用户。
-         *
-         * 如果删除的是当前用户，且有其他账户，自动切换到第一个；
-         * 若无其他账户，则执行退出登录。
-         *
-         * @param user 待删除的用户。
-         */
-        fun deleteUser(user: UserEntity) {
+        fun cancelDelete() {
+            _uiState.update { if (it.saving) it else it.copy(deleting = null, errorMessage = null) }
+        }
+
+        fun confirmDelete() {
+            val user = _uiState.value.deleting ?: return
+            save("移除账号失败，请重试") { accountRepository.deleteUser(user) }
+        }
+
+        private fun save(
+            failure: String,
+            action: suspend () -> Unit,
+        ) {
+            if (_uiState.value.saving) return
+            refreshJob?.cancel()
+            _uiState.update { it.copy(saving = true, errorMessage = null) }
             viewModelScope.launch {
-                accountRepository.deleteUser(user)
-                val remaining = accountRepository.getAllUsers()
-                if (remaining.isNotEmpty()) {
-                    accountRepository.setCurrentUser(remaining.first())
-                } else {
-                    accountRepository.logout()
+                try {
+                    action()
+                    _uiState.update {
+                        val removed = it.deleting
+                        it.copy(
+                            users = if (removed == null) it.users else it.users - removed,
+                            currentUid = accountRepository.currentUid(),
+                            deleting = null,
+                            saving = false,
+                        )
+                    }
+                    updateData()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(saving = false, errorMessage = failure) }
                 }
-                updateData()
             }
         }
     }
