@@ -44,6 +44,7 @@ import java.net.BindException
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -85,6 +86,7 @@ class RemoteInputServer(
     private val assetProvider: (String) -> ByteArray? = { path ->
         if (path == "remote_input/index.html") INPUT_HTML.toByteArray(Charsets.UTF_8) else null
     },
+    private val muteSupported: Boolean = true,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val lifecycle = Mutex()
@@ -103,7 +105,7 @@ class RemoteInputServer(
             return lifecycle.withLock {
                 check(active == null) { "手机输入服务已在运行，请先关闭已有会话" }
                 withContext(Dispatchers.IO) {
-                    val state = InputState(clock)
+                    val state = InputState(clock, muteSupported)
                     val server = createEngine(host, port, state)
                     try {
                         server.start(wait = false)
@@ -352,7 +354,8 @@ class RemoteInputServer(
                 val submission =
                     runCatching { decodeInput(body) }.getOrNull()
                         ?: return@post call.inputError(HttpStatusCode.BadRequest)
-                val (text, revision) = submission
+                val (text, revision, sessionId) = submission
+                if (sessionId != null && sessionId != state.sessionId) return@post call.inputConflict(state)
                 if (text.length > MAX_TEXT_LENGTH) return@post call.inputError(HttpStatusCode.BadRequest)
                 if (!state.isReady(generation)) return@post call.inputError(HttpStatusCode.Conflict)
                 if (!state.matchesRevision(revision)) return@post call.inputConflict(state)
@@ -410,6 +413,7 @@ class RemoteInputServer(
                 val command =
                     runCatching { decodeField(body, "command") }.getOrNull()
                         ?: return@post call.inputError(HttpStatusCode.BadRequest)
+                if (command == "mute" && !muteSupported) return@post call.inputError(HttpStatusCode.NotImplemented)
                 if (command !in ALLOWED_COMMANDS) return@post call.inputError(HttpStatusCode.BadRequest)
                 if (!state.isControlReady(generation)) return@post call.inputError(HttpStatusCode.Conflict)
                 val request =
@@ -601,7 +605,9 @@ internal data class InputPairing(
 
 internal class InputState(
     private val clock: () -> Long,
+    private val muteSupported: Boolean,
 ) {
+    val sessionId = UUID.randomUUID().toString()
     val pairing = AtomicReference(InputPairing(clock(), secureRandomKey()))
     val closed = AtomicBoolean(false)
     val requests = Channel<RemoteInputRequest>(capacity = 1)
@@ -632,10 +638,12 @@ internal class InputState(
     fun statusJson(): String =
         synchronized(textLock) {
             buildJsonObject {
+                put("muteSupported", muteSupported)
                 put("ready", isReady())
                 put("controlReady", isControlReady())
                 put("text", text)
                 put("revision", revision)
+                put("sessionId", sessionId)
             }.toString()
         }
 
@@ -645,6 +653,7 @@ internal class InputState(
                 put("ok", ok)
                 put("text", text)
                 put("revision", revision)
+                put("sessionId", sessionId)
             }.toString()
         }
 
@@ -742,21 +751,29 @@ private suspend fun ApplicationCall.readBoundedForm(): ByteArray? {
 }
 
 /** 保留单字段旧表单，同时拒绝重复、未知字段及非十进制版本号。 */
-private fun decodeInput(body: ByteArray): Pair<String, Long?> {
+private data class InputSubmission(
+    val text: String,
+    val revision: Long?,
+    val sessionId: String?,
+)
+
+private fun decodeInput(body: ByteArray): InputSubmission {
     val fields =
         body.decodeToString(throwOnInvalidSequence = true).split('&').map { field ->
             require('=' in field)
             decodeFormComponent(field.substringBefore('=')) to decodeFormComponent(field.substringAfter('='))
         }
-    require(fields.size in 1..2 && fields.map { it.first }.distinct().size == fields.size)
-    require(fields.all { it.first == "text" || it.first == "revision" })
+    require(fields.size in 1..3 && fields.map { it.first }.distinct().size == fields.size)
+    require(fields.all { it.first == "text" || it.first == "revision" || it.first == "sessionId" })
     val text = requireNotNull(fields.singleOrNull { it.first == "text" }?.second)
     val revision =
         fields.singleOrNull { it.first == "revision" }?.second?.let {
             require(it.isNotEmpty() && it.all { digit -> digit in '0'..'9' })
             requireNotNull(it.toLongOrNull())
         }
-    return text to revision
+    val sessionId = fields.singleOrNull { it.first == "sessionId" }?.second
+    require(sessionId == null || revision != null)
+    return InputSubmission(text, revision, sessionId)
 }
 
 private fun decodeField(

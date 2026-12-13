@@ -76,22 +76,44 @@ class RemoteInputServerTest {
     }
 
     @Test
+    fun `a new service rejects old session edits even at the same revision and reports mute capability`() =
+        runBlocking {
+            pair()
+            val old = Json.parseToJsonElement(http(statusUrl(), headers = pairedHeaders()).body).jsonObject
+            val id = old.getValue("sessionId").jsonPrimitive.content
+            session.close()
+            server = RemoteInputServer(pairings = pairings, muteSupported = false)
+            session = server.open("127.0.0.1", port = 0)
+            session.setInputAvailable(true)
+            session.setControlAvailable(true)
+            val state = Json.parseToJsonElement(http(statusUrl(), headers = pairedHeaders()).body).jsonObject
+            assertThat(state.getValue("sessionId").jsonPrimitive.content).isNotEqualTo(id)
+            assertThat(state.getValue("muteSupported").jsonPrimitive.content).isEqualTo("false")
+            assertThat(control("mute").status).isEqualTo(501)
+            val jsonHeaders = pairedHeaders() + ("Accept" to "application/json")
+            val conflict = post("text=late&revision=0&sessionId=$id", jsonHeaders)
+            assertThat(conflict.status).isEqualTo(409)
+            val body = Json.parseToJsonElement(conflict.body).jsonObject
+            assertThat(body["sessionId"]).isEqualTo(state["sessionId"])
+        }
+
+    @Test
     fun `cookie and ready state protect status and submission`() {
         assertThat(http(statusUrl()).status).isEqualTo(403)
         assertThat(post("text=test").status).isEqualTo(403)
         pair()
         assertThat(
             http(statusUrl(), headers = pairedHeaders()).body,
-        ).isEqualTo("{\"ready\":false,\"controlReady\":false,\"text\":\"\",\"revision\":0}")
+        ).contains("\"ready\":false,\"controlReady\":false,\"text\":\"\",\"revision\":0,")
         assertThat(post("text=test", pairedHeaders()).status).isEqualTo(409)
         session.setInputAvailable(true)
         assertThat(
             http(statusUrl(), headers = pairedHeaders()).body,
-        ).isEqualTo("{\"ready\":true,\"controlReady\":false,\"text\":\"\",\"revision\":0}")
+        ).contains("\"ready\":true,\"controlReady\":false,\"text\":\"\",\"revision\":0,")
         session.setInputAvailable(false)
         assertThat(
             http(statusUrl(), headers = pairedHeaders()).body,
-        ).isEqualTo("{\"ready\":false,\"controlReady\":false,\"text\":\"\",\"revision\":0}")
+        ).contains("\"ready\":false,\"controlReady\":false,\"text\":\"\",\"revision\":0,")
     }
 
     @Test
@@ -199,7 +221,7 @@ class RemoteInputServerTest {
             val headers = pairedHeaders() + ("Accept" to "application/json")
             val stale = post("text=stale&revision=0", headers)
             assertThat(stale.status).isEqualTo(409)
-            assertThat(stale.body).isEqualTo("{\"ok\":false,\"text\":\"TV\",\"revision\":1}")
+            assertThat(stale.body).contains("\"ok\":false,\"text\":\"TV\",\"revision\":1,")
             val receiver =
                 async(Dispatchers.Default) {
                     withTimeout(5000) { session.received.first() }.accept { session.setInputState(it) }
@@ -207,7 +229,7 @@ class RemoteInputServerTest {
             val accepted = post("text=phone&revision=1", headers)
             assertThat(receiver.await()).isTrue()
             assertThat(accepted.status).isEqualTo(200)
-            assertThat(accepted.body).isEqualTo("{\"ok\":true,\"text\":\"phone\",\"revision\":2}")
+            assertThat(accepted.body).contains("\"ok\":true,\"text\":\"phone\",\"revision\":2,")
         }
 
     @Test
@@ -224,7 +246,7 @@ class RemoteInputServerTest {
             assertThat(applied).isFalse()
             val conflict = response.await()
             assertThat(conflict.status).isEqualTo(409)
-            assertThat(conflict.body).isEqualTo("{\"ok\":false,\"text\":\"TV wins\",\"revision\":1}")
+            assertThat(conflict.body).contains("\"ok\":false,\"text\":\"TV wins\",\"revision\":1,")
         }
 
     @Test
@@ -501,7 +523,7 @@ class RemoteInputServerTest {
         assertThat(control("up").status).isEqualTo(409)
         session.setControlAvailable(true)
         assertThat(http(statusUrl(), headers = pairedHeaders()).body)
-            .isEqualTo("{\"ready\":false,\"controlReady\":true,\"text\":\"\",\"revision\":0}")
+            .contains("\"ready\":false,\"controlReady\":true,\"text\":\"\",\"revision\":0,")
         session.setControlAvailable(false)
         assertThat(control("up").status).isEqualTo(409)
     }

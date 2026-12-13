@@ -19,6 +19,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -59,6 +61,7 @@ class AppRemoteController
         internal val uiState = mutableUiState.asStateFlow()
         private var session: RemoteInputSession? = null
         private var listeningJob: Job? = null
+        private var networkJob: Job? = null
         private var foreground = false
         private var searchSelected = false
         private var inputReceiver: ((String) -> Unit)? = null
@@ -74,12 +77,20 @@ class AppRemoteController
         private var generation = 0L
 
         /** Activity生命周期变化：退后台关闭端口；恢复时沿用固定网址与配对凭证。 */
-        fun setForeground(active: Boolean) {
+        fun setForeground(
+            active: Boolean,
+            addresses: Flow<String?> = inputAddresses(context),
+        ) {
             if (foreground == active) return
             foreground = active
             if (active) {
-                restart()
+                networkJob =
+                    scope.launch {
+                        addresses.collect { address -> restart(address) }
+                    }
             } else {
+                networkJob?.cancel()
+                networkJob = null
                 generation++
                 session?.setInputAvailable(false)
                 session?.setControlAvailable(false)
@@ -161,7 +172,10 @@ class AppRemoteController
             session?.setControlAvailable(foreground && keyDispatcher.hasActiveWindow())
         }
 
-        private fun restart() {
+        private fun restart(host: String? = null) {
+            session?.setInputAvailable(false)
+            session?.setControlAvailable(false)
+            session = null
             val previous = listeningJob
             previous?.cancel()
             val currentGeneration = ++generation
@@ -169,13 +183,14 @@ class AppRemoteController
                 mutableUiState.value.copy(url = null, pairingUrl = null, pairingCode = null, error = null)
             listeningJob =
                 scope.launch {
-                    previous?.cancelAndJoin()
+                    withContext(NonCancellable) { previous?.cancelAndJoin() }
+                    ensureActive()
                     var opened: RemoteInputSession? = null
                     try {
                         // Store the resource inside IO before returning: prompt cancellation must not
                         // discard an opened listener before the finally block can close it.
                         withContext(Dispatchers.IO) {
-                            opened = serverProvider.get().open(localInputAddress(context))
+                            opened = serverProvider.get().open(host ?: localInputAddress(context))
                         }
                         val current = requireNotNull(opened)
                         session = current
@@ -213,7 +228,10 @@ class AppRemoteController
                                                         when (command) {
                                                             "volumeUp" -> AudioManager.ADJUST_RAISE
                                                             "volumeDown" -> AudioManager.ADJUST_LOWER
-                                                            else -> AudioManager.ADJUST_TOGGLE_MUTE
+                                                            else -> {
+                                                                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+                                                                AudioManager.ADJUST_TOGGLE_MUTE
+                                                            }
                                                         }
                                                     audio.adjustStreamVolume(
                                                         AudioManager.STREAM_MUSIC,
@@ -224,9 +242,10 @@ class AppRemoteController
                                                     check(keyDispatcher.dispatch(command))
                                                 }
                                             }
-                                        } catch (_: IllegalStateException) {
-                                            // Focus can change between status polling and receiving a key.
-                                            // Reject this request without shutting down the paired portal.
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            // A window change or denied audio operation only rejects this command.
                                             refreshControlAvailability()
                                         }
                                     }

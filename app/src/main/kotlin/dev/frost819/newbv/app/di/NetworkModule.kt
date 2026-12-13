@@ -1,6 +1,7 @@
 package dev.frost819.newbv.app.di
 
 import android.content.Context
+import android.os.Build
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -374,6 +375,7 @@ object NetworkModule {
     ): RemoteInputServer =
         RemoteInputServer(
             pairings = pairings,
+            muteSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M,
             assetProvider = { path -> runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull() },
         )
 

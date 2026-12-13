@@ -48,6 +48,8 @@
   let composing = false;
   let dirty = false;
   let revision = -1;
+  let sessionId: string | undefined;
+  let muteSupported = true;
   let syncedText = "";
   let syncTimer: number | undefined;
   let syncPromise: Promise<boolean> | undefined;
@@ -80,7 +82,11 @@
     deviceName.disabled = !connected || nameSaving;
     saveName.disabled = !connected || nameLoading || nameSaving || !deviceName.value.trim() || deviceName.value.trim().length > 64;
     saveName.textContent = nameSaving ? "正在保存…" : "保存设备名称";
-    for (const { button } of buttons) button.disabled = state !== "ready" || document.hidden;
+    for (const { button, command } of buttons) {
+      const unsupported = command === "mute" && !muteSupported;
+      button.disabled = state !== "ready" || document.hidden || unsupported;
+      if (command === "mute") button.setAttribute("aria-label", unsupported ? "此电视不支持静音" : labels.mute);
+    }
     touchpad.setAttribute("aria-disabled", String(state !== "ready" || document.hidden));
     document.body.dataset.mode = controlMode;
     touchpad.hidden = controlMode !== "touch";
@@ -137,6 +143,12 @@
         const data = response.data;
         if (!data || typeof data !== "object" || !("ready" in data) || typeof data.ready !== "boolean" || !("controlReady" in data) || typeof data.controlReady !== "boolean") throw new Error("status");
         if (!("text" in data) || typeof data.text !== "string" || !("revision" in data) || !Number.isSafeInteger(data.revision) || (data.revision as number) < 0) throw new Error("status");
+        if ("sessionId" in data) {
+          if (typeof data.sessionId !== "string" || !data.sessionId) throw new Error("status");
+          if (data.sessionId !== sessionId) revision = -1;
+          sessionId = data.sessionId;
+        } else if (sessionId) throw new Error("status");
+        muteSupported = !("muteSupported" in data) || data.muteSupported === true;
         const activated = data.ready && (!textReady || state === "checking" || state === "offline");
         textReady = data.ready;
         state = data.controlReady ? "ready" : "waiting";
@@ -216,6 +228,7 @@
   }
   async function dispatchCommand(command: Command): Promise<void> {
     if (state !== "ready" || document.hidden) return;
+    if (command === "mute" && !muteSupported) { controlReport("此电视不支持静音", true); return; }
     // Include taps awaiting a text flush in the bound, not only queued network calls.
     if (queue.length + Number(controlling) + waitingTaps >= 8) { controlReport("操作较快，请等待电视响应后再点按", true); return; }
     waitingTaps += 1;
@@ -383,7 +396,7 @@
       try {
         const response = await request("/input", {
           method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-          body: new URLSearchParams({ text, revision: String(revision) }).toString(),
+          body: new URLSearchParams({ text, revision: String(revision), ...(sessionId ? { sessionId } : {}) }).toString(),
         }, syncController);
         if (generation !== lifecycleGeneration || document.hidden) return false;
         if (response.status === 401 || response.status === 403) {
@@ -399,8 +412,12 @@
             if (generation === lifecycleGeneration) report("电视输入状态已变化，请重试", true);
             return false;
           }
-          // Recreated TV services restart revisions at zero. Only this authoritative
-          // conflict snapshot may lower our base; normal polls retain their stale guards.
+          // Legacy servers without an id only expose restarts through a canonical conflict.
+          if ("sessionId" in current) {
+            if (typeof current.sessionId !== "string" || !current.sessionId) throw new Error("session");
+            if (current.sessionId === sessionId && (current.revision as number) < revision) throw new Error("revision");
+            sessionId = current.sessionId;
+          } else if (sessionId) throw new Error("session");
           revision = current.revision as number;
           syncedText = current.text;
           if (!composing && input.value === current.text) dirty = false;
@@ -412,6 +429,7 @@
         if (response.status === 400 || response.status === 413) { report("内容过长或格式无效，最多 200 个字符", true); return false; }
         const data = response.data;
         if (!response.ok || !acknowledged(data) || !data || typeof data !== "object" || !("text" in data) || typeof data.text !== "string" || !("revision" in data) || !Number.isSafeInteger(data.revision) || (data.revision as number) < revision) throw new Error("confirmation");
+        if (sessionId && (!("sessionId" in data) || data.sessionId !== sessionId)) throw new Error("session");
         revision = data.revision as number;
         syncedText = data.text;
         dirty = composing || input.value !== text;

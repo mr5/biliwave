@@ -515,3 +515,37 @@ test("late aborted poll cannot overwrite the canonical revision after service re
   app.poll();await app.flush();await app.submit("最新手机文字");finishPoll();await app.flush();assert.equal(app.elements.get("#text").value,"最新手机文字");
   await app.submit("继续编辑");const posts=app.calls.filter(c=>c.path==="/input");assert.equal(new URLSearchParams(String(posts.at(-1)?.init.body)).get("revision"),"2");
 });
+
+test("poll accepts revision reset only for a new service and retains unsent drafts", async () => {
+  const app = setup(); await app.flush();
+  async function poll(sessionId: string, text: string, revision: number) {
+    app.respond(200, {ready: true, controlReady: true, sessionId, text, revision});
+    app.poll(); await app.flush();
+  }
+  await poll("one", "旧值", 12);
+  await poll("one", "过期", 1);
+  assert.equal(app.elements.get("#text").value, "旧值");
+  await poll("two", "新值", 1);
+  assert.equal(app.elements.get("#text").value, "新值");
+  assert.equal(app.elements.get("#input-state").textContent, "已与电视同步");
+  app.type("本地草稿");
+  await poll("three", "新会话", 0);
+  assert.equal(app.elements.get("#text").value, "本地草稿");
+  assert.equal(app.elements.get("#input-state").textContent, "等待同步…");
+  app.respond(200, {ok: true, sessionId: "three", text: "本地草稿", revision: 1});
+  await app.submit("本地草稿");
+  const post = app.calls.find(c => c.path === "/input");
+  assert.equal(new URLSearchParams(String(post?.init.body)).get("sessionId"), "three");
+});
+
+test("mute capability does not disable directional commands", async () => {
+  const app = setup(); await app.flush();
+  app.respond(200, {ready: true, controlReady: true, text: "", revision: 0, muteSupported: false});
+  app.poll(); await app.flush();
+  assert.equal(app.elements.get("#mute").disabled, true);
+  assert.equal(app.elements.get("#up").disabled, false);
+  app.click("mute"); await app.flush();
+  assert.equal(app.calls.filter(c => c.path === "/api/control").length, 0);
+  app.respond(200, {ok: true}); app.click("up"); await app.flush();
+  assert.equal(app.calls.filter(c => c.path === "/api/control").length, 1);
+});
