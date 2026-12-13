@@ -15,7 +15,6 @@ import coil3.request.crossfade
 import com.kuaishou.akdanmaku.DanmakuConfig
 import dagger.hilt.android.HiltAndroidApp
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
-import dev.frost819.newbv.app.network.HttpServer
 import dev.frost819.newbv.app.util.CacheManager
 import dev.frost819.newbv.app.util.LegacyPlaybackCaches
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
@@ -43,7 +42,6 @@ import javax.inject.Provider
  * 1. Hilt 依赖注入（由 [HiltAndroidApp] 自动处理）
  * 2. [Prefs] 偏好设置初始化（阻塞读取 DataStore 首帧）
  * 3. [CrashHandler] 全局崩溃处理（通过 Hilt 注入，构造时自动 install）
- * 4. [HttpServer] 本地日志管理服务器（通过 Hilt 注入，按需启动）
  */
 @HiltAndroidApp
 class BVApplication : Application() {
@@ -57,9 +55,6 @@ class BVApplication : Application() {
 
     @Inject
     lateinit var crashUploader: CrashUploader
-
-    @Inject
-    lateinit var httpServer: HttpServer
 
     @Inject
     lateinit var authRepository: AuthRepository

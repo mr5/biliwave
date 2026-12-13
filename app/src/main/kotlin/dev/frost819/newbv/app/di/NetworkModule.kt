@@ -11,6 +11,7 @@ import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.app.network.HttpServer
 import dev.frost819.newbv.app.network.RemoteInputServer
 import dev.frost819.newbv.app.network.RemotePairingStore
+import dev.frost819.newbv.app.remote.localInputAddress
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
@@ -42,8 +43,6 @@ import dev.frost819.newbv.data.repository.SearchHistoryRepositoryImpl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
-import java.io.File
-import java.io.FileNotFoundException
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -378,42 +377,9 @@ object NetworkModule {
             assetProvider = { path -> runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull() },
         )
 
-    /**
-     * 提供 [HttpServer] 单例。
-     *
-     * Ktor 本地日志管理服务器，在随机端口启动，提供 Web UI 和 REST API。
-     * 服务于以下场景：
-     * - 用户通过浏览器访问日志管理页面
-     * - 下载日志文件（手动/崩溃日志）
-     * - 创建手动日志
-     *
-     * 依赖 [CrashHandler]（日志文件读写）。
-     * 由 [dev.frost819.newbv.app.BVApplication] 在应用启动时调用 [HttpServer.start] 启动。
-     */
     @Provides
     @Singleton
     fun provideHttpServer(
         @ApplicationContext context: Context,
-        crashHandler: CrashHandler,
-    ): HttpServer {
-        val assetProvider: (String) -> ByteArray? = { path ->
-            runCatching {
-                context.assets.open(path).use { it.readBytes() }
-            }.recoverCatching { e ->
-                if (e is FileNotFoundException) null else throw e
-            }.getOrNull()
-        }
-
-        val logFileProvider: () -> List<File> = {
-            crashHandler.listManualLogs() + crashHandler.listCrashLogs()
-        }
-
-        val manualLogCreator: () -> File? = { crashHandler.createManualLog() }
-
-        return HttpServer(
-            assetProvider = assetProvider,
-            logFileProvider = logFileProvider,
-            manualLogCreator = manualLogCreator,
-        )
-    }
+    ): HttpServer = HttpServer { localInputAddress(context) }
 }

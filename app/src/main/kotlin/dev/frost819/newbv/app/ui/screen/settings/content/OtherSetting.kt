@@ -46,7 +46,7 @@ fun OtherSetting(
         if (BuildConfig.CRASH_REPORT_TOKEN.isNotBlank()) {
             SettingSwitchListItem(
                 title = "上传崩溃日志",
-                supportText = "将崩溃日志发送到开发者日志服务；关闭后停止后续上传",
+                supportText = "发送设备信息、异常类型和调用栈，关闭后停止后续上传",
                 checked = crashReportEnabled,
                 onCheckedChange = {
                     crashReportEnabled = it
@@ -66,7 +66,7 @@ fun OtherSetting(
         SettingListItem(
             modifier = screenFocusSaver?.let { Modifier.focusSaverItem(it, "content_log_viewer") } ?: Modifier,
             title = "查看日志",
-            supportText = "查看崩溃日志和应用日志，支持扫码下载",
+            supportText = "生成设备信息摘要，或选择一份诊断摘要限时分享",
             onClick = onNavigateToLogViewer,
         )
     }

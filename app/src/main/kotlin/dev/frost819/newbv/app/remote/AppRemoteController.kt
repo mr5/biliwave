@@ -270,7 +270,7 @@ class AppRemoteController
     }
 
 /** 只使用当前活动网络的IPv4地址，避免选中Wi-Fi Direct、失效网卡或回环地址。 */
-private fun localInputAddress(context: Context): String {
+internal fun localInputAddress(context: Context): String {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val network = manager.activeInputNetwork() ?: error("No active network")
     return manager
