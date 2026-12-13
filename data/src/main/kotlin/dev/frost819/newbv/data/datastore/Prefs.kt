@@ -290,6 +290,9 @@ object Prefs {
      */
     var autoSelectCdn by pref(PrefKeys.autoSelectCdn, true)
 
+    /** 内置优先级标识或用户明确指定的 HTTPS 地址，切换回内置选项时同时清除地址。 */
+    var widevineProvisioning by pref(PrefKeys.widevineProvisioning, "auto")
+
     // --- 播放器 - 视频（PRD 7.1） ---
 
     /** 默认画质。 */
@@ -587,11 +590,12 @@ object Prefs {
                 enableFfmpegAudioRenderer = enableFfmpegAudioRenderer,
                 showPlayerDebugInfo = showPlayerDebugInfo,
                 autoSelectCdn = autoSelectCdn,
+                widevineProvisioning = widevineProvisioning,
             )
         }
 
     /**
-     * 一笔恢复播放设置页的十五个明确字段，默认编码取自原委托；其它偏好保持原样。
+     * 一笔恢复播放设置白名单中的字段，默认编码取自原委托；其它偏好保持原样。
      *
      * 磁盘失败返回 failure，且不发布默认缓存。成功后返回实际当前快照；排队后的新 setter
      * 保持最终优先，避免恢复完成时覆盖用户更新的值。调用方取消等待会正常抛取消异常，

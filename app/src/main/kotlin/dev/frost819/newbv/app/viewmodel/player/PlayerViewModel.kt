@@ -62,6 +62,7 @@ import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.CdnSelector
 import dev.frost819.newbv.player.VideoPlayerListener
 import dev.frost819.newbv.player.VideoPlayerOptions
+import dev.frost819.newbv.player.WidevineConfig
 import dev.frost819.newbv.player.WidevinePlaybackException
 import dev.frost819.newbv.player.WidevineTracks
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
@@ -691,6 +692,7 @@ class PlayerViewModel
                         ),
                     enableFfmpegAudioRenderer = Prefs.enableFfmpegAudioRenderer,
                     enableSoftwareVideoDecoder = Prefs.enableSoftwareVideoDecoder,
+                    widevine = WidevineConfig(Prefs.widevineProvisioning),
                 )
 
             val newPlayer = exoPlayerFactory.create(context.applicationContext, options)

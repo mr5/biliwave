@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -78,6 +79,7 @@ class PlaybackResetSettingsTest {
         Prefs.enableFfmpegAudioRenderer = true
         Prefs.showPlayerDebugInfo = true
         Prefs.autoSelectCdn = false
+        Prefs.widevineProvisioning = "bilibili"
         Prefs.showTabIcons = false
         Prefs.continuousEpisodes = false
         Prefs.defaultDanmakuScale = 1.25f
@@ -146,7 +148,7 @@ class PlaybackResetSettingsTest {
             rule.onNodeWithTag("settings_category_AudioVideo").performKeyInput { pressKey(Key.DirectionCenter) }
         }
         focus("默认分辨率")
-        press("默认分辨率", Key.DirectionDown, 11)
+        press("默认分辨率", Key.DirectionDown, 12)
         focus("恢复播放默认设置")
         assertThat(rule.onNodeWithText("默认分辨率").isDisplayed()).isFalse()
     }
@@ -178,6 +180,54 @@ class PlaybackResetSettingsTest {
         )
         preferences.assertStored(booleanPreferencesKey("show_player_debug_info"), snapshot.showPlayerDebugInfo)
         preferences.assertStored(booleanPreferencesKey("auto_select_cdn"), snapshot.autoSelectCdn)
+        preferences.assertStored(stringPreferencesKey("widevine_provisioning"), snapshot.widevineProvisioning)
+    }
+
+    @Test
+    fun widevinePriorityAndCustomAddressRequireExplicitSelection() {
+        openBottom(NavigationStyle.Top) { Prefs.resetPlaybackSettingsToDefaults() }
+        val title = "Widevine 设备认证"
+        press("恢复播放默认设置", Key.DirectionUp)
+        focus(title)
+        rule.onNodeWithText("优先 B 站 → Google 中国区 → Google 主站").assertIsDisplayed()
+        press(title, Key.DirectionCenter)
+        focus("优先 B 站")
+        press("优先 B 站", Key.DirectionDown)
+        press("优先 Google 主站", Key.DirectionCenter)
+        focus(title)
+        preferences.assertStored(stringPreferencesKey("widevine_provisioning"), "google")
+
+        fun openCustom() {
+            press(title, Key.DirectionCenter)
+            focus("优先 Google 主站")
+            press("优先 Google 主站", Key.DirectionDown)
+            press("自定义地址", Key.DirectionCenter)
+            rule.onNodeWithTag("widevine_url").assertIsFocused()
+        }
+        openCustom()
+        rule.onNodeWithTag("widevine_url").performTextReplacement("http://example.org")
+        rule.onNodeWithText("保存").assertIsNotEnabled()
+        rule.onNodeWithTag("widevine_url").performKeyInput { pressKey(Key.DirectionDown) }
+        focus("取消")
+        press("取消", Key.DirectionCenter)
+        focus(title)
+        preferences.assertStored(stringPreferencesKey("widevine_provisioning"), "google")
+        openCustom()
+        val address = "https://example.org/widevine"
+        rule.onNodeWithTag("widevine_url").performTextReplacement(address)
+        rule.onNodeWithTag("widevine_url").performKeyInput { pressKey(Key.DirectionDown) }
+        focus("保存")
+        press("保存", Key.DirectionCenter)
+        focus(title)
+        preferences.assertStored(stringPreferencesKey("widevine_provisioning"), address)
+        rule.onNodeWithText("仅使用 example.org 完成设备认证").assertIsDisplayed()
+        press(title, Key.DirectionCenter)
+        focus("自定义地址")
+        press("自定义地址", Key.DirectionUp, 4)
+        press("自动", Key.DirectionCenter)
+        focus(title)
+        preferences.assertStored(stringPreferencesKey("widevine_provisioning"), "auto")
+        rule.onNodeWithText("自动 · Google 中国区 → B 站 → Google 主站").assertIsDisplayed()
     }
 
     @Test
@@ -220,7 +270,7 @@ class PlaybackResetSettingsTest {
         preferences.assertStored(floatPreferencesKey("dds2"), 1.25f)
         preferences.assertStored(booleanPreferencesKey("subtitle_bold"), true)
         preferences.assertStored(longPreferencesKey("uid"), 77L)
-        press("恢复播放默认设置", Key.DirectionUp, 4)
+        press("恢复播放默认设置", Key.DirectionUp, 5)
         focus("自定义播放快捷键")
         rule.onNode(hasText("自定义播放快捷键") and hasText("0 个绑定")).assertIsDisplayed()
         press("自定义播放快捷键", Key.DirectionUp)

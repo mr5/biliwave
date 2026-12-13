@@ -22,6 +22,7 @@ import dev.frost819.newbv.biliapi.repositories.VideoPlayRepository
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.player.CdnSelector
 import dev.frost819.newbv.player.VideoPlayerOptions
+import dev.frost819.newbv.player.WidevineConfig
 import dev.frost819.newbv.player.impl.exo.ExoMediaPlayer
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
 import kotlinx.coroutines.runBlocking
@@ -130,14 +131,18 @@ class OgvPlaybackDeviceTest {
                 .newBuilder()
                 .eventListenerFactory { call ->
                     val request = call.request()
+                    val url = request.url
                     when {
                         request.method != "POST" -> EventListener.NONE
-                        request.url.host == "bvc-drm.bilivideo.com" -> DrmEvents("在线许可", status)
-                        request.url.host.endsWith(".googleapis.com") -> DrmEvents("Google设备认证", status)
+                        url.host == "bvc-drm.bilivideo.com" && url.encodedPath == "/bili_widevine" ->
+                            DrmEvents("在线许可", status)
+                        url.host == "bvc-drm.bilivideo.com" -> DrmEvents("B 站设备认证", status)
+                        url.host == "www.googleapis.cn" -> DrmEvents("Google 中国区设备认证", status)
+                        url.host == "www.googleapis.com" -> DrmEvents("Google 主站设备认证", status)
                         else -> DrmEvents("设备认证", status)
                     }
                 }.build()
-        val options = VideoPlayerOptions()
+        val options = VideoPlayerOptions(widevine = WidevineConfig(Prefs.widevineProvisioning))
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var player: ExoMediaPlayer
             scenario.onActivity { activity ->

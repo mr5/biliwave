@@ -153,6 +153,7 @@ class PlayerViewModelTest {
         every { Prefs.enableFfmpegAudioRenderer } returns false
         every { Prefs.enableSoftwareVideoDecoder } returns false
         every { Prefs.autoSelectCdn } returns false
+        every { Prefs.widevineProvisioning } returns "auto"
         every { Prefs.filterAbove60Fps } returns false
         every { Prefs.filterAbove30Fps } returns false
         every { Prefs.showPlayerDebugInfo } returns false

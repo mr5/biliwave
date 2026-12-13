@@ -53,6 +53,6 @@ PSSH 是初始化数据。类型 0 或缺少 PSSH 都不足以判定受保护内
 2. 在未登录、只读启动的临时模拟器上，首次打开会话得到 `NotProvisionedException`。确认系统提供的默认地址为预期的 Google HTTPS 证书路径后，仅将主机改为 `www.googleapis.cn`。禁止重定向，保留标准 TLS 校验。系统生成的请求返回 HTTP 200，`provideProvisionResponse` 成功，再次 `openSession` 成功。退出模拟器后不保留该次状态。
 3. 未覆盖其他厂商固件、国内不同运营商或 L1 首次签发。未导出认证正文、许可、登录凭据或签名参数。
 
-设备证书与影片许可应分别处理。仅当默认 Google HTTPS 设备认证路径出现域名解析、连接失败或超时时，才尝试中国区地址。TLS 校验失败、HTTP 拒绝、厂商自定义地址和影片许可均不切换。不要为了复测清除真机证书。
+上述记录对应 v0.1.17，现行规则见[播放设置](../../GUIDE.md#widevine-设备认证)。该版本仅当默认 Google HTTPS 设备认证路径出现域名解析、连接失败或超时时，才尝试中国区地址。TLS 校验失败、HTTP 拒绝、厂商自定义地址和影片许可均不切换。不要为了复测清除真机证书。
 
 依据见 [Android MediaDrm](https://developer.android.com/reference/android/media/MediaDrm)、[ProvisionRequest](https://developer.android.com/reference/android/media/MediaDrm.ProvisionRequest)、[ExoPlayer 中国区认证讨论](https://github.com/google/ExoPlayer/issues/6370)和[腾讯云 Android 播放器文档](https://cloud.tencent.com/document/product/881/20213)。

@@ -23,6 +23,7 @@ data class PlaybackSettingsSnapshot(
     val enableFfmpegAudioRenderer: Boolean,
     val showPlayerDebugInfo: Boolean,
     val autoSelectCdn: Boolean,
+    val widevineProvisioning: String,
 )
 
 /** 本页恢复范围的显式白名单；不能按播放器前缀或全库清空扩大作用域。 */
@@ -43,4 +44,5 @@ internal val playbackSettingsKeys: List<Preferences.Key<*>> =
         PrefKeys.enableFfmpegAudioRenderer,
         PrefKeys.showPlayerDebugInfo,
         PrefKeys.autoSelectCdn,
+        PrefKeys.widevineProvisioning,
     )

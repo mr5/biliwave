@@ -180,6 +180,10 @@ internal fun AudioVideoSettingsContent(
                 playback = Prefs.playbackSettingsSnapshot()
             },
         )
+        WidevineSetting(playback.widevineProvisioning) {
+            Prefs.widevineProvisioning = it
+            playback = Prefs.playbackSettingsSnapshot()
+        }
         SettingListItem(
             modifier =
                 Modifier

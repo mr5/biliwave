@@ -63,6 +63,8 @@ Windows 使用 `gradlew.bat`。首次构建需要联网下载 Gradle 和依赖�
 - App 影视请求按设备实测能力填写 `security_level`。设备证书与影片许可分开处理，见[Android 影视实测记录](qa/2026-12-13-ogv-drm/README.md)。
 - 访客检查用 `./gradlew :bili-api:integrationTest --tests '*.OgvGuestPlaybackTest'`。真机先确认调试版有对应权益且设备空闲。安装调试版和测试 APK 后，单独运行 `OgvPlaybackDeviceTest`，通过 `ogvApi` 选择 `app`、`web`（默认）或 `auto`（App 首选，允许线路连接失败后改用 Web），传入 `ogvEpisode` 和期望的 `ogvMode`（`widevine`、`clear` 或 `preview`）。测试静音等待首帧，不上报进度。切勿导出原始请求头、播放地址或授权正文。
 
+设备认证顺序由[播放设置](GUIDE.md#widevine-设备认证)决定。仅对 Google 标准设备认证路径生效。网络异常、非成功 HTTP 状态、空响应等可触发下一地址。响应交给系统后，系统拒绝签发结果不会再触发地址切换。
+
 设备认证失败时，先根据 `OgvPlaybackDeviceTest` 报告的 DNS、TCP、TLS 或 HTTP 阶段检查网络。系统设备认证成功后才会申请影片许可。仅取到正片轨道、播放试看或在浏览器播放成功，都不能替代电视端受保护正片的首帧验证。
 
 ## 统一检查入口

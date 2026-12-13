@@ -91,6 +91,7 @@ class PlaybackSettingsResetTest {
         Prefs.enableFfmpegAudioRenderer = true
         Prefs.showPlayerDebugInfo = true
         Prefs.autoSelectCdn = false
+        Prefs.widevineProvisioning = "bilibili"
     }
 
     private fun encodedSnapshot(snapshot: PlaybackSettingsSnapshot): Map<Preferences.Key<*>, Any> =
@@ -110,7 +111,21 @@ class PlaybackSettingsResetTest {
             kotlin.Pair(PrefKeys.enableFfmpegAudioRenderer, snapshot.enableFfmpegAudioRenderer),
             kotlin.Pair(PrefKeys.showPlayerDebugInfo, snapshot.showPlayerDebugInfo),
             kotlin.Pair(PrefKeys.autoSelectCdn, snapshot.autoSelectCdn),
+            kotlin.Pair(PrefKeys.widevineProvisioning, snapshot.widevineProvisioning),
         )
+
+    @Test
+    fun `Widevine settings retain the selected endpoint across restart`() =
+        runBlocking<Unit> {
+            assertThat(Prefs.widevineProvisioning).isEqualTo("auto")
+            for (value in listOf("google_cn", "bilibili", "google", "https://example.org/provision", "auto")) {
+                Prefs.widevineProvisioning = value
+                drainWrites()
+                Prefs.resetForTesting()
+                Prefs.init(store)
+                assertThat(Prefs.playbackSettingsSnapshot().widevineProvisioning).isEqualTo(value)
+            }
+        }
 
     @Test
     fun `automatic CDN selection defaults on and remembers an explicit opt out after restart`() =
@@ -129,20 +144,21 @@ class PlaybackSettingsResetTest {
         }
 
     @Test
-    fun `reset restores all fifteen actual defaults in one edit and survives preferences restart`() =
+    fun `reset restores all playback defaults in one edit and survives preferences restart`() =
         runBlocking<Unit> {
             val defaults = Prefs.playbackSettingsSnapshot()
             val encodedDefaults = encodedSnapshot(defaults)
             changeEveryPlaybackSetting()
             drainWrites()
             val before = store.data.first().asMap()
-            assertThat(playbackSettingsKeys).hasSize(15)
+            assertThat(playbackSettingsKeys).hasSize(16)
             encodedDefaults.forEach { (key, value) -> assertThat(before[key]).isNotEqualTo(value) }
             store.commits.clear()
             val restored = Prefs.resetPlaybackSettingsToDefaults().getOrThrow()
             assertThat(restored).isEqualTo(defaults)
             assertThat(restored.defaultQuality).isEqualTo(Resolution.HighestAvailable)
             assertThat(restored.autoSelectCdn).isTrue()
+            assertThat(restored.widevineProvisioning).isEqualTo("auto")
             assertThat(Prefs.playbackSettingsSnapshot()).isEqualTo(defaults)
             assertThat(store.commits).hasSize(1)
             val disk = store.data.first()
