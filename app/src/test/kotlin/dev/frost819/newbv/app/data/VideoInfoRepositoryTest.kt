@@ -451,7 +451,9 @@ class VideoInfoRepositoryTest {
             coEvery { videoDetailRepository.getPgcVideoDetail(52, null, ApiType.Web) } returns detail
             val related = fakeRelatedVideo(0).copy(cid = 0, jumpToSeason = true, epid = 52)
             val result = repository.resolveRelatedPlayback(related, ApiType.Web)
-            assertThat(result.target).isEqualTo(VideoListItem(22, 222, 52, 91, "第二集", cover = "ep-cover", pgcSubType = 2))
+            assertThat(
+                result.target,
+            ).isEqualTo(VideoListItem(22, 222, 52, 91, "第二集", cover = "ep-cover", pgcSubType = 2))
             assertThat(result.queue.map { it.epid }).containsExactly(51, 52).inOrder()
             assertThat(result.queue.first().cover).isEqualTo("season-cover")
             assertThat(result.queue.first().pgcSubType).isEqualTo(2)

@@ -61,6 +61,8 @@ import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.CdnSelector
 import dev.frost819.newbv.player.VideoPlayerListener
 import dev.frost819.newbv.player.VideoPlayerOptions
+import dev.frost819.newbv.player.WidevinePlaybackException
+import dev.frost819.newbv.player.WidevineTracks
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -159,11 +161,7 @@ class PlayerViewModel
         /** 本次播放已尝试过的「画质|编码」组合，用于解码回退去重与终止。 */
         private val attemptedDecodeProfiles = mutableSetOf<String>()
 
-        /** 当前视频轨道按推荐顺序排列的 CDN 候选（开启自动选源时按测速排序）。 */
-        private var videoCdnCandidates: List<String> = emptyList()
-
-        /** 当前音频轨道按推荐顺序排列的 CDN 候选。 */
-        private var audioCdnCandidates: List<String> = emptyList()
+        private var currentMedia: MediaUrls? = null
 
         /** 运行时 CDN 回退已尝试到的候选下标。 */
         private var cdnFallbackIndex = 0
@@ -226,7 +224,7 @@ class PlayerViewModel
                 override fun onError(error: Exception) {
                     logger.info { "onError: $error" }
                     // 自动选源模式下，优先尝试切换到下一个候选 CDN，避免单个节点故障导致播放中断
-                    if (Prefs.autoSelectCdn && tryNextCdnFallback(error)) return
+                    if (error !is WidevinePlaybackException && Prefs.autoSelectCdn && tryNextCdnFallback(error)) return
                     _uiState.update {
                         it.copy(
                             playerState = PlayerState.Error(error.message ?: "Unknown error"),
@@ -312,8 +310,6 @@ class PlayerViewModel
          * @param epid 番剧分集 ID（UGC 为 null）
          * @param title 视频标题
          * @param lastPlayed 上次播放位置（秒）
-         * @param subType 番剧子类型
-         * @param seasonId 番剧 season ID
          * @param authorMid UP 主 mid
          * @param authorName UP 主名称
          */
@@ -323,8 +319,6 @@ class PlayerViewModel
             epid: Int?,
             title: String,
             lastPlayed: Int,
-            subType: Int,
-            seasonId: Int,
             authorMid: Long = 0,
             authorName: String,
             courseSeasonId: Long = 0L,
@@ -364,7 +358,7 @@ class PlayerViewModel
                     favoriteFoldersError = null,
                     cid = cid,
                     epid = epid?.takeIf { it > 0 },
-                    seasonId = episode?.seasonId ?: seasonId,
+                    seasonId = episode?.seasonId ?: 0,
                     playbackSource =
                         when {
                             courseSeasonId > 0L || courseEpisodeId > 0L -> PlaybackSource.Course
@@ -382,7 +376,7 @@ class PlayerViewModel
                     compatibleVideoOutput = false,
                     title = title,
                     lastPlayed = lastPlayed,
-                    subType = episode?.pgcSubType ?: subType,
+                    subType = episode?.pgcSubType ?: 0,
                     authorMid = authorMid,
                     authorName = authorName,
                     authorAvatar = "",
@@ -1463,7 +1457,7 @@ class PlayerViewModel
                         val currentPosition = player.currentPosition
                         val mediaUrls = resolveMediaUrls(new.qualityId, new.videoCodec, new.audio)
                         if (mediaUrls != null) {
-                            mediaUrls.playOn(player)
+                            if (!mediaUrls.playOn(player)) return@launch
                             player.prepare()
                             if (currentPosition > 0 && !isResourceSwitchPending) player.seekTo(currentPosition)
                             isResourceSwitchPending = false
@@ -1476,8 +1470,7 @@ class PlayerViewModel
         private fun cancelSelection() {
             selectionJob?.cancel()
             loadVideoJob?.cancel()
-            videoCdnCandidates = emptyList()
-            audioCdnCandidates = emptyList()
+            currentMedia = null
             cdnFallbackIndex = 0
             audioFallbackIndex = 0
         }
@@ -1535,7 +1528,7 @@ class PlayerViewModel
                 )
             }
             player.pause()
-            urls.playOn(player)
+            if (!urls.playOn(player)) return
             player.prepare()
             if (position > 0) player.seekTo(position)
             playback.startWhenReady(player)
@@ -1832,13 +1825,15 @@ class PlayerViewModel
                     emptyList()
                 }
             currentCoroutineContext().ensureActive()
-            videoCdnCandidates = ranked.filter { it in videoCandidates }.ifEmpty { videoCandidates }.distinct()
-            audioCdnCandidates = ranked.filter { it in audioCandidates }.ifEmpty { audioCandidates }.distinct()
             cdnFallbackIndex = 0
             audioFallbackIndex = 0
 
             _uiState.update { it.copy(videoHeight = foundVideo.height, videoWidth = foundVideo.width) }
-            return MediaUrls(videoCdnCandidates, audioCdnCandidates)
+            return MediaUrls(
+                ranked.filter { it in videoCandidates }.ifEmpty { videoCandidates }.distinct(),
+                ranked.filter { it in audioCandidates }.ifEmpty { audioCandidates }.distinct(),
+                WidevineTracks.from(foundVideo.widevine, audioItem?.widevine),
+            ).also { currentMedia = it }
         }
 
         private fun executePlayback(mediaUrls: MediaUrls) {
@@ -1847,7 +1842,7 @@ class PlayerViewModel
                     logger.error { "VideoPlayer is not initialized!" }
                     return
                 }
-            mediaUrls.playOn(player)
+            if (!mediaUrls.playOn(player)) return
             player.prepare()
             playback.startWhenReady(player)
             isResourceSwitchPending = false
@@ -2072,6 +2067,9 @@ class PlayerViewModel
                     ?.dataSpec
                     ?.uri
                     ?.toString()
+            val media = currentMedia ?: return false
+            val videoCdnCandidates = media.video
+            val audioCdnCandidates = media.audio
             val video = videoCdnCandidates.getOrNull(cdnFallbackIndex) ?: return false
             val audio = audioCdnCandidates.getOrNull(audioFallbackIndex)
             when {
@@ -2083,11 +2081,9 @@ class PlayerViewModel
                 failedUrl != video && audioFallbackIndex < audioCdnCandidates.lastIndex -> audioFallbackIndex++
                 else -> return false
             }
-            val videoUrl = videoCdnCandidates[cdnFallbackIndex]
-            val audioUrl = audioCdnCandidates.getOrNull(audioFallbackIndex)
             val position = player.currentPosition
             _uiState.update { it.copy(isBuffering = true) }
-            player.playUrl(videoUrl, audioUrl)
+            if (!media.playOn(player)) return true
             player.prepare()
             if (position > 0) player.seekTo(position)
             playback.startWhenReady(player)
@@ -2273,17 +2269,27 @@ class PlayerViewModel
             val audio: Audio,
         )
 
-        private data class MediaUrls(
+        internal data class MediaUrls(
             val video: List<String>,
             val audio: List<String>,
-        ) {
-            fun playOn(player: AbstractVideoPlayer) {
-                if (Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M) {
-                    player.playWithBackups(video, audio)
-                } else {
-                    player.playUrl(video.first(), audio.firstOrNull())
+            val tracks: WidevineTracks? = null,
+        )
+
+        private fun MediaUrls.playOn(player: AbstractVideoPlayer): Boolean {
+            val legacy = Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M
+            if (tracks != null) {
+                try {
+                    player.playWidevine(video.drop(cdnFallbackIndex), audio.drop(audioFallbackIndex), tracks)
+                } catch (error: WidevinePlaybackException) {
+                    failPlayback(error.message ?: "Widevine 初始化失败")
+                    return false
                 }
+            } else if (legacy) {
+                player.playWithBackups(video, audio)
+            } else {
+                player.playUrl(video[cdnFallbackIndex], audio.getOrNull(audioFallbackIndex))
             }
+            return true
         }
 
         override fun onCleared() {

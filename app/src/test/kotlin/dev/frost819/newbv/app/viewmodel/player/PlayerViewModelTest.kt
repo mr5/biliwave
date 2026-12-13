@@ -22,11 +22,13 @@ import dev.frost819.newbv.app.util.VideoCapabilityProvider
 import dev.frost819.newbv.biliapi.entity.DashAudio
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
+import dev.frost819.newbv.biliapi.entity.WidevineInit
 import dev.frost819.newbv.biliapi.entity.course.CourseAuthor
 import dev.frost819.newbv.biliapi.entity.course.CourseDetail
 import dev.frost819.newbv.biliapi.entity.course.CourseEpisode
 import dev.frost819.newbv.biliapi.entity.course.CourseProgress
 import dev.frost819.newbv.biliapi.entity.user.Author
+import dev.frost819.newbv.biliapi.entity.video.HeartbeatVideoType
 import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
@@ -46,6 +48,8 @@ import dev.frost819.newbv.data.datastore.VideoCodec
 import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.CdnSelector
 import dev.frost819.newbv.player.VideoPlayerListener
+import dev.frost819.newbv.player.WidevinePlaybackException
+import dev.frost819.newbv.player.WidevineTracks
 import dev.frost819.newbv.player.impl.exo.ExoMediaPlayer
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
 import io.mockk.coEvery
@@ -544,8 +548,6 @@ class PlayerViewModelTest {
             epid = 300,
             title = "Test Video",
             lastPlayed = 60,
-            subType = 0,
-            seasonId = 0,
             authorMid = 999L,
             authorName = "TestUP",
         )
@@ -571,8 +573,6 @@ class PlayerViewModelTest {
             epid = 0,
             title = "Test",
             lastPlayed = 0,
-            subType = 0,
-            seasonId = 0,
             authorName = "UP",
         )
 
@@ -587,8 +587,6 @@ class PlayerViewModelTest {
             epid = null,
             title = "Test",
             lastPlayed = 0,
-            subType = 0,
-            seasonId = 0,
             authorName = "UP",
         )
 
@@ -724,8 +722,6 @@ class PlayerViewModelTest {
             epid = null,
             title = "Video",
             lastPlayed = 0,
-            subType = 0,
-            seasonId = 0,
             authorMid = 1L,
             authorName = "UP",
         )
@@ -897,7 +893,7 @@ class PlayerViewModelTest {
             initializeSpeedPlayer()
             viewModel.updatePlaySpeed(0.75f)
             verify(exactly = 1) { Prefs.lastPlaySpeed = 0.75f }
-            viewModel.init(10, 111, null, "另一个资源", 0, 0, 0, authorName = "")
+            viewModel.init(10, 111, null, "另一个资源", 0, authorName = "")
             val replacement = initializeSpeedPlayer()
             assertThat(viewModel.uiState.value.playSpeed).isEqualTo(0.75f)
             verify { replacement.speed = 0.75f }
@@ -1416,6 +1412,21 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `movie progress uses the episode and season instead of a submission heartbeat`() =
+        runPlayerTest {
+            every { Prefs.incognitoMode } returns false
+            every { mockPlayer.currentPosition } returns 12_000L
+            setVideoPlayer(mockPlayer)
+            updateUiState { it.copy(aid = 10, cid = 222, epid = 51, seasonId = 91, subType = 2) }
+            viewModel.detachPlayer()
+            finalReports().children.toList().forEach { it.join() }
+            coVerify(exactly = 1) {
+                videoPlayRepository.sendHeartbeat(10, 222, 12, HeartbeatVideoType.Season, 2, 51, 91, any())
+            }
+            coVerify(exactly = 0) { videoPlayRepository.sendHeartbeat(10, 222, 12, preferApiType = any()) }
+        }
+
+    @Test
     fun `a bounded final upload survives immediate ViewModel clearing`() =
         runPlayerTest {
             val release = CompletableDeferred<Unit>()
@@ -1496,18 +1507,34 @@ class PlayerViewModelTest {
         audio: List<String>,
     ) {
         PlayerViewModel::class.java
-            .getDeclaredField("videoCdnCandidates")
+            .getDeclaredField("currentMedia")
             .apply {
                 isAccessible = true
-                set(viewModel, video)
-            }
-        PlayerViewModel::class.java
-            .getDeclaredField("audioCdnCandidates")
-            .apply {
-                isAccessible = true
-                set(viewModel, audio)
+                set(viewModel, PlayerViewModel.MediaUrls(video, audio))
             }
     }
+
+    @Test
+    fun `protected source preserves both DRM tracks on CDN retry and stops on license error`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.autoSelectCdn } returns true
+            val video = dashVideo(80, 7, "avc1").copy(widevine = WidevineInit.from("v"), backUrl = listOf("v2", "v3"))
+            val audio = DashAudio("audio", 1, Audio.A64K.code, emptyList(), WidevineInit.from("a"))
+            val tracks = WidevineTracks(video.widevine, audio.widevine)
+            coEvery { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), any()) } returns
+                PlayData(listOf(video), listOf(audio))
+            updateUiState { it.copy(aid = 10, cid = 111, epid = 51, playbackSource = PlaybackSource.Pgc) }
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            verify { mockPlayer.playWidevine(any(), listOf("audio"), tracks) }
+            getVideoPlayerListener().onError(RuntimeException("network"))
+            verify { mockPlayer.playWidevine(listOf("v2", "v3"), listOf("audio"), tracks) }
+            getVideoPlayerListener().onError(WidevinePlaybackException("授权失败"))
+            verify(exactly = 2) { mockPlayer.playWidevine(any(), any(), any()) }
+            verify(exactly = 0) { mockPlayer.playUrl(any(), any()) }
+            assertThat(viewModel.uiState.value.playerState).isEqualTo(PlayerState.Error("授权失败"))
+        }
 
     @Test
     fun `onError falls back to next CDN candidate when autoSelectCdn enabled`() =
@@ -1736,8 +1763,6 @@ class PlayerViewModelTest {
             epid = null,
             title = "t",
             lastPlayed = 0,
-            subType = 0,
-            seasonId = 0,
             authorName = "",
         )
 
@@ -2011,7 +2036,7 @@ class PlayerViewModelTest {
             val episode = VideoListItem(10, 111, epid = 51, seasonId = 91, title = "原版", pgcSubType = 2)
             every { videoInfoRepository.videoList } returns MutableStateFlow(listOf(episode))
             coEvery { videoPlayRepository.getPgcPlayData(10, 111, 51, any(), any()) } returns retryPlayData()
-            viewModel.init(10, 111, 51, "电影", 0, 0, 0, authorName = "")
+            viewModel.init(10, 111, 51, "电影", 0, authorName = "")
             setVideoPlayer(mockPlayer)
             viewModel.loadVideoWithResources()
             awaitResourceLoad()
@@ -2700,8 +2725,6 @@ class PlayerViewModelTest {
                 epid = null,
                 title = "最高可用",
                 lastPlayed = 0,
-                subType = 0,
-                seasonId = 0,
                 authorName = "",
             )
             assertThat(viewModel.uiState.value.mediaProfileState.qualityId).isEqualTo(80)
@@ -3084,7 +3107,8 @@ class PlayerViewModelTest {
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
             val related = RelatedVideo(20, 0, "", "PGC推荐", 1, null, true, 52, 0, 0)
             every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(related))
-            val target = VideoListItem(20, 222, epid = 52, seasonId = 91, title = "第二集", cover = "ep-cover", pgcSubType = 2)
+            val target =
+                VideoListItem(20, 222, epid = 52, seasonId = 91, title = "第二集", cover = "ep-cover", pgcSubType = 2)
             val resolvedQueue = listOf(VideoListItem(19, 221, epid = 51, seasonId = 91, title = "第一集"), target)
             val queue = MutableStateFlow<List<VideoListItem>>(emptyList())
             every { videoInfoRepository.videoList } returns queue

@@ -50,8 +50,6 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
                 epid = route.epid?.toInt(),
                 title = route.title,
                 lastPlayed = 0,
-                subType = 0,
-                seasonId = 0,
                 authorName = "",
                 courseSeasonId = route.courseSeasonId,
                 courseEpisodeId = route.courseEpisodeId,
