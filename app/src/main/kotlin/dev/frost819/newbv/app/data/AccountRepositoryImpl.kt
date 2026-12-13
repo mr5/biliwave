@@ -101,39 +101,8 @@ class AccountRepositoryImpl
 
         override fun currentUid(): Long = Prefs.uid
 
-        /**
-         * 设置当前登录用户。
-         *
-         * 执行步骤：
-         * 1. 从 [UserEntity.auth] 反序列化 [AuthData]。
-         * 2. 写入 Prefs（使 bili-api 层可读取）。
-         * 3. 同步到 [AuthRepository]。
-         * 4. 更新 [uiState]。
-         *
-         * @param user 登录成功的用户。
-         */
         override suspend fun setCurrentUser(user: UserEntity) {
-            val authData = AuthData.fromJson(user.auth)
-            authData.saveToPrefs()
-            applySession(authData)
-            _uiState.update {
-                it.copy(
-                    isLogin = true,
-                    uid = user.uid,
-                    username = user.username,
-                    avatar = user.avatar,
-                    level = 0,
-                    currentMin = 0,
-                    exp = 0,
-                    nextExp = 0,
-                    coins = null,
-                    following = null,
-                    follower = null,
-                    topPhoto = null,
-                    vipLabel = null,
-                )
-            }
-            refreshUserInfo()
+            activate(user, AuthData.fromJson(user.auth))
         }
 
         /**
@@ -152,20 +121,32 @@ class AccountRepositoryImpl
                     auth = authData.toJson(),
                 )
             upsertUser(user)
-            authData.saveToPrefs()
-            applySession(authData)
-            _uiState.update {
-                it.copy(
+            activate(user, authData)
+        }
+
+        private suspend fun activate(
+            user: UserEntity,
+            auth: AuthData,
+        ) {
+            if (user.uid != auth.uid) return
+            auth.saveToPrefs()
+            applySession(auth)
+            _uiState.value =
+                AccountUiState(
                     isLogin = true,
-                    uid = authData.uid,
-                    coins = null,
-                    following = null,
-                    follower = null,
-                    topPhoto = null,
-                    vipLabel = null,
+                    uid = auth.uid,
+                    username = user.username,
+                    avatar = user.avatar,
+                    incognitoMode = Prefs.incognitoMode,
                 )
-            }
             refreshUserInfo()
+        }
+
+        private inline fun updateProfile(
+            uid: Long,
+            transform: (AccountUiState) -> AccountUiState,
+        ) {
+            _uiState.update { if (it.isLogin && it.uid == uid) transform(it) else it }
         }
 
         /**
@@ -179,11 +160,8 @@ class AccountRepositoryImpl
             runCatching {
                 val response: MyInfoData = BiliHttpApi.getUserSelfInfo().getResponseData()
                 if (!Prefs.isLogin || Prefs.uid != uid) return
-                val user = userDao.findUserByUid(uid) ?: return
-                user.username = response.name
-                user.avatar = response.face
-                userDao.update(user)
-                _uiState.update {
+                if (userDao.updateProfile(uid, response.name, response.face) == 0) return
+                updateProfile(uid) {
                     it.copy(
                         username = response.name,
                         avatar = response.face,
@@ -201,9 +179,7 @@ class AccountRepositoryImpl
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                if (Prefs.isLogin && Prefs.uid == uid) {
-                    _uiState.update { it.copy(coins = null, following = null, follower = null, vipLabel = null) }
-                }
+                updateProfile(uid) { it.copy(coins = null, following = null, follower = null, vipLabel = null) }
             }
             refreshPersonalBanner(uid)
         }
@@ -218,9 +194,7 @@ class AccountRepositoryImpl
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
                     null
                 }
-            if (Prefs.isLogin && Prefs.uid == uid) {
-                _uiState.update { it.copy(topPhoto = topPhoto) }
-            }
+            updateProfile(uid) { it.copy(topPhoto = topPhoto) }
         }
 
         /**
@@ -228,13 +202,9 @@ class AccountRepositoryImpl
          */
         suspend fun reloadAvatar() {
             if (!Prefs.isLogin) return
-            val user = userDao.findUserByUid(Prefs.uid) ?: return
-            _uiState.update {
-                it.copy(
-                    username = user.username,
-                    avatar = user.avatar,
-                )
-            }
+            val uid = Prefs.uid
+            val user = userDao.findUserByUid(uid) ?: return
+            updateProfile(uid) { it.copy(username = user.username, avatar = user.avatar) }
         }
 
         override suspend fun logout() {

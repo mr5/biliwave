@@ -22,9 +22,11 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterAll
@@ -82,6 +84,7 @@ class AccountRepositoryImplTest {
         }
 
         userDao = mockk(relaxed = true)
+        coEvery { userDao.updateProfile(any(), any(), any()) } returns 1
         authRepository = AuthRepository()
         userRepository = mockk(relaxed = true)
         coEvery { userRepository.getUserInfo(any()) } throws IllegalStateException("Banner unavailable")
@@ -417,15 +420,64 @@ class AccountRepositoryImplTest {
         assertThat(newRepo.uiState.value.isLogin).isFalse()
     }
 
+    private fun restoreAccount(uid: Long) {
+        Prefs.uid = uid
+        Prefs.isLogin = true
+        repository = AccountRepositoryImpl(userDao, authRepository, ChannelRepository(), userRepository)
+    }
+
+    @Test
+    fun `an inconsistent account row cannot mix two profiles`() =
+        runTest {
+            restoreAccount(1L)
+            val auth = AuthData(2L, "md5", "sid", "jct", "sess", 0L)
+            repository.setCurrentUser(UserEntity(uid = 3L, username = "other", avatar = "", auth = auth.toJson()))
+
+            assertThat(repository.uiState.value.uid).isEqualTo(1L)
+            assertThat(Prefs.uid).isEqualTo(1L)
+            assertThat(BiliHttpApi.mid).isEqualTo(1L)
+        }
+
+    @Test
+    fun `late profile and cached avatar cannot replace a new account after its first request fails`() =
+        runTest {
+            restoreAccount(1L)
+            repository.refreshUserInfo()
+            assertThat(repository.uiState.value.level).isEqualTo(6)
+            val writing = CompletableDeferred<Unit>()
+            val reading = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            coEvery { userDao.updateProfile(1L, any(), any()) } coAnswers {
+                writing.complete(Unit)
+                resume.await()
+                1
+            }
+            coEvery { userDao.findUserByUid(1L) } coAnswers {
+                reading.complete(Unit)
+                resume.await()
+                UserEntity(uid = 1L, username = "old", avatar = "old", auth = "{}")
+            }
+            val refresh = launch { repository.refreshUserInfo() }
+            val reload = launch { repository.reloadAvatar() }
+            writing.await()
+            reading.await()
+            coEvery { userDao.findUserByUid(2L) } returns null
+            coEvery { BiliHttpApi.getUserSelfInfo() } throws IllegalStateException("unavailable")
+            repository.addUser(AuthData(2L, "md5", "sid", "jct", "sess", 0L))
+            val expected = AccountUiState(isLogin = true, uid = 2L)
+            assertThat(repository.uiState.value).isEqualTo(expected)
+            resume.complete(Unit)
+            refresh.join()
+            reload.join()
+            assertThat(repository.uiState.value).isEqualTo(expected)
+        }
+
     // ── refreshUserInfo ──────────────────────────────────────────────
 
     @Test
     fun `refreshUserInfo updates username avatar and level from API`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
-            val user = UserEntity(uid = 100L, username = "old_name", avatar = "old_avatar", auth = "{}")
-            coEvery { userDao.findUserByUid(100L) } returns user
+            restoreAccount(100L)
 
             repository.refreshUserInfo()
 
@@ -448,15 +500,14 @@ class AccountRepositoryImplTest {
 
             repository.refreshUserInfo()
 
-            coVerify(exactly = 0) { userDao.findUserByUid(any()) }
+            coVerify(exactly = 0) { userDao.updateProfile(any(), any(), any()) }
         }
 
     @Test
     fun `refreshUserInfo returns when user not found in DB`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 999L
-            coEvery { userDao.findUserByUid(999L) } returns null
+            restoreAccount(999L)
+            coEvery { userDao.updateProfile(999L, any(), any()) } returns 0
 
             repository.refreshUserInfo()
 
@@ -469,10 +520,7 @@ class AccountRepositoryImplTest {
     @Test
     fun `refreshUserInfo loads current account banner from existing user repository`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
-            coEvery { userDao.findUserByUid(100L) } returns
-                UserEntity(uid = 100L, username = "u", avatar = "a", auth = "{}")
+            restoreAccount(100L)
             val spaceInfo = mockk<dev.frost819.newbv.biliapi.entity.user.UserSpaceInfo>()
             every { spaceInfo.topPhoto } returns "https://example.com/real-banner.png"
             coEvery { userRepository.getUserInfo(100L) } returns spaceInfo
@@ -487,10 +535,7 @@ class AccountRepositoryImplTest {
     @Test
     fun `banner failure preserves real account statistics and has no image`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
-            coEvery { userDao.findUserByUid(100L) } returns
-                UserEntity(uid = 100L, username = "u", avatar = "a", auth = "{}")
+            restoreAccount(100L)
 
             repository.refreshUserInfo()
 
@@ -503,10 +548,7 @@ class AccountRepositoryImplTest {
     @Test
     fun `empty space banner is absent instead of an invented image`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
-            coEvery { userDao.findUserByUid(100L) } returns
-                UserEntity(uid = 100L, username = "u", avatar = "a", auth = "{}")
+            restoreAccount(100L)
             val spaceInfo = mockk<dev.frost819.newbv.biliapi.entity.user.UserSpaceInfo>()
             every { spaceInfo.topPhoto } returns ""
             coEvery { userRepository.getUserInfo(100L) } returns spaceInfo
@@ -519,28 +561,18 @@ class AccountRepositoryImplTest {
     @Test
     fun `refreshUserInfo persists updated username and avatar to DB`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
-            val user = UserEntity(uid = 100L, username = "old", avatar = "old", auth = "{}")
-            coEvery { userDao.findUserByUid(100L) } returns user
+            restoreAccount(100L)
 
             repository.refreshUserInfo()
 
-            coVerify {
-                userDao.update(
-                    match { it.username == "testuser" && it.avatar == "http://example.com/avatar.png" },
-                )
-            }
+            coVerify { userDao.updateProfile(100L, "testuser", "http://example.com/avatar.png") }
         }
 
     @Test
     fun `refreshUserInfo catches exception without crashing`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
+            restoreAccount(100L)
             coEvery { BiliHttpApi.getUserSelfInfo() } throws RuntimeException("network error")
-            coEvery { userDao.findUserByUid(100L) } returns
-                UserEntity(uid = 100L, username = "u", avatar = "a", auth = "{}")
 
             repository.refreshUserInfo()
 
@@ -555,8 +587,7 @@ class AccountRepositoryImplTest {
     @Test
     fun `reloadAvatar updates username and avatar from DB`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 100L
+            restoreAccount(100L)
             val user = UserEntity(uid = 100L, username = "db_user", avatar = "db_avatar", auth = "{}")
             coEvery { userDao.findUserByUid(100L) } returns user
 
@@ -579,8 +610,7 @@ class AccountRepositoryImplTest {
     @Test
     fun `reloadAvatar returns when user not found in DB`() =
         runTest {
-            Prefs.isLogin = true
-            Prefs.uid = 999L
+            restoreAccount(999L)
             coEvery { userDao.findUserByUid(999L) } returns null
 
             repository.reloadAvatar()

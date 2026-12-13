@@ -35,7 +35,15 @@ interface UserDao {
     @Delete
     suspend fun delete(vararg user: UserEntity)
 
-    /** 更新账户信息（如刷新用户名、头像、凭证）。 */
+    /** 资料请求可能晚于凭证或锁的变更，只写入服务端返回的展示字段。 */
+    @Query("UPDATE user SET username = :username, avatar = :avatar WHERE uid = :uid")
+    suspend fun updateProfile(
+        uid: Long,
+        username: String,
+        avatar: String,
+    ): Int
+
+    /** 更新账户信息。 */
     @Update
     suspend fun update(user: UserEntity)
 }

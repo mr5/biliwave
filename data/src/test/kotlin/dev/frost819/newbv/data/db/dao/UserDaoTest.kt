@@ -76,6 +76,19 @@ class UserDaoTest {
             assertThat(bob.lock).isEmpty()
         }
 
+    @Test
+    fun `profile updates preserve credentials locks and other accounts`() =
+        runTest {
+            val first = UserEntity(uid = 1L, username = "old", avatar = "", auth = "updated", lock = "locked")
+            val second = UserEntity(uid = 2L, username = "other", avatar = "", auth = "other")
+            dao.insert(first, second)
+
+            assertThat(dao.updateProfile(1L, "new", "image")).isEqualTo(1)
+            assertThat(dao.updateProfile(3L, "missing", "")).isEqualTo(0)
+            assertThat(dao.findUserByUid(1L)?.copy(id = null)).isEqualTo(first.copy(username = "new", avatar = "image"))
+            assertThat(dao.findUserByUid(2L)?.copy(id = null)).isEqualTo(second)
+        }
+
     // ===== findUserByUid =====
 
     @Test
