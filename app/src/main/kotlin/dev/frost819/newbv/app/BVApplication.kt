@@ -67,7 +67,7 @@ class BVApplication : Application() {
     lateinit var accountRepository: Provider<AccountRepositoryImpl>
 
     /**
-     * 播放器与 CDN 测速共用的 OkHttpClient。
+     * 图片、播放器与 CDN 测速共用的 OkHttpClient。
      *
      * 用 [Provider] 延迟解析：client 构建包含系统 CA 库读取与 SSLContext 初始化，
      * 放在启动时的 IO 线程预热，避免首次进播放器时在主线程做这件事。
@@ -143,9 +143,8 @@ class BVApplication : Application() {
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCache(imageDiskCache)
-                .components {
-                    add(OkHttpNetworkFetcherFactory(OkHttpClient()))
-                }.build()
+                .mediaNetwork(playerHttpClientProvider)
+                .build()
                 .also {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) LegacyPlaybackCaches.covers = it.memoryCache
                 }
@@ -173,3 +172,9 @@ class BVApplication : Application() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) LegacyPlaybackCaches.trim()
     }
 }
+
+// 首页推荐等接口仍会返回 HTTP 图片，复用媒体客户端在发送前升级为 HTTPS。
+internal fun ImageLoader.Builder.mediaNetwork(client: Provider<OkHttpClient>): ImageLoader.Builder =
+    components {
+        add(OkHttpNetworkFetcherFactory(callFactory = { client.get() }))
+    }
