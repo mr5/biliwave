@@ -756,6 +756,12 @@ object Prefs {
 
     // ===== 测试辅助 =====
 
+    /** 模拟进程重启或复用测试存储前，等待已排队的写入完成。 */
+    @androidx.annotation.VisibleForTesting
+    suspend fun awaitPendingWrites() {
+        synchronized(writeLock) { persistTail }?.join()
+    }
+
     /**
      * 重置初始化状态（仅测试用）。
      *

@@ -3,7 +3,6 @@ package dev.frost819.newbv.app.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.http.entity.BiliResponse
@@ -13,8 +12,10 @@ import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
 import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.data.datastore.Prefs
+import dev.frost819.newbv.data.db.dao.SearchHistoryDao
 import dev.frost819.newbv.data.db.dao.UserDao
 import dev.frost819.newbv.data.db.entity.UserEntity
+import dev.frost819.newbv.data.repository.SearchHistoryRepositoryImpl
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -24,7 +25,6 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterAll
@@ -76,7 +76,10 @@ class AccountRepositoryImplTest {
 
     @BeforeEach
     fun setUp() {
-        runBlocking { Prefs.clear() }
+        runBlocking {
+            Prefs.awaitPendingWrites()
+            Prefs.clear()
+        }
 
         userDao = mockk(relaxed = true)
         authRepository = AuthRepository()
@@ -288,12 +291,10 @@ class AccountRepositoryImplTest {
     @Test
     fun `logout stays anonymous when preferences are loaded again`() =
         runTest {
-            val login = booleanPreferencesKey("il")
             coEvery { userDao.findUserByUid(any()) } returns null
             repository.addUser(AuthData(1L, "md5", "sid", "jct", "sess", 0L, "token"))
-            testDataStore.data.first { it[login] == true }
             repository.logout()
-            testDataStore.data.first { it[login] == false }
+            Prefs.awaitPendingWrites()
 
             Prefs.resetForTesting()
             Prefs.init(testDataStore)
@@ -346,6 +347,37 @@ class AccountRepositoryImplTest {
             repository.updateUserLock(100L, "udlr")
 
             coVerify { userDao.update(match { it.lock == "udlr" }) }
+        }
+
+    @Test
+    fun `incognito survives account changes and agrees with history writes`() =
+        runTest {
+            val dao = mockk<SearchHistoryDao>(relaxed = true)
+            coEvery { dao.findHistory(any()) } returns null
+            val history = SearchHistoryRepositoryImpl(dao)
+            Prefs.incognitoMode = true
+            Prefs.awaitPendingWrites()
+            Prefs.resetForTesting()
+            Prefs.init(testDataStore)
+            val restored = AccountRepositoryImpl(userDao, authRepository, ChannelRepository(), userRepository)
+            assertThat(restored.uiState.value.incognitoMode).isTrue()
+            val auth = AuthData(1L, "md5", "sid", "jct", "sess", 0L)
+            coEvery { userDao.findUserByUid(any()) } returns null
+            restored.addUser(auth)
+            restored.logout()
+            assertThat(restored.uiState.value.incognitoMode).isTrue()
+            restored.addUser(auth)
+            val second = UserEntity(uid = 2L, username = "", avatar = "", auth = auth.copy(uid = 2L).toJson())
+            restored.setCurrentUser(second)
+            assertThat(restored.uiState.value.incognitoMode).isTrue()
+            history.addHistory("private")
+            coVerify(exactly = 0) { dao.findHistory(any()) }
+
+            restored.toggleIncognitoMode()
+            assertThat(restored.uiState.value.incognitoMode).isFalse()
+            assertThat(Prefs.incognitoMode).isFalse()
+            history.addHistory("visible")
+            coVerify(exactly = 1) { dao.insert(any()) }
         }
 
     @Test

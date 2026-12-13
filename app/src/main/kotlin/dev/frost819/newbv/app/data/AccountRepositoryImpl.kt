@@ -43,8 +43,10 @@ class AccountRepositoryImpl
         private val userRepository: UserRepository,
     ) : AccountRepository {
         /** UI 状态：当前登录用户信息。 */
-        private val _uiState = MutableStateFlow(AccountUiState())
+        private val _uiState = MutableStateFlow(anonymousState())
         val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
+
+        private fun anonymousState() = AccountUiState(incognitoMode = Prefs.incognitoMode)
 
         init {
             val auth = if (Prefs.isLogin && Prefs.uid > 0L) AuthData.fromPrefs() else null
@@ -252,7 +254,7 @@ class AccountRepositoryImpl
                 tokenExpiredDate = java.util.Date(0)
             }
             applySession(null)
-            _uiState.value = AccountUiState()
+            _uiState.value = anonymousState()
         }
 
         /**
