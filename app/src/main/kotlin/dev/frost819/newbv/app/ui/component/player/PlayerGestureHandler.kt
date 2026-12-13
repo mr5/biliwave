@@ -1,19 +1,34 @@
 package dev.frost819.newbv.app.ui.component.player
 
 import android.app.Activity
+import android.content.Context
 import android.media.AudioManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
@@ -46,7 +61,6 @@ enum class GestureTipType {
  * @param onSingleTap 单击：显示/隐藏控制器。
  * @param onDoubleTap 双击：播放/暂停。
  * @param onSeekDelta 水平拖拽 seek：正值快进、负值快退（毫秒增量）。
- * @param onSeekCommit seek 提交（手指松开时调用）。
  * @param onBrightnessChange 亮度变化：deltaY > 0 增加亮度，< 0 降低亮度。
  * @param onVolumeChange 音量变化：deltaY > 0 增加音量，< 0 降低音量。
  * @param onUserInteraction 任意触摸交互（含被子组件消费的按钮点击），用于重置控制器自动隐藏倒计时。
@@ -55,158 +69,138 @@ data class PlayerGestureCallbacks(
     val onSingleTap: () -> Unit,
     val onDoubleTap: () -> Unit,
     val onSeekDelta: (deltaMs: Long) -> Unit,
-    val onSeekCommit: () -> Unit,
     val onBrightnessChange: (deltaY: Float) -> Unit,
     val onVolumeChange: (deltaY: Float) -> Unit,
     val onUserInteraction: () -> Unit = {},
 )
 
-/**
- * 播放器手势处理器。
- *
- * 使用 `awaitEachGesture` 手动分发 5 种手势（PRD 4.3.3.2）：
- * - 单击：显示/隐藏控制器
- * - 双击：播放/暂停
- * - 水平滑动：快进/快退
- * - 左半屏垂直滑动：亮度调节
- * - 右半屏垂直滑动：音量调节
- *
- * D-pad 模式不受影响——此 modifier 仅处理触摸事件，按键事件由 `onPreviewKeyEvent` 处理。
- *
- * @param totalDuration 视频总时长（毫秒），用于将像素位移转换为时间增量。
- * @param viewWidth 容器宽度（像素），用于判断左/右半屏。
- * @param callbacks 手势回调。
- * @param gestureTipState 手势提示状态（外部持有，用于驱动覆盖层 UI）。
- */
 @Composable
-fun rememberGestureTipState(): androidx.compose.runtime.MutableState<GestureTipState> =
-    remember { mutableStateOf(GestureTipState()) }
+fun rememberGestureTipState(): MutableState<GestureTipState> = remember { mutableStateOf(GestureTipState()) }
 
-/**
- * 播放器手势 Modifier 扩展。
- *
- * 使用 `awaitEachGesture` 手动分发触摸事件，避免多个 `detectXxxGestures` 互相消费事件。
- *
- * @param totalDuration 视频总时长（毫秒）。
- * @param controllerVisible 控制器（信息栏+进度条）是否可见。可见时水平拖拽交给进度条处理。
- * @param callbacks 手势回调集合。
- * @param gestureTipState 手势提示状态（外部持有）。
- */
+@Composable
+internal fun Modifier.playerControls(
+    gestureTip: MutableState<GestureTipState>,
+    onInteraction: () -> Unit,
+    handleKey: (KeyEvent) -> Boolean,
+    overlayVisible: Boolean,
+    closeAll: () -> Unit,
+    toggleInfo: () -> Unit,
+    playPause: () -> Unit,
+    totalDuration: () -> Long = { 0L },
+    onSeek: (Long) -> Unit = {},
+): Modifier {
+    val context = LocalContext.current
+    var brightness by remember { mutableFloatStateOf(-1f) }
+    val callbacks =
+        PlayerGestureCallbacks(
+            onSingleTap = { if (overlayVisible) closeAll() else toggleInfo() },
+            onDoubleTap = { if (overlayVisible) closeAll() else playPause() },
+            onSeekDelta = onSeek,
+            onBrightnessChange = { delta ->
+                (context as? Activity)?.let {
+                    brightness = adjustBrightness(it, delta, brightness)
+                    gestureTip.value = GestureTipState(true, GestureTipType.Brightness, brightness)
+                }
+            },
+            onVolumeChange = { delta ->
+                (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.let {
+                    val volume = adjustVolume(it, delta)
+                    gestureTip.value = GestureTipState(true, GestureTipType.Volume, volume.toFloat())
+                }
+            },
+            onUserInteraction = onInteraction,
+        )
+    return background(Color.Black)
+        .onPreviewKeyEvent { event ->
+            onInteraction()
+            handleKey(event)
+        }.focusable()
+        .playerGestures(totalDuration, callbacks, gestureTip)
+}
+
+/** 等待第二次轻触，避免双击同时切换控制栏。手势协程随画面销毁，回调始终读取最新状态。 */
+@Composable
 fun Modifier.playerGestures(
     totalDuration: () -> Long,
-    controllerVisible: () -> Boolean,
     callbacks: PlayerGestureCallbacks,
-    gestureTipState: androidx.compose.runtime.MutableState<GestureTipState>,
-): Modifier =
-    this.pointerInput(Unit) {
-        val doubleTapTimeout = 300L
-        val tapSlop = 40f
-        val dragThreshold = 10f
+    gestureTipState: MutableState<GestureTipState>,
+): Modifier {
+    val latest by rememberUpdatedState(callbacks)
+    val duration by rememberUpdatedState(totalDuration)
+    return pointerInput(Unit) {
+        val timeout = viewConfiguration.doubleTapTimeoutMillis
+        val longPress = viewConfiguration.longPressTimeoutMillis
+        val slop = viewConfiguration.touchSlop
+        coroutineScope {
+            var pending: Job? = null
+            var previousTime = 0L
+            var previousPosition = Offset.Zero
 
-        var lastTapTime = 0L
-
-        awaitEachGesture {
-            val firstDown = awaitFirstDown(requireUnconsumed = false)
-            // 触摸按下即视为一次交互：即使 DOWN 已被子组件（如按钮）消费，
-            // 根节点仍能在 Main pass 收到，用于统一续期控制器自动隐藏倒计时
-            callbacks.onUserInteraction()
-            val startTime = System.currentTimeMillis()
-            val startX = firstDown.position.x
-            val startY = firstDown.position.y
-            val width = this.size.width.toFloat()
-
-            var isDragging = false
-            var totalDeltaX = 0f
-            var totalDeltaY = 0f
-            var isHorizontalDrag: Boolean? = null
-
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Main)
-                val changes = event.changes
-
-                val change = changes.firstOrNull() ?: continue
-
-                if (!change.pressed) {
-                    // 手指抬起
-                    val duration = System.currentTimeMillis() - startTime
-
-                    // 如果事件已被子组件消费（如按钮点击），跳过手势处理
-                    if (change.isConsumed) break
-
-                    if (isDragging) {
-                        if (isHorizontalDrag == true) {
-                            callbacks.onSeekCommit()
-                        }
-                        gestureTipState.value = GestureTipState(isActive = false)
-                    } else {
-                        // 判断是否为 tap
-                        val moved =
-                            abs(change.position.x - startX) > tapSlop ||
-                                abs(change.position.y - startY) > tapSlop
-                        if (!moved) {
-                            val now = System.currentTimeMillis()
-                            if (now - lastTapTime < doubleTapTimeout) {
-                                callbacks.onDoubleTap()
-                                lastTapTime = 0L
-                            } else {
-                                lastTapTime = now
-                                callbacks.onSingleTap()
-                            }
-                        }
+            fun tap(
+                time: Long,
+                position: Offset,
+            ) {
+                if (pending?.isActive == true) {
+                    pending?.cancel()
+                    val nearby = (position - previousPosition).getDistance() <= 2 * slop
+                    if (nearby && time - previousTime in 0..timeout) {
+                        latest.onDoubleTap()
+                        return
                     }
-                    change.consume()
-                    break
+                    latest.onSingleTap()
                 }
-
-                // 如果事件已被子组件消费（如进度条拖拽），跳过移动处理
-                if (change.isConsumed) continue
-
-                // 手指移动中
-                if (change.positionChanged()) {
-                    val deltaX = change.positionChange().x
-                    val deltaY = change.positionChange().y
-                    totalDeltaX += deltaX
-                    totalDeltaY += deltaY
-
-                    val absX = abs(totalDeltaX)
-                    val absY = abs(totalDeltaY)
-
-                    // 判断拖拽方向（仅首次超过阈值时）
-                    if (isHorizontalDrag == null && (absX > dragThreshold || absY > dragThreshold)) {
-                        isHorizontalDrag = absX > absY
-                        isDragging = true
+                previousTime = time
+                previousPosition = position
+                pending =
+                    launch {
+                        delay(timeout)
+                        latest.onSingleTap()
                     }
+            }
 
-                    if (isHorizontalDrag == true) {
-                        // 水平拖拽 → seek
-                        val durationMs = totalDuration()
-                        if (durationMs > 0) {
-                            val deltaMs = (deltaX / width * durationMs * 0.5f).toLong()
-                            if (deltaMs != 0L) {
-                                callbacks.onSeekDelta(deltaMs)
-                                gestureTipState.value =
-                                    GestureTipState(
-                                        isActive = true,
-                                        type = GestureTipType.Seek,
-                                        value = deltaMs.toFloat(),
-                                    )
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                latest.onUserInteraction()
+                if (down.isConsumed) return@awaitEachGesture
+                val width = size.width.toFloat().coerceAtLeast(1f)
+                var horizontal: Boolean? = null
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.singleOrNull()
+                    if (change == null || change.isConsumed || change.id != down.id) break
+                    val offset = change.position - down.position
+                    if (!change.pressed) {
+                        val short = change.uptimeMillis - down.uptimeMillis < longPress
+                        if (short && horizontal == null && offset.getDistance() <= slop) {
+                            tap(change.uptimeMillis, change.position)
+                        }
+                        change.consume()
+                        break
+                    }
+                    if (!change.positionChanged()) continue
+                    if (horizontal == null) {
+                        if (offset.getDistance() <= slop) continue
+                        horizontal = abs(offset.x) > abs(offset.y)
+                    }
+                    val delta = change.positionChange()
+                    when {
+                        horizontal -> {
+                            val seek = (delta.x / width * duration() * 0.5f).toLong()
+                            if (seek != 0L) {
+                                latest.onSeekDelta(seek)
+                                gestureTipState.value = GestureTipState(true, GestureTipType.Seek, seek.toFloat())
                             }
                         }
-                    } else if (isHorizontalDrag == false) {
-                        // 垂直拖拽 → 亮度/音量
-                        // Compose 中 y 向下为正，上滑（deltaY < 0）应增加亮度/音量，故取反
-                        val isLeftHalf = startX < width / 2
-                        if (isLeftHalf) {
-                            callbacks.onBrightnessChange(-deltaY)
-                        } else {
-                            callbacks.onVolumeChange(-deltaY)
-                        }
+                        down.position.x < width / 2 -> latest.onBrightnessChange(-delta.y)
+                        else -> latest.onVolumeChange(-delta.y)
                     }
                     change.consume()
                 }
+                if (horizontal != null) gestureTipState.value = GestureTipState()
             }
         }
     }
+}
 
 /**
  * 亮度调节辅助函数。

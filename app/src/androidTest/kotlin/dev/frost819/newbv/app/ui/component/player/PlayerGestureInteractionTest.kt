@@ -11,11 +11,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -58,7 +59,6 @@ class PlayerGestureInteractionTest {
                         .background(Color.Black)
                         .playerGestures(
                             totalDuration = { 0L },
-                            controllerVisible = { false },
                             callbacks = callbacks(onUserInteraction = { interactions++ }),
                             gestureTipState = rememberGestureTipState(),
                         ),
@@ -83,7 +83,6 @@ class PlayerGestureInteractionTest {
                         .background(Color.Black)
                         .playerGestures(
                             totalDuration = { 0L },
-                            controllerVisible = { false },
                             callbacks = callbacks(onUserInteraction = { interactions++ }),
                             gestureTipState = rememberGestureTipState(),
                         ),
@@ -98,36 +97,51 @@ class PlayerGestureInteractionTest {
             }
         }
 
-        composeRule.onNodeWithTag(CHILD_TAG).performClick()
+        composeRule.onNodeWithTag(CHILD_TAG).performTouchInput { click() }
 
         // 子按钮自身收到点击，同时根节点也收到一次交互
         assertThat(childClicks).isEqualTo(1)
         assertThat(interactions).isEqualTo(1)
     }
 
-    /** 连续两次触摸应累计两次交互（用于验证"每次交互都续期"）。 */
     @Test
-    fun twoTaps_accumulateInteractions() {
+    fun doubleTapExcludesSingleTapAndDistantTapsRemainSeparate() {
         var interactions = 0
+        var singles = 0
+        var doubles = 0
         composeRule.setContent {
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black)
                         .playerGestures(
                             totalDuration = { 0L },
-                            controllerVisible = { false },
-                            callbacks = callbacks(onUserInteraction = { interactions++ }),
+                            callbacks =
+                                callbacks { interactions++ }.copy(
+                                    onSingleTap = { singles++ },
+                                    onDoubleTap = { doubles++ },
+                                ),
                             gestureTipState = rememberGestureTipState(),
                         ),
             )
         }
-
-        composeRule.onRoot().performTouchInput { click() }
-        composeRule.onRoot().performTouchInput { click() }
-
+        val root = composeRule.onRoot()
+        root.performTouchInput { doubleClick() }
+        composeRule.mainClock.advanceTimeBy(600)
         assertThat(interactions).isEqualTo(2)
+        assertThat(doubles).isEqualTo(1)
+        assertThat(singles).isEqualTo(0)
+        root.performTouchInput {
+            click(centerLeft)
+            advanceEventTime(80)
+            click(centerRight)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        assertThat(singles).isEqualTo(2)
+        root.performTouchInput { longClick() }
+        composeRule.mainClock.advanceTimeBy(600)
+        assertThat(singles).isEqualTo(2)
+        assertThat(doubles).isEqualTo(1)
     }
 
     private fun callbacks(onUserInteraction: () -> Unit): PlayerGestureCallbacks =
@@ -135,7 +149,6 @@ class PlayerGestureInteractionTest {
             onSingleTap = {},
             onDoubleTap = {},
             onSeekDelta = {},
-            onSeekCommit = {},
             onBrightnessChange = {},
             onVolumeChange = {},
             onUserInteraction = onUserInteraction,

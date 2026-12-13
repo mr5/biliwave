@@ -1,7 +1,6 @@
 package dev.frost819.newbv.app.ui.component.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -10,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,9 +20,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.frost819.newbv.app.ui.action.player.DanmakuSettingAction
@@ -56,7 +52,6 @@ import dev.frost819.newbv.data.datastore.Prefs
  * @param title 直播间标题
  * @param areaName 分区名
  * @param onlineCount 人气值
- * @param clock 时钟（hour, minute）
  * @param danmakuEnabled 弹幕是否开启
  * @param danmakuState 弹幕配置状态
  * @param availableQualities 可用画质列表（qn, desc）
@@ -66,7 +61,6 @@ import dev.frost819.newbv.data.datastore.Prefs
  * @param onBack 返回回调
  * @param onPlayPause 播放/暂停回调
  * @param onRefresh 刷新回调
- * @param onToggleDanmaku 弹幕开关回调
  * @param onQualityChange 画质变化回调
  * @param onLineChange 线路变化回调
  * @param onDanmakuSettingChange 弹幕设置变化回调
@@ -84,7 +78,6 @@ fun LivePlayerController(
     title: String,
     areaName: String,
     onlineCount: String,
-    clock: Pair<Int, Int>,
     danmakuEnabled: Boolean,
     danmakuState: DanmakuState,
     availableQualities: List<Pair<Int, String>>,
@@ -94,15 +87,12 @@ fun LivePlayerController(
     onBack: () -> Unit,
     onPlayPause: () -> Unit,
     onRefresh: () -> Unit,
-    onToggleDanmaku: () -> Unit,
     onQualityChange: (Int) -> Unit,
     onLineChange: (Int) -> Unit,
     onDanmakuSettingChange: (DanmakuSettingAction) -> Unit,
     debugInfo: String,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val context = LocalContext.current
-
     var showInfoController by remember { mutableStateOf(true) }
     var showMenuController by remember { mutableStateOf(false) }
     var selectedMenu by remember { mutableStateOf<LivePlayerMenuNavItem?>(null) }
@@ -111,7 +101,6 @@ fun LivePlayerController(
     }
 
     val gestureTipState = rememberGestureTipState()
-    var currentBrightness by remember { mutableFloatStateOf(-1f) }
 
     /** 隐藏信息栏控制器。 */
     fun hideController() {
@@ -210,61 +199,15 @@ fun LivePlayerController(
 
     Box(
         modifier =
-            modifier
-                .background(Color.Black)
-                .focusable()
-                .onPreviewKeyEvent { event ->
-                    onInteraction()
-                    handleKeyEvent(event)
-                }.playerGestures(
-                    totalDuration = { 0L },
-                    controllerVisible = { showInfoController },
-                    callbacks =
-                        PlayerGestureCallbacks(
-                            onSingleTap = {
-                                if (!showClickableControllers) {
-                                    if (showInfoController) {
-                                        hideController()
-                                    } else {
-                                        showInfoController = true
-                                    }
-                                } else {
-                                    closeAllControllers()
-                                }
-                            },
-                            onDoubleTap = { onPlayPause() },
-                            onSeekDelta = { },
-                            onSeekCommit = { },
-                            onBrightnessChange = { deltaY ->
-                                val activity = context as? android.app.Activity
-                                if (activity != null) {
-                                    currentBrightness = adjustBrightness(activity, deltaY, currentBrightness)
-                                    gestureTipState.value =
-                                        GestureTipState(
-                                            isActive = true,
-                                            type = GestureTipType.Brightness,
-                                            value = currentBrightness,
-                                        )
-                                }
-                            },
-                            onVolumeChange = { deltaY ->
-                                val audioManager =
-                                    context.getSystemService(android.content.Context.AUDIO_SERVICE)
-                                        as? android.media.AudioManager
-                                if (audioManager != null) {
-                                    val volumePercent = adjustVolume(audioManager, deltaY)
-                                    gestureTipState.value =
-                                        GestureTipState(
-                                            isActive = true,
-                                            type = GestureTipType.Volume,
-                                            value = volumePercent.toFloat(),
-                                        )
-                                }
-                            },
-                            onUserInteraction = onInteraction,
-                        ),
-                    gestureTipState = gestureTipState,
-                ),
+            modifier.playerControls(
+                gestureTip = gestureTipState,
+                onInteraction = onInteraction,
+                handleKey = ::handleKeyEvent,
+                overlayVisible = showMenuController,
+                closeAll = ::closeAllControllers,
+                toggleInfo = { showInfoController = !showInfoController },
+                playPause = onPlayPause,
+            ),
     ) {
         // 播放器画面与覆盖层始终基于黑色背景，固定使用深色主题，
         // 避免浅色应用下默认取色变成深色文字叠在黑底上不可见。

@@ -151,7 +151,6 @@ class LiveControllerInfoTest {
     @Test
     fun live_root_remote_entry_opens_shared_panel_and_uses_its_master_switch() {
         val actions = mutableListOf<DanmakuSettingAction>()
-        var quickToggles = 0
         composeRule.setContent {
             var danmaku by remember { mutableStateOf(DanmakuState()) }
             LivePlayerController(
@@ -163,7 +162,6 @@ class LiveControllerInfoTest {
                 title = "直播弹幕集成",
                 areaName = "游戏",
                 onlineCount = "100",
-                clock = 12 to 30,
                 danmakuEnabled = danmaku.enabled,
                 danmakuState = danmaku,
                 availableQualities = emptyList(),
@@ -173,7 +171,6 @@ class LiveControllerInfoTest {
                 onBack = {},
                 onPlayPause = {},
                 onRefresh = {},
-                onToggleDanmaku = { quickToggles++ },
                 onQualityChange = {},
                 onLineChange = {},
                 onDanmakuSettingChange = {
@@ -202,6 +199,5 @@ class LiveControllerInfoTest {
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
         composeRule.onNodeWithText("启用弹幕").performClick().assertIsNotSelected()
         assertThat(actions).containsExactly(DanmakuSettingAction.SetEnabled(false))
-        assertThat(quickToggles).isEqualTo(0)
     }
 }

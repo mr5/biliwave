@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,9 +23,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
@@ -112,7 +109,6 @@ fun VideoPlayerController(
     onCompatibleVideoOutputChange: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val playCountText =
         remember(uiState.playCount) {
@@ -164,7 +160,6 @@ fun VideoPlayerController(
 
     // 手势状态
     val gestureTipState = rememberGestureTipState()
-    var currentBrightness by remember { mutableFloatStateOf(-1f) }
 
     fun calCoefficient(): Long =
         if (System.currentTimeMillis() - lastSeekChangeTime < 200) {
@@ -477,67 +472,24 @@ fun VideoPlayerController(
 
     Box(
         modifier =
-            modifier
-                .background(Color.Black)
-                .focusable()
-                .onPreviewKeyEvent { event ->
-                    onInteraction()
-                    handleKeyEvent(event)
-                }.playerGestures(
-                    totalDuration = { seekerState.value.totalDuration },
-                    controllerVisible = { showInfoSeekController },
-                    callbacks =
-                        PlayerGestureCallbacks(
-                            onSingleTap = {
-                                if (!showClickableControllers) {
-                                    if (showInfoSeekController) {
-                                        hideController()
-                                    } else {
-                                        showInfoSeekController = true
-                                    }
-                                } else {
-                                    closeAllControllers()
-                                }
-                            },
-                            onDoubleTap = { onPlay() },
-                            onSeekDelta = { deltaMs ->
-                                if (!isSeeking) goTime = seekerState.value.currentTime
-                                goTime = (goTime + deltaMs).coerceIn(0L, seekerState.value.totalDuration)
-                                isSeeking = true
-                                showInfoSeekController = true
-                                startSeekCountdown()
-                            },
-                            onSeekCommit = { },
-                            onBrightnessChange = { deltaY ->
-                                val activity = context as? android.app.Activity
-                                if (activity != null) {
-                                    currentBrightness = adjustBrightness(activity, deltaY, currentBrightness)
-                                    gestureTipState.value =
-                                        GestureTipState(
-                                            isActive = true,
-                                            type = GestureTipType.Brightness,
-                                            value = currentBrightness,
-                                        )
-                                }
-                            },
-                            onVolumeChange = { deltaY ->
-                                val audioManager =
-                                    context.getSystemService(android.content.Context.AUDIO_SERVICE)
-                                        as? android.media.AudioManager
-                                if (audioManager != null) {
-                                    val volumePercent = adjustVolume(audioManager, deltaY)
-                                    gestureTipState.value =
-                                        GestureTipState(
-                                            isActive = true,
-                                            type = GestureTipType.Volume,
-                                            value = volumePercent.toFloat(),
-                                        )
-                                }
-                            },
-                            onUserInteraction = onInteraction,
-                        ),
-                    gestureTipState = gestureTipState,
-                ),
+            modifier.playerControls(
+                gestureTip = gestureTipState,
+                onInteraction = onInteraction,
+                handleKey = ::handleKeyEvent,
+                overlayVisible =
+                    showListController || showInfoSheet || showMenuController || showRelatedVideosController,
+                closeAll = ::closeAllControllers,
+                toggleInfo = { showInfoSeekController = !showInfoSeekController },
+                playPause = onPlay,
+                totalDuration = { seekerState.value.totalDuration },
+                onSeek = { deltaMs ->
+                    if (!isSeeking) goTime = seekerState.value.currentTime
+                    goTime = (goTime + deltaMs).coerceIn(0L, seekerState.value.totalDuration)
+                    isSeeking = true
+                    showInfoSeekController = true
+                    startSeekCountdown()
+                },
+            ),
     ) {
         // 播放器画面与覆盖层始终基于黑色背景，固定使用深色主题，
         // 避免浅色应用下默认取色变成深色文字叠在黑底上不可见。

@@ -86,7 +86,6 @@ fun LivePlayerScreen(
         title = uiState.title,
         areaName = uiState.areaName,
         onlineCount = uiState.onlineCount,
-        clock = getClock(),
         danmakuEnabled = danmakuEnabled,
         danmakuState = danmakuState,
         availableQualities = uiState.availableQualities,
@@ -96,7 +95,6 @@ fun LivePlayerScreen(
         onBack = handleBack,
         onPlayPause = { viewModel.togglePlayPause() },
         onRefresh = { viewModel.refresh() },
-        onToggleDanmaku = { danmakuViewModel.toggleDanmaku() },
         onQualityChange = { viewModel.changeQuality(it) },
         onLineChange = { viewModel.changeLine(it) },
         onDanmakuSettingChange = { danmakuViewModel.updateDanmakuState(it) },
@@ -119,12 +117,4 @@ fun LivePlayerScreen(
             )
         }
     }
-}
-
-/**
- * 获取当前时钟（小时，分钟）。
- */
-private fun getClock(): Pair<Int, Int> {
-    val calendar = java.util.Calendar.getInstance()
-    return calendar.get(java.util.Calendar.HOUR_OF_DAY) to calendar.get(java.util.Calendar.MINUTE)
 }
