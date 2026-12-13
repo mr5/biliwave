@@ -1,0 +1,2 @@
+# Assigning a preference reference, not a literal credential (historical commit only).
+03aa323eb80f8dc783daca652a558af0b64a9da2:app/src/main/kotlin/dev/frost819/newbv/app/data/AccountRepositoryImpl.kt:generic-api-key:67
