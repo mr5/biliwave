@@ -51,6 +51,7 @@
   let syncedText = "";
   let syncTimer: number | undefined;
   let syncPromise: Promise<boolean> | undefined;
+  let syncController: AbortController | undefined;
   let actionPending = false;
   let waitingTaps = 0;
   let lifecycleGeneration = 0;
@@ -362,19 +363,28 @@
     window.clearTimeout(syncTimer);
     if (!composing && dirty && !document.hidden && textReady && state === "ready") syncTimer = window.setTimeout(() => void flushText(), 180);
   }
-  async function syncText(): Promise<boolean> {
+  function invalidateEditor(): void {
+    lifecycleGeneration += 1;
+    window.clearTimeout(syncTimer);
+    syncController?.abort();
+    syncController = undefined;
+    syncPromise = undefined;
+    sending = false;
+    actionPending = false;
+  }
+  async function syncText(generation: number): Promise<boolean> {
     let conflicts = 0;
     while (dirty) {
       if (composing || !textReady || state !== "ready" || document.hidden || input.value.length > 200 || revision < 0) return false;
       cancelStatus();
       const text = input.value;
-      const generation = lifecycleGeneration;
+      syncController = new AbortController();
       sending = true; render();
       try {
         const response = await request("/input", {
           method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
           body: new URLSearchParams({ text, revision: String(revision) }).toString(),
-        }, new AbortController());
+        }, syncController);
         if (generation !== lifecycleGeneration || document.hidden) return false;
         if (response.status === 401 || response.status === 403) {
           state = "unpaired"; cancelControls(); report("需要重新配对，请在电视打开「手机」", true); return false;
@@ -408,15 +418,26 @@
         if (!dirty && input.value !== data.text) input.value = data.text;
         report(dirty ? "正在同步最新文字…" : "已同步到电视");
       } catch {
+        if (generation !== lifecycleGeneration || document.hidden) return false;
         state = "offline"; cancelControls(); report("未确认收到，请检查电视后重试", true); return false;
-      } finally { sending = false; render(); schedulePoll(); }
+      } finally {
+        if (generation === lifecycleGeneration) {
+          syncController = undefined;
+          sending = false; render(); schedulePoll();
+        }
+      }
     }
     return true;
   }
   function flushText(): Promise<boolean> {
     window.clearTimeout(syncTimer);
     // One writer coalesces arbitrary keystrokes into one pending latest value.
-    if (!syncPromise) syncPromise = syncText().finally(() => { syncPromise = undefined; });
+    if (!syncPromise) {
+      const generation = lifecycleGeneration;
+      syncPromise = syncText(generation).finally(() => {
+        if (generation === lifecycleGeneration) syncPromise = undefined;
+      });
+    }
     return syncPromise;
   }
   input.addEventListener("compositionstart", () => { composing = true; window.clearTimeout(syncTimer); render(); });
@@ -431,19 +452,23 @@
     if (command === "ok" && input.value.length > 200) { report("内容过长，请缩短至 200 个字符以内", true); return; }
     if (command === "cancelInput") {
       // Cancelling must work even if text synchronization is conflicted or pending.
-      lifecycleGeneration += 1;
-      window.clearTimeout(syncTimer);
+      invalidateEditor();
     }
+    const generation = lifecycleGeneration;
     actionPending = true; render();
     try {
       if (command === "ok" && !await flushText()) return;
+      if (generation !== lifecycleGeneration) return;
       if (queue.length + Number(controlling) >= 8) { report("请等待遥控操作完成后重试", true); return; }
       const confirmed = await new Promise<boolean>(done => { queue.push({ command, done }); void processQueue(); });
+      if (generation !== lifecycleGeneration) return;
       if (confirmed) {
         if (command === "cancelInput") { textReady = false; dirty = false; composing = false; input.blur(); }
         report(command === "cancelInput" ? "已结束输入" : "电视已确认搜索");
       } else report("未确认操作，请重试", true);
-    } finally { actionPending = false; render(); schedulePoll(); }
+    } finally {
+      if (generation === lifecycleGeneration) { actionPending = false; render(); schedulePoll(); }
+    }
   }
   cancel.addEventListener("click", () => void finishEditor("cancelInput"));
   form.addEventListener("submit", async event => { event.preventDefault(); await finishEditor("ok"); });
@@ -451,14 +476,16 @@
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !composing) { event.preventDefault(); void finishEditor("ok"); }
   });
   document.addEventListener("visibilitychange", () => {
-    lifecycleGeneration += 1;
+    invalidateEditor();
     cancelStatus();
-    window.clearTimeout(syncTimer);
     if (document.hidden) { cancelControls(); stopGesture(); pointers.clear(); suppressGesture = false; }
     state = "checking"; render();
     if (!document.hidden) void poll();
   });
-  window.addEventListener("offline", () => { lifecycleGeneration += 1; stopGesture(); pointers.clear(); suppressGesture = false; window.clearTimeout(syncTimer); cancelStatus(); cancelControls(); state = "offline"; render(); schedulePoll(); });
+  window.addEventListener("offline", () => {
+    invalidateEditor(); stopGesture(); pointers.clear(); suppressGesture = false;
+    cancelStatus(); cancelControls(); state = "offline"; render(); schedulePoll();
+  });
   window.addEventListener("online", () => { window.clearTimeout(pollTimer); void poll(); });
   render(); void poll();
 })();

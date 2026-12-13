@@ -431,11 +431,78 @@ test("bodyless 409 refreshes availability and never replays into a new editor",a
   const app=setup();await app.flush();app.handler(async (_s,path)=>path==="/input"?{status:409,ok:false,json:async()=>{throw new Error("no JSON");}}:{status:200,ok:true,json:async()=>({ready:true,controlReady:true,text:"新编辑器",revision:1})});
   await app.submit("旧编辑器草稿");assert.equal(app.calls.filter(c=>c.path==="/input").length,1);assert.equal(app.calls.filter(c=>c.path==="/api/control").length,0);assert.equal(app.elements.get("#text").value,"旧编辑器草稿");assert.match(app.elements.get("#feedback").textContent,/状态已变化/);
 });
-for (const lateStatus of [200,409]) test(`cancel bypasses in-flight write and late ${lateStatus} cannot reopen or report failure`,async()=>{
-  const app=setup();await app.flush();let finish:()=>void=()=>{};
-  app.handler(async (_s,path)=>path==="/input"?await new Promise(resolve=>{finish=()=>resolve({status:lateStatus,ok:lateStatus===200,json:async()=>({ok:lateStatus===200,text:"重启后",revision:0})});}):{status:200,ok:true,json:async()=>({ok:true})});
-  app.type("未确认文字");const timer=[...app.timers].find(([,t])=>t.delay===180);assert.ok(timer);timer[1].fn();await app.flush();app.click("cancel");await app.flush();
-  assert.deepEqual(controlCommands(app),["cancelInput"]);assert.equal(app.elements.get("#input-form").hidden,true);finish();await app.flush();assert.equal(app.elements.get("#input-form").hidden,true);assert.equal(app.elements.get("#feedback").textContent,"已结束输入");assert.equal(app.calls.filter(c=>c.path==="/input").length,1);
+function fireSync(app: ReturnType<typeof setup>) {
+  const timer = [...app.timers].find(([, t]) => t.delay === 180);
+  assert.ok(timer);
+  app.timers.delete(timer[0]);
+  timer[1].fn();
+}
+
+for (const lateStatus of [200, 409, 403, "rejected"] as const) {
+  test(`cancel keeps controls usable after late ${lateStatus} from the text editor`, async () => {
+    const app = setup();
+    await app.flush();
+    let finish = () => {};
+    app.handler(async (_, path) => {
+      if (path !== "/input") return {status: 200, ok: true, json: async () => ({ok: true})};
+      return new Promise((resolve, reject) => {
+        finish = () => {
+          if (lateStatus === "rejected") return reject(new Error("timeout"));
+          resolve({
+            status: lateStatus, ok: lateStatus === 200,
+            json: async () => ({ok: lateStatus === 200, text: "重启后", revision: 0}),
+          });
+        };
+      });
+    });
+    app.type("未确认文字");
+    fireSync(app);
+    await app.flush();
+    app.click("cancel");
+    await app.flush();
+    assert.equal(app.elements.get("#input-form").hidden, true);
+    finish();
+    await app.flush();
+    assert.equal(app.elements.get("#input-form").hidden, true);
+    assert.equal(app.elements.get("#feedback").textContent, "已结束输入");
+    assert.equal(app.calls.filter(c => c.path === "/input").length, 1);
+    assert.equal(app.elements.get("#left").disabled, false);
+    app.click("left");
+    await app.flush();
+    assert.deepEqual(controlCommands(app), ["cancelInput", "left"]);
+  });
+}
+
+test("a rejected background write cannot interrupt the next foreground edit", async () => {
+  const app = setup();
+  await app.flush();
+  let rejectOld = () => {};
+  let finishNew = () => {};
+  app.handler(() => new Promise((_, reject) => { rejectOld = () => reject(new Error("offline")); }));
+  app.type("旧草稿");
+  fireSync(app);
+  await app.flush();
+  app.document.hidden = true;
+  app.event("visibilitychange");
+  app.respond(200, {ready: true, controlReady: true, text: "", revision: 1});
+  app.document.hidden = false;
+  app.event("visibilitychange");
+  await app.flush();
+
+  app.handler(() => new Promise(resolve => {
+    finishNew = () => resolve({status: 200, ok: true, json: async () => ({ok: true, text: "新草稿", revision: 2})});
+  }));
+  app.type("新草稿");
+  fireSync(app);
+  await app.flush();
+  rejectOld();
+  await app.flush();
+  assert.equal(app.elements.get("#input-state").textContent, "正在同步…");
+  assert.equal(app.elements.get("#left").disabled, false);
+  finishNew();
+  await app.flush();
+  assert.equal(app.elements.get("#feedback").textContent, "已同步到电视");
+  assert.equal(app.elements.get("#text").value, "新草稿");
 });
 
 test("late aborted poll cannot overwrite the canonical revision after service restart",async()=>{
