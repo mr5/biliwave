@@ -26,6 +26,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/quick
+        if: github.event_name != 'pull_request'
+        with:
+          base: HEAD^
       - uses: ./.github/actions/android
       - name: Tests and changed-line coverage
         env:
@@ -69,7 +73,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/android
       - name: Allow the runner to use KVM
-        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+        run: sudo chown "$(id -u)" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ matrix.api }}
@@ -77,7 +81,7 @@ jobs:
           target: default
           disable-animations: true
           emulator-port: 5554
-          emulator-options: -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -skin 1920x1080
+          emulator-options: -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader -skin 1920x1080
           script: ANDROID_SERIAL=emulator-5554 ./check smoke --platform ${{ matrix.platform }}
 
   shrink:

@@ -70,7 +70,7 @@ jobs:
       - name: Debug builds on main
         if: needs.source.outputs.version == ''
         run: |
-          ./gradlew --max-workers=3 :app:assembleStandardDebug :app:assembleLegacyDebug
+          ./check build
           standard=(app/build/outputs/apk/standard/debug/BiliWave_*-system-fonts.apk)
           legacy=(app/build/outputs/apk/legacy/debug/BiliWave_*-system-fonts.apk)
           python3 .github/scripts/verify_apk.py --platform standard "${standard[@]}"

@@ -56,6 +56,25 @@ class QualityTest(unittest.TestCase):
                 quality.install()
             run.assert_called_once()
 
+    @patch.object(quality, "gradle")
+    def test_upgrade_filters_stay_with_their_tasks(self, gradle):
+        with patch("sys.argv", ["check", "upgrade"]):
+            quality.main()
+        args = gradle.call_args.args
+        self.assertEqual(args[0], ":data:testDebugUnitTest")
+        split = args.index(":app:testStandardDebugUnitTest")
+        self.assertIn("*.AppDatabasePersistenceTest", args[:split])
+        self.assertIn("*.RemotePairingStoreTest", args[split:])
+        self.assertEqual(args.count("--tests"), 7)
+
+    @patch.object(quality.subprocess, "check_output", return_value="0")
+    @patch.object(quality, "gradle")
+    def test_emulator_identity_is_checked_before_building(self, gradle, adb):
+        with patch.dict("os.environ", ANDROID_SERIAL="emulator-5554"), self.assertRaises(SystemExit):
+            quality.smoke("legacy")
+        gradle.assert_not_called()
+        self.assertEqual(adb.call_args.args[0][:3], ["adb", "-s", "emulator-5554"])
+
     def test_real_tvs_are_excluded(self):
         with patch.dict("os.environ", ANDROID_SERIAL="living-room"), patch("sys.argv", ["check", "smoke"]):
             with self.assertRaises(SystemExit):

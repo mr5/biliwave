@@ -27,6 +27,7 @@ COMMANDS = {
     "coverage": "Run JVM tests, report both variants and gate changed lines",
     "supply": "Check release dependency licenses and generate both SBOMs",
     "full": "Fast + web + lint + coverage + supply",
+    "build": "Build debug APKs without an installer or release signing",
     "upgrade": "Run the installation data regression subset",
     "smoke": "Run critical UI tests on one connected emulator",
     "mutation": "Check selected mutations in a temporary checkout",
@@ -91,6 +92,28 @@ def verify(tasks, base, exceptions):
     if INVENTORY[0] in tasks:
         for platform in ("standard", "legacy"):
             script("sbom", platform)
+
+
+def smoke(platform):
+    serial = os.environ.get("ANDROID_SERIAL", "")
+    if not re.fullmatch(r"emulator-\d+", serial):
+        raise SystemExit("Set ANDROID_SERIAL to the target emulator. Physical TVs are excluded.")
+    adb = ["adb", "-s", serial]
+    if subprocess.check_output([*adb, "shell", "getprop", "ro.kernel.qemu"], text=True).strip() != "1":
+        raise SystemExit("The selected target is not an emulator")
+    task = f":app:assemble{platform.title()}Debug"
+    gradle(task, task + "AndroidTest")
+    out = Path("app/build/outputs/apk")
+    for directory in (out / platform, out / "androidTest" / platform):
+        apk, = (directory / "debug").glob("*.apk")
+        run(*adb, "install", "-r", "-t", apk)
+    classes = ",".join("dev.frost819.newbv.app." + name for name in SMOKE)
+    runner = "io.github.mr5.biliwave.debug.test/dev.frost819.newbv.app.CustomTestRunner"
+    result = subprocess.check_output([*adb, "shell", "am", "instrument", "-w", "-e", "class", classes, runner],
+                                     text=True, timeout=300)
+    print(result)
+    if not re.search(r"^OK \([1-9]\d* tests?\)\s*$", result, re.M):
+        raise SystemExit("Smoke tests failed or did not run")
 
 
 def plan(files):
@@ -205,6 +228,8 @@ def main():
     parser.add_argument("--remote", default="origin")
     parser.add_argument("--exceptions-file", default=os.getenv("COVERAGE_EXCEPTIONS"))
     args = parser.parse_args()
+    if args.platform and args.command not in {"build", "release", "smoke"}:
+        parser.error("--platform applies to build, release and smoke only")
     discover_tools()
     cmd = args.command
     if cmd == "doctor":
@@ -220,15 +245,17 @@ def main():
     elif cmd == "web":
         web()
     elif cmd == "upgrade":
-        gradle(*(part for task, tests in UPGRADE.items() for part in
-                 [task, *(arg for test in tests for arg in ("--tests", "*." + test))]))
+        tasks = []
+        for task, tests in UPGRADE.items():
+            tasks.append(task)
+            for name in tests:
+                tasks.extend(("--tests", "*." + name))
+        gradle(*tasks)
+    elif cmd == "build":
+        platforms = [args.platform] if args.platform else ["standard", "legacy"]
+        gradle(*(f":app:assemble{p.title()}Debug" for p in platforms))
     elif cmd == "smoke":
-        serial = os.environ.get("ANDROID_SERIAL", "")
-        if not re.fullmatch(r"emulator-\d+", serial):
-            raise SystemExit("Set ANDROID_SERIAL to the target emulator. Physical TVs are excluded.")
-        classes = ",".join("dev.frost819.newbv.app." + name for name in SMOKE)
-        gradle(f":app:connected{(args.platform or 'standard').title()}DebugAndroidTest",
-               "-Pandroid.testInstrumentationRunnerArguments.class=" + classes)
+        smoke(args.platform or "standard")
     elif cmd == "mutation":
         run(sys.executable, "scripts/check_mutations.py")
     elif cmd == "release":
