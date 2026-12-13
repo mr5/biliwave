@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,20 +33,18 @@ import dev.frost819.newbv.app.ui.component.design.BiliButton
 import dev.frost819.newbv.app.ui.component.design.BiliModalDialog
 import dev.frost819.newbv.app.ui.component.design.BiliOutlinedButton
 import dev.frost819.newbv.app.update.UpdateCheck
+import dev.frost819.newbv.app.update.UpdatePackage
 import dev.frost819.newbv.app.update.UpdateRejection
 import dev.frost819.newbv.app.update.UpdateVerificationException
 import dev.frost819.newbv.app.update.automaticCheckDue
 import dev.frost819.newbv.app.update.checkForUpdate
 import dev.frost819.newbv.app.update.submitUpdate
-import dev.frost819.newbv.app.util.CacheManager
 import dev.frost819.newbv.core.theme.BiliWaveDesign
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 /** 只在主界面停留时检查，网络失败不打断浏览，离开页面则取消。 */
 @Composable
@@ -83,9 +80,13 @@ internal fun UpdateDialog(
     var status by remember { mutableStateOf(UpdateStatus.UpdatingInfo) }
     var rejection by remember { mutableStateOf<UpdateRejection?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
-    val file = remember { File(context.cacheDir, "${CacheManager.OTHER_CACHE_DIR}/update.apk") }
-    DisposableEffect(Unit) {
-        onDispose { file.delete() }
+    val update = remember { UpdatePackage(context.cacheDir) }
+    LaunchedEffect(update) {
+        try {
+            awaitCancellation()
+        } finally {
+            update.close()
+        }
     }
     LaunchedEffect(status) {
         if (status != UpdateStatus.UpdatingInfo) return@LaunchedEffect
@@ -108,7 +109,7 @@ internal fun UpdateDialog(
         status = UpdateStatus.Installing
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { context.submitUpdate(file, code) }
+                update.useFile { file -> context.submitUpdate(file, code) }
                 onHideDialog()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -125,15 +126,13 @@ internal fun UpdateDialog(
         progress = 0f
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    file.parentFile?.mkdirs()
+                update.useFile { file ->
                     GithubApi.downloadUpdate(asset, file) { progress = it }
                 }
                 install()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                file.delete()
                 status = UpdateStatus.DownloadError
             }
         }
@@ -144,9 +143,7 @@ internal fun UpdateDialog(
             UpdateStatus.CheckError -> status = UpdateStatus.UpdatingInfo
             UpdateStatus.Ready, UpdateStatus.DownloadError, UpdateStatus.InstallError -> download()
             UpdateStatus.InstallPermissionRequired -> {
-                if (!file.isFile) {
-                    download()
-                } else if (context.canInstallUpdates()) {
+                if (context.canInstallUpdates()) {
                     install()
                 } else {
                     context.openInstallSettings()

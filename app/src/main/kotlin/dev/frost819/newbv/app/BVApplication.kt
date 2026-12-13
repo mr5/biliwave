@@ -15,6 +15,7 @@ import coil3.request.crossfade
 import com.kuaishou.akdanmaku.DanmakuConfig
 import dagger.hilt.android.HiltAndroidApp
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
+import dev.frost819.newbv.app.update.UpdatePackage
 import dev.frost819.newbv.app.util.CacheManager
 import dev.frost819.newbv.app.util.LegacyPlaybackCaches
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
@@ -119,12 +120,7 @@ class BVApplication : Application() {
 
         // 图片磁盘缓存上限：开启自动清理且设置了阈值时按阈值限制，否则不限制。
         // Coil 在每次写入时自动 LRU 淘汰超限条目（缓存满阈值自动清理）。
-        val diskCacheMaxBytes =
-            if (Prefs.cacheAutoClean && Prefs.cacheThreshold > 0) {
-                Prefs.cacheThreshold * CacheManager.BYTES_PER_MB
-            } else {
-                CacheManager.UNLIMITED_DISK_CACHE_BYTES
-            }
+        val diskCacheMaxBytes = CacheManager.diskLimit(Prefs.cacheAutoClean, Prefs.cacheThreshold)
         val imageDiskCache =
             DiskCache
                 .Builder()
@@ -136,7 +132,7 @@ class BVApplication : Application() {
         // 老系统上的封面和空闲弹幕位图共享应用堆，原弹幕池下限 50 MiB 已超过部分设备的整个堆。
         val bitmapCacheBytes = PlaybackMemoryBudget.current?.bitmapCacheBytes
         if (bitmapCacheBytes != null) DanmakuConfig.CACHE_POOL_MAX_MEMORY_SIZE = bitmapCacheBytes
-        coil3.SingletonImageLoader.setSafe {
+        SingletonImageLoader.setSafe {
             ImageLoader
                 .Builder(this)
                 .apply {
@@ -155,14 +151,10 @@ class BVApplication : Application() {
                 }
         }
 
-        // 启动时检查缓存阈值，超限自动 LRU 清理（检查时机 = App 启动 + 缓存写入后）
-        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-            CacheManager(this@BVApplication).checkCache()
-        }
-
         // 预热播放器 OkHttpClient（构建 SSLContext/KeyStore 较慢，放到 IO 线程）。
         // 预热后单例已就绪，首次进播放器时不再阻塞主线程。
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            UpdatePackage.cleanupStale(cacheDir)
             playerHttpClientProvider.get()
         }
     }

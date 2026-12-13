@@ -38,6 +38,7 @@ import dev.frost819.newbv.core.log.CrashHandler
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** 缓存阈值可选项（MB），0 表示不限制。 */
@@ -66,21 +67,22 @@ fun StorageSetting(modifier: Modifier = Modifier) {
     var showClearLogsDialog by remember { mutableStateOf(false) }
     var showThresholdDialog by remember { mutableStateOf(false) }
 
-    val calSize = {
-        cacheSize = cacheManager.cacheSize()
-        crashLogsSize =
-            CacheManager.folderSize(
-                File(context.filesDir, CrashHandler.LOG_DIR),
-            )
-    }
-
-    LaunchedEffect(Unit) {
-        scope.launch(Dispatchers.IO) {
-            loading = true
-            calSize()
+    suspend fun refreshSizes() {
+        loading = true
+        try {
+            val (images, logs) =
+                withContext(Dispatchers.IO) {
+                    val logsDir = File(context.filesDir, CrashHandler.LOG_DIR)
+                    cacheManager.cacheSize() to logsDir.listFiles().orEmpty().sumOf { it.length() }
+                }
+            cacheSize = images
+            crashLogsSize = logs
+        } finally {
             loading = false
         }
     }
+
+    LaunchedEffect(Unit) { refreshSizes() }
 
     val thresholdLabel =
         if (cacheThreshold == CacheManager.THRESHOLD_UNLIMITED) "无限制" else "$cacheThreshold MB"
@@ -88,15 +90,13 @@ fun StorageSetting(modifier: Modifier = Modifier) {
     SettingsColumn(modifier) {
         SettingSectionTitle("缓存管理")
         SettingListItem(
-            title = "缓存上限",
-            supportText =
-                "当前：$thresholdLabel · 图片磁盘缓存容量策略需重启应用生效；" +
-                    "修改上限后会按当前自动清理设置立即检查缓存",
+            title = "图片缓存上限",
+            supportText = "当前：$thresholdLabel · 重启应用后按新上限自动淘汰旧图片",
             onClick = { showThresholdDialog = true },
         )
         SettingSwitchListItem(
-            title = "自动清空缓存",
-            supportText = "开启后缓存超过上限时自动清理；图片磁盘缓存容量策略需重启应用生效",
+            title = "自动清理图片缓存",
+            supportText = "开启后按上限保留最近使用的图片，重启应用后生效",
             checked = autoCleanEnabled,
             onCheckedChange = {
                 autoCleanEnabled = it
@@ -104,7 +104,7 @@ fun StorageSetting(modifier: Modifier = Modifier) {
             },
         )
         SettingListItem(
-            title = "清理缓存",
+            title = "清理图片缓存",
             supportText = if (loading) "计算中..." else "当前：${cacheSize / CacheManager.BYTES_PER_MB} MB",
             onClick = { showClearDialog = true },
         )
@@ -117,12 +117,12 @@ fun StorageSetting(modifier: Modifier = Modifier) {
 
     if (showClearDialog) {
         ConfirmClearDialog(
-            title = "清空缓存",
+            title = "清空图片缓存",
             size = cacheSize,
             onConfirm = {
-                scope.launch(Dispatchers.IO) {
-                    cacheManager.clearAll()
-                    calSize()
+                scope.launch {
+                    withContext(Dispatchers.IO) { cacheManager.clearAll() }
+                    refreshSizes()
                 }
                 showClearDialog = false
             },
@@ -135,9 +135,9 @@ fun StorageSetting(modifier: Modifier = Modifier) {
             title = "清理日志",
             size = crashLogsSize,
             onConfirm = {
-                scope.launch(Dispatchers.IO) {
-                    File(context.filesDir, CrashHandler.LOG_DIR).deleteRecursively()
-                    calSize()
+                scope.launch {
+                    withContext(Dispatchers.IO) { File(context.filesDir, CrashHandler.LOG_DIR).deleteRecursively() }
+                    refreshSizes()
                 }
                 showClearLogsDialog = false
             },
@@ -153,11 +153,6 @@ fun StorageSetting(modifier: Modifier = Modifier) {
             onSelect = { threshold ->
                 cacheThreshold = threshold
                 Prefs.cacheThreshold = threshold
-                // 阈值调低时立即生效（清理 + 刷新大小显示）
-                scope.launch(Dispatchers.IO) {
-                    cacheManager.checkCache()
-                    calSize()
-                }
             },
         )
     }
