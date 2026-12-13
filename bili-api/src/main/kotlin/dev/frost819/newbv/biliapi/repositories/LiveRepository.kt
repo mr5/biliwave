@@ -12,6 +12,11 @@ import dev.frost819.newbv.biliapi.http.entity.live.RoomInfoData
 import dev.frost819.newbv.biliapi.http.entity.live.RoomInitData
 import dev.frost819.newbv.biliapi.http.entity.live.RoomPlayInfoV2Data
 import dev.frost819.newbv.biliapi.util.BiliLogger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.net.URI
+import java.net.URISyntaxException
 
 /**
  * 直播数据仓库。
@@ -99,7 +104,7 @@ class LiveRepository {
      * - [LivePlayInfo.qualities]：直播间实际可用的画质列表（qn, 描述），按 qn 降序
      * - [LivePlayInfo.lines]：同一编码下的多条 CDN 线路（host + base_url + extra），供用户手动切换
      *
-     * v2 接口失败时降级到简单单画质接口 [BiliLiveHttpApi.getLiveStreamUrl]，仅返回单线路。
+     * v2 接口失败或没有可用线路时降级到简单单画质接口 [BiliLiveHttpApi.getLiveStreamUrl]，仅返回单线路。
      *
      * @param roomId 真实房间号（长号）
      * @param qn 画质（0 = 自动）
@@ -107,25 +112,30 @@ class LiveRepository {
     suspend fun getLivePlayInfo(
         roomId: Int,
         qn: Int = 0,
-    ): LivePlayInfo =
-        runCatching {
-            val playInfo = BiliLiveHttpApi.getRoomPlayInfoV2(roomId, qn).getResponseData()
-            resolvePlayInfo(playInfo)
-        }.onFailure {
-            logger.warn { "getLivePlayInfo failed: ${it.message}, trying fallback" }
-        }.getOrElse {
-            runCatching {
-                val simpleUrl = BiliLiveHttpApi.getLiveStreamUrl(roomId, qn).getResponseData()
-                val url = simpleUrl.durl.firstOrNull()?.url
-                LivePlayInfo(
-                    currentQn = simpleUrl.currentQuality,
-                    qualities = emptyList(),
-                    lines = url?.let { listOf(LivePlayLine(order = 1, url = it)) } ?: emptyList(),
-                )
-            }.onFailure { e ->
-                logger.warn { "getLivePlayInfo fallback failed: ${e.message}" }
-            }.getOrDefault(LivePlayInfo(currentQn = 0, qualities = emptyList(), lines = emptyList()))
+    ): LivePlayInfo {
+        val primary =
+            try {
+                resolvePlayInfo(BiliLiveHttpApi.getRoomPlayInfoV2(roomId, qn).getResponseData())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                logger.warn { "Live play info request failed, trying fallback" }
+                LivePlayInfo(0, emptyList(), emptyList())
+            }
+        currentCoroutineContext().ensureActive()
+        if (primary.lines.isNotEmpty()) return primary
+
+        return try {
+            val fallback = BiliLiveHttpApi.getLiveStreamUrl(roomId, qn).getResponseData()
+            val url = fallback.durl.firstOrNull { isStreamUrl(it.url) }?.url ?: return primary
+            LivePlayInfo(fallback.currentQuality, primary.qualities, listOf(LivePlayLine(order = 1, url = url)))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            logger.warn { "Live stream fallback failed" }
+            primary
         }
+    }
 
     /**
      * 获取直播流地址（取第一条线路）。
@@ -168,57 +178,61 @@ class LiveRepository {
     internal fun resolvePlayInfo(data: RoomPlayInfoV2Data): LivePlayInfo {
         val playUrl = data.playUrlInfo.playUrl
         val qnDescMap = playUrl.qnDesc.associate { it.qn to it.desc }
-        val acceptQns =
-            playUrl.stream
-                .flatMap { it.format }
-                .flatMap { it.codec }
-                .flatMap { it.acceptQn }
-                .distinct()
-        val qualities =
-            acceptQns.sortedByDescending { it }.mapNotNull { qn ->
-                qnDescMap[qn]?.let { desc -> qn to desc }
-            }
-
-        val codec =
-            pickBestCodec(data)
-                ?: return LivePlayInfo(currentQn = 0, qualities = qualities, lines = emptyList())
-
-        // 同一编码下的每个 url_info 是一条独立 CDN 线路，按顺序去重后编号（从 1 开始）
-        val lines =
-            codec.urlInfo
-                .mapNotNull { info -> (info.host + codec.baseUrl + info.extra).takeIf { it.isNotBlank() } }
-                .distinct()
-                .mapIndexed { index, url -> LivePlayLine(order = index + 1, url = url) }
-
-        return LivePlayInfo(currentQn = codec.currentQn, qualities = qualities, lines = lines)
-    }
-
-    /**
-     * 选择最佳编码。
-     *
-     * 优先级：http_stream/flv → http_stream/fmp4 → http_stream/ts →
-     * http_hls/fmp4 → http_hls/ts → http_hls/flv，每个格式均优先 AVC。
-     * 均无匹配时回退到第一个可用编码。
-     */
-    private fun pickBestCodec(data: RoomPlayInfoV2Data): PlayCodec? {
         val candidates =
-            listOf(
-                "http_stream" to listOf("flv", "fmp4", "ts"),
-                "http_hls" to listOf("fmp4", "ts", "flv"),
-            )
-        val streams = data.playUrlInfo.playUrl.stream
-        for ((protocol, formats) in candidates) {
-            val stream = streams.find { it.protocolName == protocol } ?: continue
-            for (formatName in formats) {
-                val format = stream.format.find { it.formatName == formatName } ?: continue
-                val codec = format.codec.find { it.codecName == "avc" } ?: format.codec.firstOrNull()
-                if (codec != null) return codec
+            playUrl.stream.flatMap { stream ->
+                stream.format.flatMap { format ->
+                    val rank = formatPriority[stream.protocolName to format.formatName] ?: Int.MAX_VALUE
+                    format.codec.mapNotNull { codec ->
+                        val urls = codec.streamUrls()
+                        if (urls.isEmpty()) null else Source(rank, codec, urls)
+                    }
+                }
             }
-        }
-        val firstStream = streams.firstOrNull() ?: return null
-        val firstFormat = firstStream.format.firstOrNull() ?: return null
-        return firstFormat.codec.firstOrNull()
+        val selected =
+            candidates.minWithOrNull(compareBy<Source> { it.rank }.thenBy { it.codec.codecName != "avc" })
+                ?: return LivePlayInfo(0, emptyList(), emptyList())
+        val qualities =
+            candidates
+                .flatMap { it.codec.acceptQn }
+                .distinct()
+                .sortedDescending()
+                .mapNotNull { qn -> qnDescMap[qn]?.let { qn to it } }
+        val lines = selected.urls.mapIndexed { index, url -> LivePlayLine(order = index + 1, url = url) }
+        return LivePlayInfo(selected.codec.currentQn, qualities, lines)
     }
+
+    private data class Source(
+        val rank: Int,
+        val codec: PlayCodec,
+        val urls: List<String>,
+    )
+
+    private val formatPriority =
+        mapOf(
+            ("http_stream" to "flv") to 0,
+            ("http_stream" to "fmp4") to 1,
+            ("http_stream" to "ts") to 2,
+            ("http_hls" to "fmp4") to 3,
+            ("http_hls" to "ts") to 4,
+            ("http_hls" to "flv") to 5,
+        )
+
+    private fun PlayCodec.streamUrls(): List<String> {
+        if (baseUrl.isBlank()) return emptyList()
+        return urlInfo
+            .filterNot { it.isTimeout || it.host.isBlank() }
+            .map { it.host + baseUrl + it.extra }
+            .filter(::isStreamUrl)
+            .distinct()
+    }
+
+    private fun isStreamUrl(value: String): Boolean =
+        try {
+            val uri = URI(value)
+            !uri.host.isNullOrBlank() && (uri.scheme.equals("https", true) || uri.scheme.equals("http", true))
+        } catch (_: URISyntaxException) {
+            false
+        }
 
     /**
      * 获取可用画质列表。

@@ -22,8 +22,10 @@ import dev.frost819.newbv.biliapi.http.entity.live.RoomPlayInfoV2Data
 import dev.frost819.newbv.biliapi.http.entity.live.SimpleDurl
 import dev.frost819.newbv.biliapi.http.entity.live.SimplePlayUrlData
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -303,6 +305,67 @@ class LiveRepositoryUnitTest {
             assertThat(result.lines).isEmpty()
             assertThat(result.qualities).isEmpty()
             assertThat(result.currentQn).isEqualTo(0)
+        }
+
+    @Test
+    fun `an empty preferred codec cannot mask a playable alternative in the same format`() {
+        val source = fakeHttpStream()
+        val format = source.format.single()
+        val codec = format.codec.single()
+        val empty = codec.copy(urlInfo = emptyList(), acceptQn = listOf(10000))
+        val usable = codec.copy(codecName = "hevc", currentQn = 400, acceptQn = listOf(400))
+        val stream = source.copy(format = listOf(format.copy(codec = listOf(empty, usable))))
+
+        val result = repository.resolvePlayInfo(fakeRoomPlayInfoV2Data(listOf(stream)))
+
+        assertThat(result.currentQn).isEqualTo(400)
+        assertThat(result.qualities.map { it.first }).containsExactly(400)
+        assertThat(result.lines.single().url).isEqualTo("https://cdn.example/live.flv?query=1")
+    }
+
+    @Test
+    fun `invalid lines do not prevent selection of another protocol`() {
+        val invalid =
+            fakeHttpStream(
+                urlInfos =
+                    listOf(
+                        PlayUrlInfoItem("", "?bad"),
+                        PlayUrlInfoItem("not a host", ""),
+                        PlayUrlInfoItem("https://expired.example", "", isTimeout = true),
+                    ),
+            )
+        val hls = fakeStream("http_hls", "ts", baseUrl = "/good.m3u8")
+        val result = repository.resolvePlayInfo(fakeRoomPlayInfoV2Data(listOf(invalid, hls)))
+
+        assertThat(result.lines.single().url).isEqualTo("https://cdn.example/good.m3u8?query=1")
+    }
+
+    @Test
+    fun `empty v2 response uses the first usable fallback line`() =
+        runBlocking {
+            coEvery { BiliLiveHttpApi.getRoomPlayInfoV2(1, 400) } returns
+                fakeResponse(fakeRoomPlayInfoV2Data(listOf(fakeHttpStream(urlInfos = emptyList()))))
+            val urls = listOf(SimpleDurl(url = " "), SimpleDurl(url = "https://cdn.example/live.flv"))
+            coEvery { BiliLiveHttpApi.getLiveStreamUrl(1, 400) } returns
+                fakeResponse(SimplePlayUrlData(currentQuality = 400, durl = urls))
+
+            assertThat(repository.getLiveStreamUrl(1, 400)).isEqualTo("https://cdn.example/live.flv")
+            coVerify(exactly = 1) { BiliLiveHttpApi.getLiveStreamUrl(1, 400) }
+        }
+
+    @Test
+    fun `cancelling the primary request skips fallback and cancellation of fallback propagates`() =
+        runBlocking {
+            coEvery { BiliLiveHttpApi.getRoomPlayInfoV2(1, 0) } throws CancellationException()
+            val primary = runCatching { repository.getLivePlayInfo(1) }
+            assertThat(primary.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
+            coVerify(exactly = 0) { BiliLiveHttpApi.getLiveStreamUrl(any(), any()) }
+
+            coEvery { BiliLiveHttpApi.getRoomPlayInfoV2(1, 0) } returns
+                fakeResponse(fakeRoomPlayInfoV2Data(emptyList()))
+            coEvery { BiliLiveHttpApi.getLiveStreamUrl(1, 0) } throws CancellationException()
+            val fallback = runCatching { repository.getLivePlayInfo(1) }
+            assertThat(fallback.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
         }
 
     @Test
