@@ -2,6 +2,7 @@ package dev.frost819.newbv.biliapi.http.util
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * [Zlib] 扩展函数的单元测试。
@@ -9,6 +10,15 @@ import org.junit.jupiter.api.Test
  * 验证 zlib 压缩/解压缩的 round-trip。
  */
 class ZlibTest {
+    @Test
+    fun `incomplete or oversized streams are rejected without affecting the next batch`() {
+        val original = ByteArray(32_768)
+        val compressed = original.zlibCompress()
+        assertThrows<IllegalArgumentException> { compressed.copyOf(compressed.size - 1).zlibDecompress() }
+        assertThrows<IllegalArgumentException> { compressed.zlibDecompress(original.size - 1) }
+        assertThat(compressed.zlibDecompress(original.size)).isEqualTo(original)
+    }
+
     @Test
     fun `zlibCompress and zlibDecompress round-trip preserves data`() {
         val original = "Hello, World! This is a test string.".toByteArray()

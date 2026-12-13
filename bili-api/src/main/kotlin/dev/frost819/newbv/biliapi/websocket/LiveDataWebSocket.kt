@@ -3,6 +3,7 @@ package dev.frost819.newbv.biliapi.websocket
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.http.BiliLiveHttpApi
 import dev.frost819.newbv.biliapi.http.entity.live.DanmakuEvent
+import dev.frost819.newbv.biliapi.http.entity.live.DanmuInfoData
 import dev.frost819.newbv.biliapi.http.entity.live.HostListItem
 import dev.frost819.newbv.biliapi.http.entity.live.InteractType
 import dev.frost819.newbv.biliapi.http.entity.live.InteractWordEvent
@@ -14,12 +15,12 @@ import dev.frost819.newbv.biliapi.http.util.zlibDecompress
 import dev.frost819.newbv.biliapi.util.BiliLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
@@ -34,11 +35,11 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 直播弹幕 WebSocket 连接管理器。
@@ -57,6 +58,9 @@ import java.util.concurrent.TimeUnit
  * 调用方通过取消收集 [Flow] 来断开连接。
  */
 object LiveDataWebSocket {
+    private const val MAX_BATCH_BYTES = 4 * 1024 * 1024
+    private const val MAX_PACKETS = 4096
+    private const val MAX_NESTING = 4
     private const val OP_HEARTBEAT = 2
     private const val OP_MESSAGE = 5
     private const val OP_AUTH = 7
@@ -73,261 +77,165 @@ object LiveDataWebSocket {
             .build()
     }
 
-    private val scheduler by lazy {
-        Executors.newSingleThreadScheduledExecutor { r ->
-            Thread(r, "ldw-scheduler").apply { isDaemon = true }
-        }
-    }
-
-    private const val webUserAgent =
+    private const val WEB_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 
-    private var seq = 1
+    private val seq = AtomicInteger(1)
 
-    /**
-     * 连接直播间弹幕 WebSocket，持续接收事件直到 [Flow] 被取消。
-     *
-     * 包含自动重连机制：连接断开后自动使用缓存的 token 重新连接，
-     * 无需重新调用 `getLiveDanmuInfo` API。
-     *
-     * @param roomId 直播间房间号（真实房间号）
-     */
     fun connectLiveEvent(roomId: Int): Flow<LiveEvent> =
-        callbackFlow {
-            var reconnectAttempt = 0
-            var currentWs: WebSocket? = null
-            var heartbeatTask: ScheduledFuture<*>? = null
-            var authTimeoutTask: ScheduledFuture<*>? = null
+        connect(
+            roomId,
+            fetch = { BiliLiveHttpApi.getLiveDanmuInfo(roomId).getResponseData() },
+            open = wsClient::newWebSocket,
+        )
 
-            // 缓存的 token + hosts，只在首次连接或 token 失效时获取
-            var cachedToken: String? = null
-            var cachedHosts: List<HostListItem> = emptyList()
+    internal fun connect(
+        roomId: Int,
+        fetch: suspend () -> DanmuInfoData,
+        open: (Request, WebSocketListener) -> WebSocket,
+    ): Flow<LiveEvent> =
+        channelFlow {
+            var info: DanmuInfoData? = null
             var hostIndex = 0
-            var needRefreshToken = false
-
-            // 断连信号，用于通知重连循环当前连接已断开
-            var disconnectSignal = CompletableDeferred<Unit>()
-
-            /**
-             * 通过 HTTP API 获取弹幕 token 和 host 列表。
-             */
-            suspend fun fetchDanmuInfo() {
-                val danmuResponse = BiliLiveHttpApi.getLiveDanmuInfo(roomId)
-                val danmuInfo =
-                    danmuResponse.data
-                        ?: throw IllegalStateException(
-                            "getLiveDanmuInfo returned null (code=${danmuResponse.code}, msg=${danmuResponse.message})",
-                        )
-
-                val hosts = danmuInfo.hostList.filter { it.wssPort > 0 }
-                if (hosts.isEmpty()) throw IllegalStateException("No valid WebSocket host in host_list")
-
-                cachedToken = danmuInfo.token
-                cachedHosts = hosts
-                needRefreshToken = false
-                logger.info { "Fetched danmu info: ${hosts.size} hosts, token length=${danmuInfo.token.length}" }
-            }
-
-            /**
-             * 使用缓存的 token 和指定 host 建立 WebSocket 连接。
-             * 连接断开时完成 [signal] 以通知重连循环。
-             */
-            fun connectCurrentHost(signal: CompletableDeferred<Unit>) {
-                val token = cachedToken
-                val hosts = cachedHosts
-                if (token == null || hosts.isEmpty()) {
-                    signal.complete(Unit)
-                    return
+            var backoffMs = 1000L
+            while (isActive) {
+                try {
+                    val current =
+                        info ?: fetch().let { data ->
+                            val hosts = data.hostList.filter { it.wssPort in 1..65535 && it.host.isNotBlank() }
+                            check(hosts.isNotEmpty() && data.token.isNotBlank()) { "Invalid live connection info" }
+                            data.copy(hostList = hosts).also { info = it }
+                        }
+                    val host = current.hostList[hostIndex]
+                    hostIndex = (hostIndex + 1) % current.hostList.size
+                    when (runConnection(roomId, current.token, host, open)) {
+                        ConnectionResult.REJECTED -> {
+                            info = null
+                            hostIndex = 0
+                        }
+                        ConnectionResult.AUTHENTICATED -> backoffMs = 1000L
+                        ConnectionResult.FAILED -> Unit
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    logger.warn { "Live danmaku connection failed, retrying" }
                 }
-
-                val host = hosts[hostIndex % hosts.size]
-                val port = host.wssPort
-                val url = "wss://${host.host}:$port/sub"
-
-                val uid = BiliHttpApi.mid ?: 0L
-
-                val authBody =
-                    buildJsonObject {
-                        put("uid", uid)
-                        put("roomid", roomId)
-                        put("protover", 3)
-                        put("platform", "web")
-                        put("type", 2)
-                        put("key", token)
-                    }.toString().toByteArray(Charsets.UTF_8)
-
-                val authPacket = buildPacket(OP_AUTH, authBody)
-                val heartbeatPacket = buildPacket(OP_HEARTBEAT, "[object Object]".toByteArray(Charsets.UTF_8))
-
-                val request =
-                    Request
-                        .Builder()
-                        .url(url)
-                        .header("User-Agent", webUserAgent)
-                        .header("Referer", "https://live.bilibili.com/")
-                        .header("Origin", "https://www.bilibili.com")
-                        .build()
-
-                var authed = false
-
-                val listener =
-                    object : WebSocketListener() {
-                        override fun onOpen(
-                            webSocket: WebSocket,
-                            response: Response,
-                        ) {
-                            logger.info { "WebSocket opened to ${host.host}:$port" }
-                            @Suppress("SpreadOperator")
-                            webSocket.send(ByteString.of(*authPacket))
-
-                            // 6 秒 auth 超时检测
-                            authTimeoutTask?.cancel(false)
-                            authTimeoutTask =
-                                scheduler.schedule({
-                                    if (!authed) {
-                                        logger.warn { "Auth timeout (6s), closing connection" }
-                                        webSocket.close(1000, "auth timeout")
-                                    }
-                                }, 6, TimeUnit.SECONDS)
-                        }
-
-                        override fun onMessage(
-                            webSocket: WebSocket,
-                            bytes: ByteString,
-                        ) {
-                            val data = bytes.toByteArray()
-                            try {
-                                val events = handlePacketBytes(data)
-                                for (event in events) {
-                                    if (event is AuthSuccessSignal) {
-                                        authed = true
-                                        reconnectAttempt = 0
-                                        authTimeoutTask?.cancel(false)
-                                        authTimeoutTask = null
-                                        heartbeatTask?.cancel(true)
-                                        heartbeatTask =
-                                            scheduler.scheduleWithFixedDelay({
-                                                @Suppress("SpreadOperator")
-                                                webSocket.send(ByteString.of(*heartbeatPacket))
-                                            }, 30, 30, TimeUnit.SECONDS)
-                                        logger.info { "Auth success, heartbeat started" }
-                                    } else if (event is AuthFailedSignal) {
-                                        needRefreshToken = true
-                                        logger.warn {
-                                            "Auth failed (code=${event.code}), will refresh token"
-                                        }
-                                        webSocket.close(1000, "auth failed")
-                                    } else {
-                                        trySend(event)
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                logger.warn(e) { "Failed to parse WebSocket message" }
-                            }
-                        }
-
-                        override fun onClosing(
-                            webSocket: WebSocket,
-                            code: Int,
-                            reason: String,
-                        ) {
-                            logger.info { "WebSocket closing: code=$code, reason=$reason" }
-                            webSocket.close(code, reason)
-                        }
-
-                        override fun onClosed(
-                            webSocket: WebSocket,
-                            code: Int,
-                            reason: String,
-                        ) {
-                            logger.info { "WebSocket closed: code=$code, reason=$reason" }
-                            heartbeatTask?.cancel(true)
-                            authTimeoutTask?.cancel(false)
-                            signal.complete(Unit)
-                        }
-
-                        override fun onFailure(
-                            webSocket: WebSocket,
-                            t: Throwable,
-                            response: Response?,
-                        ) {
-                            logger.warn(t) { "WebSocket failure" }
-                            heartbeatTask?.cancel(true)
-                            authTimeoutTask?.cancel(false)
-                            signal.complete(Unit)
-                        }
-                    }
-
-                currentWs = wsClient.newWebSocket(request, listener)
-            }
-
-            val reconnectJob =
-                launch {
-                    // 首次获取 token
-                    try {
-                        fetchDanmuInfo()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        logger.error(e) { "Failed to fetch initial danmu info" }
-                        return@launch
-                    }
-
-                    while (isActive) {
-                        disconnectSignal = CompletableDeferred()
-
-                        try {
-                            connectCurrentHost(disconnectSignal)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            logger.warn(e) { "Failed to connect" }
-                        }
-
-                        // 等待连接断开
-                        disconnectSignal.await()
-
-                        if (!isActive) break
-
-                        // 如果 auth 从未成功（token 可能过期），下次重连重新获取 token
-                        if (needRefreshToken) {
-                            logger.info { "Re-fetching danmu info (token may have expired)" }
-                            runCatching { fetchDanmuInfo() }
-                                .onFailure { logger.warn(it) { "Failed to re-fetch danmu info" } }
-                        }
-
-                        // 指数退避：1s, 2s, 4s, 8s, 10s, 10s, ...
-                        val delaySec = (1L shl reconnectAttempt.coerceAtMost(4)).coerceAtMost(10)
-                        reconnectAttempt++
-                        hostIndex = (hostIndex + 1) % cachedHosts.size
-
-                        logger.info { "Reconnecting in ${delaySec}s (attempt=$reconnectAttempt, hostIndex=$hostIndex)" }
-                        delay(delaySec * 1000)
-                    }
-                }
-
-            awaitClose {
-                reconnectJob.cancel()
-                currentWs?.close(1000, "bye")
-                heartbeatTask?.cancel(true)
-                authTimeoutTask?.cancel(false)
+                delay(backoffMs)
+                backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
             }
         }
+
+    private enum class ConnectionResult { AUTHENTICATED, REJECTED, FAILED }
+
+    private suspend fun ProducerScope<LiveEvent>.runConnection(
+        roomId: Int,
+        token: String,
+        host: HostListItem,
+        open: (Request, WebSocketListener) -> WebSocket,
+    ): ConnectionResult {
+        val authBody =
+            buildJsonObject {
+                put("uid", BiliHttpApi.mid ?: 0L)
+                put("roomid", roomId)
+                put("protover", 3)
+                put("platform", "web")
+                put("type", 2)
+                put("key", token)
+            }.toString().toByteArray()
+        val request =
+            Request
+                .Builder()
+                .url("wss://${host.host}:${host.wssPort}/sub")
+                .header("User-Agent", WEB_USER_AGENT)
+                .header("Referer", "https://live.bilibili.com/")
+                .header("Origin", "https://www.bilibili.com")
+                .build()
+        val auth = CompletableDeferred<ConnectionResult>()
+        val disconnected = CompletableDeferred<Unit>()
+        val listener =
+            object : WebSocketListener() {
+                fun disconnect() {
+                    disconnected.complete(Unit)
+                    auth.complete(ConnectionResult.FAILED)
+                }
+
+                override fun onOpen(
+                    webSocket: WebSocket,
+                    response: Response,
+                ) {
+                    if (!disconnected.isCompleted && !webSocket.send(buildPacket(OP_AUTH, authBody))) disconnect()
+                }
+
+                override fun onMessage(
+                    webSocket: WebSocket,
+                    bytes: ByteString,
+                ) {
+                    if (disconnected.isCompleted || bytes.size > MAX_BATCH_BYTES) return
+                    try {
+                        for (event in handlePacketBytes(bytes.toByteArray())) {
+                            if (disconnected.isCompleted) return
+                            when (event) {
+                                AuthSuccessSignal -> auth.complete(ConnectionResult.AUTHENTICATED)
+                                is AuthFailedSignal -> auth.complete(ConnectionResult.REJECTED)
+                                else -> trySend(event)
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        logger.warn { "Skipping malformed live danmaku packet" }
+                    }
+                }
+
+                override fun onClosing(
+                    webSocket: WebSocket,
+                    code: Int,
+                    reason: String,
+                ) = disconnect()
+
+                override fun onClosed(
+                    webSocket: WebSocket,
+                    code: Int,
+                    reason: String,
+                ) = disconnect()
+
+                override fun onFailure(
+                    webSocket: WebSocket,
+                    t: Throwable,
+                    response: Response?,
+                ) = disconnect()
+            }
+        val socket = open(request, listener)
+        try {
+            val result = withTimeoutOrNull(6000L) { auth.await() } ?: ConnectionResult.FAILED
+            if (result == ConnectionResult.AUTHENTICATED) {
+                val heartbeat = buildPacket(OP_HEARTBEAT, "[object Object]".toByteArray())
+                while (withTimeoutOrNull(30_000L) { disconnected.await() } == null) {
+                    if (!socket.send(heartbeat)) break
+                }
+            }
+            return result
+        } finally {
+            listener.disconnect()
+            socket.cancel()
+        }
+    }
 
     private fun buildPacket(
         op: Int,
         body: ByteArray,
-    ): ByteArray {
+    ): ByteString {
         val total = 16 + body.size
         val buf = ByteBuffer.allocate(total).order(ByteOrder.BIG_ENDIAN)
         buf.putInt(total)
         buf.putShort(16)
         buf.putShort(1)
         buf.putInt(op)
-        buf.putInt(seq++)
+        buf.putInt(seq.getAndIncrement())
         buf.put(body)
-        return buf.array()
+        return buf.array().toByteString()
     }
 
     /**
@@ -336,66 +244,51 @@ object LiveDataWebSocket {
      * 对于认证响应（OP_AUTH_REPLY），返回 [AuthSuccessSignal] 信号。
      * 对于普通消息（OP_MESSAGE），解压后解析 CMD 事件。
      */
-    private fun handlePacketBytes(bytes: ByteArray): List<LiveEvent> {
+    internal fun handlePacketBytes(bytes: ByteArray): List<LiveEvent> {
+        require(bytes.size <= MAX_BATCH_BYTES)
         val result = mutableListOf<LiveEvent>()
-        var off = 0
-        while (off + 16 <= bytes.size) {
-            val packetLen = readInt(bytes, off)
-            if (packetLen <= 0 || off + packetLen > bytes.size) break
-            val headerLen = readShort(bytes, off + 4)
-            val ver = readShort(bytes, off + 6)
-            val op = readInt(bytes, off + 8)
-            val bodyOff = off + headerLen
-            val bodyLen = (packetLen - headerLen).coerceAtLeast(0)
-            val body =
-                if (bodyLen > 0 && bodyOff + bodyLen <= bytes.size) {
-                    bytes.copyOfRange(bodyOff, bodyOff + bodyLen)
-                } else {
-                    ByteArray(0)
-                }
+        var remaining = MAX_BATCH_BYTES
+        var packets = 0
 
-            when (op) {
-                OP_MESSAGE -> {
-                    val payload =
+        fun decode(
+            data: ByteArray,
+            depth: Int,
+        ) {
+            require(depth <= MAX_NESTING)
+            var off = 0
+            while (off < data.size) {
+                require(data.size - off >= 16 && ++packets <= MAX_PACKETS)
+                val packetLen = readInt(data, off)
+                require(packetLen in 16..(data.size - off))
+                val headerLen = readShort(data, off + 4)
+                require(headerLen in 16..packetLen)
+                val ver = readShort(data, off + 6)
+                val op = readInt(data, off + 8)
+                val body = data.copyOfRange(off + headerLen, off + packetLen)
+                when (op) {
+                    OP_MESSAGE ->
                         when (ver) {
-                            0, 1 -> body
-                            2 -> body.zlibDecompress()
-                            3 -> body.brotliDecompress()
-                            else -> null
+                            0, 1 -> handleJsonMessage(body)?.let { result.add(it) }
+                            2, 3 -> {
+                                val nested =
+                                    if (ver == 2) body.zlibDecompress(remaining) else body.brotliDecompress(remaining)
+                                remaining -= nested.size
+                                decode(nested, depth + 1)
+                            }
                         }
-                    if (payload != null) {
-                        if (ver == 2 || ver == 3) {
-                            result.addAll(handlePacketBytes(payload))
-                        } else {
-                            handleJsonMessage(payload)?.let { result.add(it) }
-                        }
+
+                    OP_AUTH_REPLY -> {
+                        val text = body.toString(Charsets.UTF_8).trim()
+                        val response = json.parseToJsonElement(text).jsonObject
+                        val code = response["code"]?.jsonPrimitive?.int ?: -1
+                        result.add(if (code == 0) AuthSuccessSignal else AuthFailedSignal(code))
                     }
                 }
-
-                OP_AUTH_REPLY -> {
-                    val text = body.toString(Charsets.UTF_8).trim()
-                    val code =
-                        runCatching {
-                            json
-                                .parseToJsonElement(text)
-                                .jsonObject["code"]
-                                ?.jsonPrimitive
-                                ?.int ?: -1
-                        }.getOrDefault(-1)
-                    if (code == 0) {
-                        result.add(AuthSuccessSignal)
-                    } else {
-                        logger.warn { "Auth failed: code=$code, body=$text" }
-                        result.add(AuthFailedSignal(code))
-                    }
-                }
-
-                OP_HEARTBEAT -> {
-                }
+                off += packetLen
             }
-
-            off += packetLen
         }
+
+        decode(bytes, 0)
         return result
     }
 
