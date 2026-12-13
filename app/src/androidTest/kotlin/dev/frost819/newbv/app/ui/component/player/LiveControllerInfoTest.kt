@@ -197,7 +197,7 @@ class LiveControllerInfoTest {
             composeRule.onAllNodesWithTag("player_settings_popup").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
-        composeRule.onNodeWithText("启用弹幕").performClick().assertIsNotSelected()
+        composeRule.onNodeWithText("启用").performClick().assertIsNotSelected()
         assertThat(actions).containsExactly(DanmakuSettingAction.SetEnabled(false))
     }
 }

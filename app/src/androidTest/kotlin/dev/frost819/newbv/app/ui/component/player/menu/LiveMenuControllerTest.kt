@@ -147,7 +147,7 @@ class LiveMenuControllerTest {
         assertThat(quality.width()).isEqualTo(with(composeRule.density) { 220.dp.roundToPx() })
         composeRule.runOnIdle { selected.value = LivePlayerMenuNavItem.Danmaku }
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
-        val danmaku = activePopupBounds("启用弹幕")
+        val danmaku = activePopupBounds("启用")
         assertThat(danmaku.right).isEqualTo(quality.right)
         assertThat(danmaku.bottom).isEqualTo(quality.bottom)
         assertThat(danmaku.width()).isEqualTo(quality.width())
@@ -159,7 +159,7 @@ class LiveMenuControllerTest {
         val all = activePopupBounds("播放/暂停")
         composeRule.onNodeWithText("弹幕设置").performClick()
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
-        val danmaku = activePopupBounds("启用弹幕")
+        val danmaku = activePopupBounds("启用")
         assertThat(danmaku.right).isEqualTo(all.right)
         assertThat(danmaku.bottom).isEqualTo(all.bottom)
     }
@@ -207,14 +207,14 @@ class LiveMenuControllerTest {
     fun disabled_danmaku_keeps_the_selected_type_filters() {
         val actions = mutableListOf<String>()
         setContent(selectedMenu = LivePlayerMenuNavItem.Danmaku, onAction = { actions += it })
-        awaitFocus("启用弹幕")
+        awaitFocus("启用")
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
         composeRule.onNodeWithText("样式").assertIsDisplayed()
-        composeRule.onNodeWithText("启用弹幕").performClick()
+        composeRule.onNodeWithText("启用").performClick()
         composeRule.onNodeWithText("屏蔽").performClick()
-        composeRule.onNodeWithText("顶部弹幕").assertIsSelected()
-        composeRule.onNodeWithText("滚动弹幕").assertIsSelected()
-        composeRule.onNodeWithText("底部弹幕").assertIsSelected()
+        composeRule.onNodeWithText("顶部固定").assertIsSelected()
+        composeRule.onNodeWithText("滚动").assertIsSelected()
+        composeRule.onNodeWithText("底部固定").assertIsSelected()
         assertThat(actions).hasSize(1)
     }
 
@@ -248,7 +248,7 @@ class LiveMenuControllerTest {
         composeRule.onNodeWithText("弹幕设置").performClick()
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
         composeRule.onNodeWithText("大小精调").assertIsDisplayed()
-        composeRule.onNodeWithText("弹幕滚动速度").performClick()
+        composeRule.onNodeWithText("滚动速度").performClick()
         composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         assertThat(actions.any { "SetSpeedFactor" in it }).isTrue()
         composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.Menu) }

@@ -252,7 +252,7 @@ internal fun PlayerSettingsPopup(
             SettingsPage.Danmaku ->
                 listOf(
                     toggle(
-                        "启用弹幕",
+                        "启用",
                         uiState.danmakuState.enabled,
                         actions.danmakuEnabled,
                     ),
@@ -262,7 +262,7 @@ internal fun PlayerSettingsPopup(
                     adjustment("显示范围", ValueScale.Area, uiState.danmakuState.area, action = actions.danmakuArea),
                     adjustment("大小精调", ValueScale.Font, uiState.danmakuState.scale, action = actions.danmakuSize),
                     adjustment(
-                        "弹幕滚动速度",
+                        "滚动速度",
                         ValueScale.Speed,
                         uiState.danmakuState.speedFactor,
                         action = actions.danmakuSpeed,
@@ -274,7 +274,7 @@ internal fun PlayerSettingsPopup(
                     toggle("粗体", uiState.danmakuState.bold, actions.danmakuBold),
                     link("字体大小", SettingsPage.FontSize),
                     adjustment(
-                        "弹幕不透明度",
+                        "不透明度",
                         ValueScale.Opacity,
                         uiState.danmakuState.opacity,
                         action = actions.danmakuOpacity,
@@ -326,7 +326,7 @@ internal fun PlayerSettingsPopup(
                 listOf(
                     adjustment("大小精调", ValueScale.Font, uiState.danmakuState.scale, action = actions.danmakuSize),
                     adjustment(
-                        "弹幕不透明度",
+                        "不透明度",
                         ValueScale.Opacity,
                         uiState.danmakuState.opacity,
                         action = actions.danmakuOpacity,
@@ -591,10 +591,10 @@ private fun PopupMenuRow(
 
 private val DanmakuType.menuName: String get() =
     when (this) {
-        DanmakuType.All -> "全部弹幕"
-        DanmakuType.Top -> "顶部弹幕"
-        DanmakuType.Rolling -> "滚动弹幕"
-        DanmakuType.Bottom -> "底部弹幕"
+        DanmakuType.All -> "全部"
+        DanmakuType.Top -> "顶部固定"
+        DanmakuType.Rolling -> "滚动"
+        DanmakuType.Bottom -> "底部固定"
     }
 private val VideoCodec.menuName: String get() =
     when (this) {

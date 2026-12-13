@@ -121,7 +121,7 @@ class MenuControllerPopupTest {
     @Test
     fun unfocusedOptionsKeepTransparentCapsulesInsteadOfIndividualFilledBackgrounds() {
         setMenu()
-        composeRule.onNodeWithText("启用弹幕").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        composeRule.onNodeWithText("启用").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         val row =
             composeRule
                 .onNodeWithText("样式")
@@ -142,7 +142,7 @@ class MenuControllerPopupTest {
     @Test
     fun danmaku_menu_contains_all_global_setting_groups_in_a_bounded_popup() {
         setMenu()
-        listOf("启用弹幕", "样式", "屏蔽", "防遮挡", "显示范围", "大小精调", "弹幕滚动速度").forEach {
+        listOf("启用", "样式", "屏蔽", "防遮挡", "显示范围", "大小精调", "滚动速度").forEach {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
         val bounds = composeRule.onNodeWithTag("player_settings_popup").fetchSemanticsNode().boundsInRoot
@@ -191,7 +191,7 @@ class MenuControllerPopupTest {
         composeRule.runOnIdle { assertThat(sizes.single()).isWithin(0.0001f).of(1.64f) }
         composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.Back) }
         composeRule.onNodeWithText("大小精调").assertIsFocused()
-        composeRule.onNodeWithText("弹幕滚动速度").performClick()
+        composeRule.onNodeWithText("滚动速度").performClick()
         composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { assertThat(speeds.single()).isWithin(0.0001f).of(1.6f) }
     }
@@ -281,7 +281,7 @@ class MenuControllerPopupTest {
         }
         composeRule.onNodeWithText("高级弹幕").assertDoesNotExist()
         composeRule.onNodeWithText("弹幕").performClick()
-        listOf("样式", "屏蔽", "防遮挡", "显示范围", "大小精调", "弹幕滚动速度").forEach {
+        listOf("样式", "屏蔽", "防遮挡", "显示范围", "大小精调", "滚动速度").forEach {
             composeRule.onNodeWithText(it).assertIsDisplayed()
         }
         composeRule.onNodeWithText("大小精调").performKeyInput { pressKey(Key.Back) }
@@ -348,7 +348,7 @@ class MenuControllerPopupTest {
             if (it.type == KeyEventType.KeyDown) received = it.key
             true
         })
-        composeRule.onNodeWithText("启用弹幕").performKeyInput { pressKey(Key.MediaPause) }
+        composeRule.onNodeWithText("启用").performKeyInput { pressKey(Key.MediaPause) }
         composeRule.runOnIdle { assertThat(received).isEqualTo(Key.MediaPause) }
     }
 
@@ -359,9 +359,9 @@ class MenuControllerPopupTest {
 
         repeat(3) {
             composeRule.waitUntil(timeoutMillis = 5_000) {
-                composeRule.onAllNodes(isFocused() and hasText("启用弹幕")).fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodes(isFocused() and hasText("启用")).fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithText("启用弹幕").performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.onNodeWithText("启用").performKeyInput { pressKey(Key.DirectionDown) }
             composeRule.onNodeWithText("样式").assertIsFocused()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.onNodeWithText("样式").assertIsFocused()
@@ -382,8 +382,8 @@ class MenuControllerPopupTest {
             onEnabled = { enabled = it },
             onTypes = { typeCalls++ },
         )
-        composeRule.onNodeWithText("启用弹幕").assertIsFocused()
-        composeRule.onNodeWithText("启用弹幕").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.onNodeWithText("启用").assertIsFocused()
+        composeRule.onNodeWithText("启用").performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.runOnIdle {
             assertThat(enabled).isTrue()
             assertThat(typeCalls).isEqualTo(0)

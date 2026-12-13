@@ -40,9 +40,9 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
         Prefs.defaultDanmakuTypes = types
     }
     SettingsColumn(modifier) {
-        SettingSectionTitle("弹幕设置", "选择即时保存，下次进入播放器生效")
+        SettingSectionTitle("常规", "选择即时保存，下次进入播放器生效")
         SettingSwitchListItem(
-            title = "启用弹幕",
+            title = "启用",
             supportText = "关闭后保留样式与屏蔽选择",
             checked = enabled,
             onCheckedChange = {
@@ -74,23 +74,23 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
             supportText = fontNames.getOrNull(fontIndex) ?: "自定义 · ${ValueScale.Font.label(scale)}",
             onClick = { showFonts = true },
         )
-        ValueSettingItem("弹幕不透明度", ValueScale.Opacity, opacity) { next ->
+        ValueSettingItem("不透明度", ValueScale.Opacity, opacity) { next ->
             opacity = DanmakuPreferences.opacity(next)
             Prefs.defaultDanmakuOpacity = opacity
         }
         SettingSectionTitle("屏蔽")
-        ValueSettingItem("显示范围", ValueScale.Area, area, "滚动弹幕 · 从顶部显示") { next ->
+        ValueSettingItem("显示范围", ValueScale.Area, area, "滚动内容从顶部开始显示") { next ->
             area = DanmakuPreferences.area(next)
             Prefs.defaultDanmakuArea = area
         }
         SettingSwitchListItem(
-            title = "屏蔽顶部固定弹幕",
+            title = "屏蔽顶部固定",
             supportText = "",
             checked = DanmakuType.Top !in types,
             onCheckedChange = { changeType(DanmakuType.Top, it) },
         )
         SettingSwitchListItem(
-            title = "屏蔽底部固定弹幕",
+            title = "屏蔽底部固定",
             supportText = "",
             checked = DanmakuType.Bottom !in types,
             onCheckedChange = { changeType(DanmakuType.Bottom, it) },
@@ -105,9 +105,9 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
                 Prefs.defaultDanmakuMask = it
             },
         )
-        SettingSectionTitle("更多弹幕设置")
+        SettingSectionTitle("更多设置")
         SettingSwitchListItem(
-            title = "屏蔽滚动弹幕",
+            title = "屏蔽滚动",
             supportText = "",
             checked = DanmakuType.Rolling !in types,
             onCheckedChange = { changeType(DanmakuType.Rolling, it) },
@@ -116,7 +116,7 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
             scale = DanmakuPreferences.scale(next)
             Prefs.defaultDanmakuScale = scale
         }
-        ValueSettingItem("弹幕滚动速度", ValueScale.Speed, speed) { next ->
+        ValueSettingItem("滚动速度", ValueScale.Speed, speed) { next ->
             speed = DanmakuPreferences.speed(next)
             Prefs.defaultDanmakuSpeedFactor = speed
         }
