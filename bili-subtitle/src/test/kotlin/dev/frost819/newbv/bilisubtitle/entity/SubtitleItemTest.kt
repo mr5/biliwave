@@ -1,6 +1,7 @@
 package dev.frost819.newbv.bilisubtitle.entity
 
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.bilisubtitle.SubtitleIndex
 import org.junit.jupiter.api.Test
 
 /**
@@ -9,6 +10,17 @@ import org.junit.jupiter.api.Test
  * 验证 [isShowing] 时间匹配逻辑。
  */
 class SubtitleItemTest {
+    @Test
+    fun `index handles gaps overlap adjacent boundaries and backwards seeks`() {
+        val cues = listOf(item(20, 35), item(1, 20), item(3, 8), item(45, 50), item(1, 10))
+        val index = SubtitleIndex(cues)
+        val sorted = cues.sortedBy { it.from.totalMills }
+        for (time in 55L downTo 0L) {
+            assertThat(index.find(time)).isEqualTo(sorted.firstOrNull { it.isShowing(time) })
+        }
+        assertThat(SubtitleIndex(emptyList()).find(0L)).isNull()
+    }
+
     private fun item(
         fromMs: Long,
         toMs: Long,
@@ -38,9 +50,9 @@ class SubtitleItemTest {
     }
 
     @Test
-    fun `isShowing returns true when time equals to`() {
+    fun `isShowing excludes end time`() {
         val sub = item(fromMs = 1_000L, toMs = 5_000L)
-        assertThat(sub.isShowing(5_000L)).isTrue()
+        assertThat(sub.isShowing(5_000L)).isFalse()
     }
 
     @Test
@@ -64,7 +76,7 @@ class SubtitleItemTest {
     @Test
     fun `isShowing works with zero-length subtitle`() {
         val sub = item(fromMs = 2_000L, toMs = 2_000L)
-        assertThat(sub.isShowing(2_000L)).isTrue()
+        assertThat(sub.isShowing(2_000L)).isFalse()
         assertThat(sub.isShowing(1_999L)).isFalse()
         assertThat(sub.isShowing(2_001L)).isFalse()
     }

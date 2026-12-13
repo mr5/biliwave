@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import dev.frost819.newbv.bilisubtitle.SubtitleIndex
 import dev.frost819.newbv.bilisubtitle.entity.SubtitleItem
 import dev.frost819.newbv.core.theme.BVTheme
 import dev.frost819.newbv.data.datastore.SubtitleStyle
@@ -56,10 +57,8 @@ fun BottomSubtitle(
     bold: Boolean = false,
     style: SubtitleStyle = SubtitleStyle.BlackWhite,
 ) {
-    val currentText =
-        remember(subtitleData, currentTime) {
-            subtitleData.find { it.isShowing(currentTime) }?.content.orEmpty()
-        }
+    val index = remember(subtitleData) { SubtitleIndex(subtitleData) }
+    val currentText = index.find(currentTime)?.content.orEmpty()
     Box(modifier = modifier.fillMaxSize()) {
         if (currentText.isNotEmpty()) {
             SubtitleCueText(
