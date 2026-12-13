@@ -21,8 +21,6 @@ import dev.frost819.newbv.biliapi.grpc.utils.handleGrpcException
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import bilibili.pgc.gateway.player.v2.PlayURLGrpcKt as PgcPlayURLGrpcKt
 
@@ -30,16 +28,6 @@ class VideoPlayRepository(
     private val authRepository: AuthRepository,
     private val channelRepository: ChannelRepository,
 ) {
-    private val playerStub
-        get() =
-            runCatching {
-                PlayerGrpcKt.PlayerCoroutineStub(channelRepository.requireDefaultChannel())
-            }.getOrNull()
-    private val pgcPlayUrlStub
-        get() =
-            runCatching {
-                PgcPlayURLGrpcKt.PlayURLCoroutineStub(channelRepository.requireDefaultChannel())
-            }.getOrNull()
     private val danmakuStub
         get() =
             runCatching {
@@ -66,59 +54,27 @@ class VideoPlayRepository(
                 PlayData.fromPlayUrlData(playUrlData)
             }
 
-            ApiType.App -> {
+            ApiType.App ->
                 withContext(Dispatchers.IO) {
-                    val codecTypes =
-                        listOf(
-                            CodeType.Code264,
-                            CodeType.Code265,
-                            CodeType.CodeAv1,
-                        )
-                    val replies =
-                        codecTypes
-                            .map { codecType ->
-                                async {
-                                    val playUniteReply =
-                                        runCatching {
-                                            playerStub?.playViewUnite(
-                                                playViewUniteReq {
-                                                    vod =
-                                                        videoVod {
-                                                            this.aid = aid
-                                                            this.cid = cid
-                                                            fnval = 4048
-                                                            qn = 127
-                                                            fnver = 0
-                                                            fourk = true
-                                                            forceHost = 2
-                                                            preferCodecType = codecType.toPlayerSharedCodeType()
-                                                        }
-                                                },
-                                            ) ?: throw IllegalStateException("Player stub is not initialized")
-                                        }.onFailure {
-                                            // dont throw
-                                            runCatching { handleGrpcException(it) }
-                                                .onFailure {
-                                                    println(
-                                                        "get play data failed: " +
-                                                            "[aid=$aid, cid=$cid, codec=$codecType, api=$preferApiType]",
-                                                    )
-                                                    it.printStackTrace()
-                                                }
-                                        }.getOrNull()
-                                    playUniteReply
-                                }
-                            }.awaitAll()
-                    val result =
-                        replies
-                            .map {
-                                it?.let { PlayData.fromPlayViewUniteReply(it) }
-                            }.reduce { acc, playData ->
-                                acc?.let { playData?.let { acc + playData } ?: acc } ?: playData
-                            } ?: throw IllegalStateException("All codec types are failed to get play data")
-                    result
+                    val stub = PlayerGrpcKt.PlayerCoroutineStub(channelRepository.requireDefaultChannel())
+                    collectCodecData { codec ->
+                        val request =
+                            playViewUniteReq {
+                                vod =
+                                    videoVod {
+                                        this.aid = aid
+                                        this.cid = cid
+                                        fnval = 4048
+                                        qn = 127
+                                        fnver = 0
+                                        fourk = true
+                                        forceHost = 2
+                                        preferCodecType = codec.toPlayerSharedCodeType()
+                                    }
+                            }
+                        PlayData.fromPlayViewUniteReply(stub.playViewUnite(request))
+                    }
                 }
-            }
         }
 
     suspend fun getPgcPlayData(
@@ -127,12 +83,8 @@ class VideoPlayRepository(
         epid: Int,
         preferCodec: CodeType = CodeType.NoCode,
         preferApiType: ApiType,
-    ): PlayData {
-        println(
-            "get pgc play data: " +
-                "[aid=$aid, cid=$cid, epid=$epid, preferCodec=$preferCodec, preferApiType=$preferApiType]",
-        )
-        return when (preferApiType) {
+    ): PlayData =
+        when (preferApiType) {
             ApiType.Web -> {
                 val playUrlData =
                     BiliHttpApi
@@ -149,60 +101,26 @@ class VideoPlayRepository(
                 PlayData.fromPlayUrlV2Data(playUrlData)
             }
 
-            ApiType.App -> {
+            ApiType.App ->
                 withContext(Dispatchers.IO) {
-                    val codecTypes =
-                        listOf(
-                            CodeType.Code264,
-                            CodeType.Code265,
-                            CodeType.CodeAv1,
-                        )
-                    val replies =
-                        codecTypes
-                            .map { codecType ->
-                                val req =
-                                    playViewReq {
-                                        this.epid = epid.toLong()
-                                        cid?.let { this.cid = it }
-                                        qn = 127
-                                        fnver = 0
-                                        fnval = 4048
-                                        fourk = true
-                                        forceHost = 0
-                                        download = 0
-                                        preferCodecType = codecType.toPgcPlayUrlCodeType()
-                                    }
-                                async {
-                                    val playReply =
-                                        runCatching {
-                                            pgcPlayUrlStub?.playView(req)
-                                                ?: throw IllegalStateException("Pgc play url stub is not initialized")
-                                        }.onFailure {
-                                            // dont throw
-                                            runCatching { handleGrpcException(it) }
-                                                .onFailure {
-                                                    println(
-                                                        "get pgc play data failed: " +
-                                                            "[aid=$aid, cid=$cid, epid=$epid, codec=$codecType]",
-                                                    )
-                                                    it.printStackTrace()
-                                                }
-                                        }.getOrNull()
-                                    playReply
-                                }
-                            }.awaitAll()
-                    val result =
-                        replies
-                            .map {
-                                it?.let { PlayData.fromPgcPlayViewReply(it) }
-                            }.reduce { acc, playData ->
-                                acc?.let { playData?.let { acc + playData } ?: acc } ?: playData
-                            } ?: throw IllegalStateException("All codec types are failed to get play data")
-                    result
+                    val stub = PgcPlayURLGrpcKt.PlayURLCoroutineStub(channelRepository.requireDefaultChannel())
+                    collectCodecData(preferCodec) { codec ->
+                        val request =
+                            playViewReq {
+                                this.epid = epid.toLong()
+                                cid?.let { this.cid = it }
+                                qn = 127
+                                fnver = 0
+                                fnval = 4048
+                                fourk = true
+                                forceHost = 0
+                                download = 0
+                                preferCodecType = codec.toPgcPlayUrlCodeType()
+                            }
+                        PlayData.fromPgcPlayViewReply(stub.playView(request))
+                    }
                 }
-            }
         }
-    }
 
     suspend fun getSubtitle(
         aid: Long,
@@ -252,34 +170,32 @@ class VideoPlayRepository(
         seasonId: Int? = null,
         preferApiType: ApiType,
     ) {
-        val result =
-            when (preferApiType) {
-                ApiType.Web ->
-                    BiliHttpApi.sendHeartbeat(
-                        avid = aid,
-                        cid = cid,
-                        playedTime = time,
-                        type = type.value,
-                        subType = subType,
-                        epid = epid,
-                        sid = seasonId,
-                        csrf = authRepository.biliJct,
-                    )
+        when (preferApiType) {
+            ApiType.Web ->
+                BiliHttpApi.sendHeartbeat(
+                    avid = aid,
+                    cid = cid,
+                    playedTime = time,
+                    type = type.value,
+                    subType = subType,
+                    epid = epid,
+                    sid = seasonId,
+                    csrf = authRepository.biliJct,
+                )
 
-                ApiType.App ->
-                    BiliHttpApi.sendHeartbeatApp(
-                        avid = aid,
-                        cid = cid,
-                        playedTime = time,
-                        type = type.value,
-                        subType = subType,
-                        epid = epid,
-                        sid = seasonId,
-                        mid = authRepository.mid,
-                        accessKey = authRepository.accessToken,
-                    )
-            }
-        println("send heartbeat result: $result")
+            ApiType.App ->
+                BiliHttpApi.sendHeartbeatApp(
+                    avid = aid,
+                    cid = cid,
+                    playedTime = time,
+                    type = type.value,
+                    subType = subType,
+                    epid = epid,
+                    sid = seasonId,
+                    mid = authRepository.mid,
+                    accessKey = authRepository.accessToken,
+                )
+        }
     }
 
     /**
