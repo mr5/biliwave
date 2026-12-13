@@ -14,12 +14,15 @@ import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -65,6 +68,76 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `save errors stop polling without showing success and allow a retry`() =
+        runTest(testDispatcher) {
+            coEvery { loginRepository.requestAppQrLogin() } returns fakeQrData
+            coEvery { loginRepository.checkAppQrLoginState(any()) } returns
+                QrLoginResult(state = QrLoginState.Success, cookies = fakeCookies)
+            val saved = CompletableDeferred<Unit>()
+            var attempts = 0
+            coEvery { accountRepository.addUser(any()) } coAnswers {
+                when (++attempts) {
+                    1 -> error("insert")
+                    2 -> throw java.io.IOException("update")
+                    else -> saved.await()
+                }
+            }
+
+            repeat(2) {
+                viewModel.requestAppQrCode()
+                advanceTimeBy(3500)
+                assertThat(viewModel.uiState.value.state).isEqualTo(QrLoginState.Error)
+                assertThat(viewModel.uiState.value.errorMessage).contains("保存账号失败")
+            }
+            viewModel.requestAppQrCode()
+            advanceTimeBy(1500)
+            assertThat(viewModel.uiState.value.state).isNotEqualTo(QrLoginState.Success)
+            saved.complete(Unit)
+            advanceTimeBy(1)
+            assertThat(viewModel.uiState.value.state).isEqualTo(QrLoginState.Success)
+            coVerify(exactly = 3) { loginRepository.checkAppQrLoginState(any()) }
+        }
+
+    @Test
+    fun `late code cannot replace the retry or start polling after leaving`() =
+        runTest(testDispatcher) {
+            val pending = CompletableDeferred<QrLoginData>()
+            coEvery { loginRepository.requestAppQrLogin() } coAnswers {
+                withContext(NonCancellable) { pending.await() }
+            }
+            coEvery { loginRepository.requestWebQrLogin() } returns fakeQrData
+            coEvery { loginRepository.checkWebQrLoginState(any()) } returns QrLoginResult(QrLoginState.Expired)
+
+            viewModel.requestAppQrCode()
+            viewModel.reset()
+            viewModel.requestWebQrCode()
+            pending.complete(QrLoginData(url = "old", key = "old"))
+            advanceTimeBy(1500)
+
+            assertThat(viewModel.uiState.value.state).isEqualTo(QrLoginState.Expired)
+            assertThat(viewModel.uiState.value.qrUrl).isEqualTo(fakeQrData.url)
+            coVerify(exactly = 0) { loginRepository.checkAppQrLoginState(any()) }
+        }
+
+    @Test
+    fun `late scan success cannot save an account after cancellation`() =
+        runTest(testDispatcher) {
+            val pending = CompletableDeferred<QrLoginResult>()
+            coEvery { loginRepository.requestAppQrLogin() } returns fakeQrData
+            coEvery { loginRepository.checkAppQrLoginState(any()) } coAnswers {
+                withContext(NonCancellable) { pending.await() }
+            }
+
+            viewModel.requestAppQrCode()
+            advanceTimeBy(1500)
+            viewModel.reset()
+            pending.complete(QrLoginResult(state = QrLoginState.Success, cookies = fakeCookies))
+            advanceTimeBy(1000)
+            assertThat(viewModel.uiState.value).isEqualTo(QrLoginUiState())
+            coVerify(exactly = 0) { accountRepository.addUser(any()) }
+        }
+
+    @Test
     fun `requestAppQrCode transitions to WaitingForScan`() =
         runTest(testDispatcher) {
             coEvery { loginRepository.requestAppQrLogin() } returns fakeQrData
@@ -91,7 +164,7 @@ class LoginViewModelTest {
             viewModel.requestAppQrCode()
 
             assertThat(viewModel.uiState.value.state).isEqualTo(QrLoginState.Error)
-            assertThat(viewModel.uiState.value.errorMessage).contains("Network error")
+            assertThat(viewModel.uiState.value.errorMessage).contains("请求二维码失败")
         }
 
     @Test
@@ -218,7 +291,7 @@ class LoginViewModelTest {
             viewModel.requestWebQrCode()
 
             assertThat(viewModel.uiState.value.state).isEqualTo(QrLoginState.Error)
-            assertThat(viewModel.uiState.value.errorMessage).contains("web error")
+            assertThat(viewModel.uiState.value.errorMessage).contains("请求二维码失败")
         }
 
     @Test
@@ -231,7 +304,7 @@ class LoginViewModelTest {
             advanceTimeBy(1500)
 
             assertThat(viewModel.uiState.value.state).isEqualTo(QrLoginState.Error)
-            assertThat(viewModel.uiState.value.errorMessage).contains("poll error")
+            assertThat(viewModel.uiState.value.errorMessage).contains("检查登录状态失败")
         }
 
     @Test
@@ -267,11 +340,11 @@ class LoginViewModelTest {
             advanceTimeBy(1500)
 
             assertThat(viewModel.uiState.value.state).isEqualTo(QrLoginState.Error)
-            assertThat(viewModel.uiState.value.errorMessage).contains("Cookie")
+            assertThat(viewModel.uiState.value.errorMessage).contains("登录信息不完整")
         }
 
     @Test
-    fun `onCleared cancels polling`() =
+    fun `leaving the page cancels polling`() =
         runTest(testDispatcher) {
             coEvery { loginRepository.requestAppQrLogin() } returns fakeQrData
             coEvery { loginRepository.checkAppQrLoginState(any()) } returns
