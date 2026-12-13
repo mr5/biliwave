@@ -123,12 +123,12 @@ internal fun VideoDetailCommentsRow(
     val entryFocusRequester = focusSaver.focusRequesterFor("comments_bottom_entry")
     val sectionRequester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
-    val savedCommentId = focusSaver.savedKeyValue().removePrefix("comment_preview_").toLongOrNull()
-    val listState = rememberLazyListState(state.comments.indexOfFirst { it.rpid == savedCommentId }.coerceAtLeast(0))
-    val firstVisibleCommentFocusRequester =
-        state.comments.getOrNull(listState.firstVisibleItemIndex)?.let {
-            focusSaver.focusRequesterFor("comment_preview_${it.rpid}")
+    val initialIndex =
+        remember(focusSaver, state.comments) {
+            val savedId = focusSaver.savedKeyValue().removePrefix("comment_preview_").toLongOrNull()
+            state.comments.indexOfFirst { it.rpid == savedId }.coerceAtLeast(0)
         }
+    val listState = rememberLazyListState(initialIndex)
     Column(
         modifier =
             Modifier
@@ -151,8 +151,11 @@ internal fun VideoDetailCommentsRow(
                         .size(32.dp)
                         .onFocusChanged {
                             if (it.isFocused) scope.launch { sectionRequester.bringIntoView() }
-                        }.focusProperties { firstVisibleCommentFocusRequester?.let { down = it } }
-                        .focusSaverItem(focusSaver, "comments_bottom_entry")
+                        }.focusProperties {
+                            state.comments.getOrNull(listState.firstVisibleItemIndex)?.let {
+                                down = focusSaver.focusRequesterFor("comment_preview_${it.rpid}")
+                            }
+                        }.focusSaverItem(focusSaver, "comments_bottom_entry")
                         .touchClickable(onClick = onShowComments),
                 shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
                 colors =

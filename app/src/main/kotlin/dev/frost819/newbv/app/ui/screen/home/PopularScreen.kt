@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -237,7 +238,6 @@ private fun PopularVideoGrid(
         canScrollBack = { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 },
     ) { gridState.scrollToItem(0) }
     val visibleCardRequester = remember { FocusRequester() }
-    val entryIndex = gridState.firstVisibleItemIndex.coerceAtMost((items.size - 1).coerceAtLeast(0))
     LaunchedEffect(gridState, items.size, isLoading, isError, hasMore) {
         snapshotFlow {
             gridState.layoutInfo.visibleItemsInfo
@@ -265,10 +265,14 @@ private fun PopularVideoGrid(
         verticalArrangement = Arrangement.spacedBy(25.dp),
     ) {
         itemsIndexed(items, key = { index, card -> "${sourceId}_${card.avid}_$index" }) { index, card ->
+            val isEntry =
+                remember(gridState, index, items.size) {
+                    derivedStateOf { index == gridState.firstVisibleItemIndex.coerceAtMost(items.lastIndex) }
+                }
             SmallVideoCard(
                 modifier =
                     Modifier
-                        .then(if (index == entryIndex) Modifier.focusRequester(visibleCardRequester) else Modifier)
+                        .then(if (isEntry.value) Modifier.focusRequester(visibleCardRequester) else Modifier)
                         .focusSaverItem(focusSaver, "popular_${sourceId}_${card.avid}_$index"),
                 data = card,
                 onClick = { onPlay(card) },
