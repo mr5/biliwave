@@ -91,7 +91,6 @@ import java.util.Calendar
 import javax.inject.Inject
 import dev.frost819.newbv.data.datastore.ApiType as DataApiType
 
-private const val CDN_RANK_TIMEOUT_MS = 2_500L
 private const val PLAYER_ACTION_TIMEOUT_MS = 10_000L
 
 /** 同时观看人数刷新间隔（cid 就绪后周期轮询）。 */
@@ -1799,41 +1798,20 @@ class PlayerViewModel
                     ?: data.dashVideos.firstOrNull()
                     ?: return null
 
-            val videoUrls = mutableListOf<String?>()
-            videoUrls.add(foundVideo.baseUrl)
-            videoUrls.addAll(foundVideo.backUrl)
-
             val audioItem =
                 data.dashAudios.find { it.codecId == targetAudio.code }
                     ?: data.dolby.takeIf { it?.codecId == targetAudio.code }
                     ?: data.flac.takeIf { it?.codecId == targetAudio.code }
                     ?: data.dashAudios.minByOrNull { it.codecId }
 
-            val audioUrls = mutableListOf<String>()
-            audioItem?.baseUrl?.let { audioUrls.add(it) }
-            audioUrls.addAll(audioItem?.backUrl ?: emptyList())
-
-            val videoCandidates = officialCdnCandidates(videoUrls.filterNotNull())
-            val audioCandidates = officialCdnCandidates(audioUrls)
-
-            if (videoCandidates.isEmpty()) return null
-            val candidates = videoCandidates + audioCandidates
-            val ranked =
-                if (Prefs.autoSelectCdn && (videoCandidates.size > 1 || audioCandidates.size > 1)) {
-                    withTimeoutOrNull(CDN_RANK_TIMEOUT_MS) { cdnSelector.rank(candidates) }.orEmpty()
-                } else {
-                    emptyList()
-                }
+            val media = resolveTrackUrls(foundVideo, audioItem, cdnSelector, Prefs.autoSelectCdn) ?: return null
             currentCoroutineContext().ensureActive()
             cdnFallbackIndex = 0
             audioFallbackIndex = 0
 
             _uiState.update { it.copy(videoHeight = foundVideo.height, videoWidth = foundVideo.width) }
-            return MediaUrls(
-                ranked.filter { it in videoCandidates }.ifEmpty { videoCandidates }.distinct(),
-                ranked.filter { it in audioCandidates }.ifEmpty { audioCandidates }.distinct(),
-                WidevineTracks.from(foundVideo.widevine, audioItem?.widevine),
-            ).also { currentMedia = it }
+            currentMedia = media
+            return media
         }
 
         private fun executePlayback(mediaUrls: MediaUrls) {
@@ -2030,24 +2008,6 @@ class PlayerViewModel
                         delay(PlayerConstants.CLOCK_UPDATE_INTERVAL_MS)
                     }
                 }
-        }
-
-        /**
-         * 过滤出官方 CDN 候选地址。
-         *
-         * 过滤掉 mcdn/szbdyd/IP 地址的 URL，优先使用官方 CDN；若全部被过滤则回退原列表。
-         */
-        private fun officialCdnCandidates(urls: List<String>): List<String> {
-            val filtered =
-                urls
-                    .filter { !it.contains(".mcdn.bilivideo.") }
-                    .filter { !it.contains(".szbdyd.com") }
-                    .filter {
-                        !Regex(
-                            "^(https?://)?(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(:\\d{1,5})?)(/.*)?(\\?.*)?$",
-                        ).matches(it)
-                    }
-            return filtered.ifEmpty { urls }
         }
 
         /**

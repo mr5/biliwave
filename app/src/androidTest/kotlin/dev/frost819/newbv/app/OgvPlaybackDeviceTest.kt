@@ -6,19 +6,21 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
 import dev.frost819.newbv.app.util.PlayerConstants
+import dev.frost819.newbv.app.viewmodel.player.resolveTrackUrls
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.PlayData
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.repositories.VideoPlayRepository
 import dev.frost819.newbv.data.datastore.Prefs
+import dev.frost819.newbv.player.CdnSelector
 import dev.frost819.newbv.player.VideoPlayerOptions
-import dev.frost819.newbv.player.WidevineTracks
 import dev.frost819.newbv.player.impl.exo.ExoMediaPlayer
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
 import kotlinx.coroutines.runBlocking
@@ -51,6 +53,8 @@ class OgvPlaybackDeviceTest {
 
     @Inject lateinit var factory: ExoPlayerFactory
 
+    @Inject lateinit var selector: CdnSelector
+
     @Test
     fun firstFrame() {
         val args = InstrumentationRegistry.getArguments()
@@ -63,9 +67,14 @@ class OgvPlaybackDeviceTest {
             check(account.isLogin()) { "调试版未登录" }
             check(runBlocking { BiliHttpApi.getWebInterfaceNav().data?.isLogin == true }) { "调试版登录已失效" }
         }
+        val api = if (args.getString("ogvApi") == "app") ApiType.App else ApiType.Web
         val data =
             try {
-                runBlocking { repository.getPgcPlayData(null, null, ep, preferApiType = ApiType.Web) }
+                runBlocking {
+                    val detail = BiliHttpApi.getWebSeasonInfo(epId = ep).getResponseData()
+                    val item = detail.episodes.first { it.id == ep || it.epId == ep }
+                    repository.getPgcPlayData(item.aid, item.cid, ep, preferApiType = api)
+                }
             } catch (error: Exception) {
                 throw AssertionError("取流失败 ${error.javaClass.simpleName}")
             }
@@ -77,12 +86,16 @@ class OgvPlaybackDeviceTest {
             }
         check(mode == args.getString("ogvMode")) { "实际轨道 $mode" }
         check(!data.needPay || data.dashVideos.none { it.widevine != null })
-        play(data)
+        play(data, api)
     }
 
-    private fun play(data: PlayData) {
+    private fun play(
+        data: PlayData,
+        api: ApiType,
+    ) {
         val video = data.dashVideos.firstOrNull { it.quality == 80 && it.codecId == 7 } ?: data.dashVideos.first()
         val audio = data.dashAudios.firstOrNull()
+        val media = checkNotNull(runBlocking { resolveTrackUrls(video, audio, selector, Prefs.autoSelectCdn) })
         val result = CountDownLatch(1)
         var failure: String? = null
         val status = AtomicReference("未请求认证")
@@ -98,7 +111,7 @@ class OgvPlaybackDeviceTest {
                         else -> DrmEvents("设备认证", status)
                     }
                 }.build()
-        val options = VideoPlayerOptions(PlayerConstants.WEB_USER_AGENT, PlayerConstants.WEB_REFERER)
+        val options = VideoPlayerOptions(PlayerConstants.getUserAgent(api), PlayerConstants.getReferer(api))
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             lateinit var player: ExoMediaPlayer
             scenario.onActivity { activity ->
@@ -116,19 +129,20 @@ class OgvPlaybackDeviceTest {
 
                         override fun onPlayerError(error: PlaybackException) {
                             val causes = generateSequence<Throwable>(error) { it.cause }.take(6)
-                            failure = error.errorCodeName + " " + causes.joinToString { it.javaClass.simpleName }
+                            val details =
+                                causes.joinToString {
+                                    if (it is InvalidResponseCodeException) "HTTP ${it.responseCode}" else it.javaClass.simpleName
+                                }
+                            failure = "${error.errorCodeName} $details"
                             result.countDown()
                         }
                     },
                 )
-                if (video.widevine != null || audio?.widevine != null) {
-                    player.playWidevine(
-                        listOf(video.baseUrl),
-                        listOfNotNull(audio?.baseUrl),
-                        WidevineTracks(video.widevine, audio?.widevine),
-                    )
+                val tracks = media.tracks
+                if (tracks != null) {
+                    player.playWidevine(media.video, media.audio, tracks)
                 } else {
-                    player.playUrl(video.baseUrl, audio?.baseUrl)
+                    player.playUrl(media.video.first(), media.audio.firstOrNull())
                 }
                 player.prepare()
                 player.start()
