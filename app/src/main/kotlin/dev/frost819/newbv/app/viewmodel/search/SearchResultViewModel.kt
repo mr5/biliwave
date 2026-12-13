@@ -12,10 +12,15 @@ import dev.frost819.newbv.biliapi.repositories.SearchFilterDuration
 import dev.frost819.newbv.biliapi.repositories.SearchFilterOrderType
 import dev.frost819.newbv.biliapi.repositories.SearchRepository
 import dev.frost819.newbv.biliapi.repositories.SearchType
+import dev.frost819.newbv.biliapi.repositories.SearchTypePage
+import dev.frost819.newbv.biliapi.repositories.SearchTypeResult
 import dev.frost819.newbv.core.log.Loggers
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -50,8 +55,11 @@ class SearchResultViewModel
 
         companion object {
             private const val LOAD_TIMEOUT_MS = 10_000L
+            private const val MAX_DUPLICATE_PAGES = 3
         }
 
+        private var queryGeneration = 0L
+        private val requests = mutableMapOf<SearchType, Job>()
         private val _uiState = MutableStateFlow(SearchResultUiState())
         val uiState = _uiState.asStateFlow()
 
@@ -61,22 +69,16 @@ class SearchResultViewModel
             }
         }
 
-        /**
-         * 设置搜索关键词并启动搜索。
-         *
-         * 重置所有分页和结果，对 4 种类型并行加载第一页。
-         */
         fun search(keyword: String) {
-            _uiState.update {
-                it.copy(
-                    keyword = keyword,
-                    results =
-                        SearchType.entries.associateWith { type ->
-                            TypedSearchResult(type = type)
-                        },
-                )
-            }
+            resetQuery(_uiState.value.copy(keyword = keyword))
             SearchType.entries.forEach { loadMore(it) }
+        }
+
+        private fun resetQuery(state: SearchResultUiState) {
+            queryGeneration++
+            requests.values.forEach { it.cancel() }
+            requests.clear()
+            _uiState.value = state.copy(results = SearchType.entries.associateWith { TypedSearchResult(it) })
         }
 
         /**
@@ -105,76 +107,75 @@ class SearchResultViewModel
 
             updateResult(type) { it.copy(isLoading = true, error = false) }
 
-            viewModelScope.launch {
-                runCatching {
-                    withTimeout(LOAD_TIMEOUT_MS) {
-                        searchRepository.searchType(
-                            keyword = keyword,
-                            type = type,
-                            tid = null,
-                            order = state.selectedOrder,
-                            duration = state.selectedDuration,
-                            page = result.page,
-                            preferApiType = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web,
-                        )
-                    }
-                }.onSuccess { searchResult ->
-                    val newItems =
-                        when (type) {
-                            SearchType.Video -> searchResult.videos.map { SearchResultItem.VideoItem(it) }
-                            SearchType.MediaBangumi, SearchType.MediaFt ->
-                                searchResult.pgcs.map {
-                                    SearchResultItem.PgcItem(
-                                        it,
-                                    )
-                                }
-                            SearchType.BiliUser -> searchResult.users.map { SearchResultItem.UserItem(it) }
-                            SearchType.LiveRoom -> searchResult.liveRooms.map { SearchResultItem.LiveRoomItem(it) }
+            val generation = queryGeneration
+            requests[type] =
+                viewModelScope.launch {
+                    val next =
+                        try {
+                            withTimeout(LOAD_TIMEOUT_MS) { loadPage(state, result) }
+                        } catch (_: TimeoutCancellationException) {
+                            result.copy(isLoading = false, error = true)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            logger.warn { "Failed to load search result: type=$type" }
+                            result.copy(isLoading = false, error = true)
                         }
-                    updateResult(type) {
-                        val existingIds =
-                            it.items
-                                .mapNotNull { item ->
-                                    when (item) {
-                                        is SearchResultItem.VideoItem -> "v_${item.video.aid}"
-                                        is SearchResultItem.PgcItem -> "p_${item.pgc.seasonId}"
-                                        is SearchResultItem.UserItem -> "u_${item.user.mid}"
-                                        is SearchResultItem.LiveRoomItem -> "l_${item.room.roomId}"
-                                    }
-                                }.toSet()
-                        val dedupedNewItems =
-                            newItems.filter { item ->
-                                val key =
-                                    when (item) {
-                                        is SearchResultItem.VideoItem -> "v_${item.video.aid}"
-                                        is SearchResultItem.PgcItem -> "p_${item.pgc.seasonId}"
-                                        is SearchResultItem.UserItem -> "u_${item.user.mid}"
-                                        is SearchResultItem.LiveRoomItem -> "l_${item.room.roomId}"
-                                    }
-                                key !in existingIds
-                            }
-                        // hasMore 由 Repository 根据 API 返回的 numPages 判断
-                        val hasMore = searchResult.hasMore && dedupedNewItems.isNotEmpty()
-                        it.copy(
-                            items = it.items + dedupedNewItems,
-                            page = searchResult.page,
-                            isLoading = false,
-                            hasMore = hasMore,
-                            error = false,
-                        )
-                    }
-                    logger.info {
-                        "Loaded search result: type=$type, new=${newItems.size}, total=${result.items.size + newItems.size}"
-                    }
-                }.onFailure { e ->
-                    if (e is CancellationException && e !is TimeoutCancellationException) {
-                        throw e
-                    }
-                    logger.warn { "Failed to load search result: type=$type, $e" }
-                    updateResult(type) { it.copy(isLoading = false, error = true) }
+                    ensureActive()
+                    if (generation == queryGeneration) updateResult(type) { next }
                 }
-            }
         }
+
+        private suspend fun loadPage(
+            query: SearchResultUiState,
+            previous: TypedSearchResult,
+        ): TypedSearchResult {
+            val seen = previous.items.mapTo(mutableSetOf()) { it.stableKey() }
+            val api = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web
+            var cursor = previous.page
+            repeat(MAX_DUPLICATE_PAGES) {
+                val response =
+                    searchRepository.searchType(
+                        keyword = query.keyword,
+                        type = previous.type,
+                        tid = null,
+                        order = query.selectedOrder,
+                        duration = query.selectedDuration,
+                        page = cursor,
+                        preferApiType = api,
+                    )
+                currentCoroutineContext().ensureActive()
+                val fresh = response.items(previous.type).filter { seen.add(it.stableKey()) }
+                val more = response.hasMore && response.page != cursor && response.page != SearchTypePage()
+                if (fresh.isNotEmpty() || !more) {
+                    return previous.copy(
+                        items = previous.items + fresh,
+                        page = response.page,
+                        isLoading = false,
+                        hasMore = more,
+                        error = false,
+                    )
+                }
+                cursor = response.page
+            }
+            return previous.copy(page = cursor, isLoading = false, hasMore = false, error = false)
+        }
+
+        private fun SearchTypeResult.items(type: SearchType): List<SearchResultItem> =
+            when (type) {
+                SearchType.Video -> videos.map { SearchResultItem.VideoItem(it) }
+                SearchType.MediaBangumi, SearchType.MediaFt -> pgcs.map { SearchResultItem.PgcItem(it) }
+                SearchType.BiliUser -> users.map { SearchResultItem.UserItem(it) }
+                SearchType.LiveRoom -> liveRooms.map { SearchResultItem.LiveRoomItem(it) }
+            }
+
+        private fun SearchResultItem.stableKey(): Long =
+            when (this) {
+                is SearchResultItem.VideoItem -> video.aid
+                is SearchResultItem.PgcItem -> pgc.seasonId.toLong()
+                is SearchResultItem.UserItem -> user.mid
+                is SearchResultItem.LiveRoomItem -> room.roomId
+            }
 
         /**
          * 更新筛选条件并重新搜索。
@@ -183,10 +184,9 @@ class SearchResultViewModel
             order: SearchFilterOrderType,
             duration: SearchFilterDuration,
         ) {
-            _uiState.update {
-                it.copy(selectedOrder = order, selectedDuration = duration, showFilter = false)
-            }
-            search(_uiState.value.keyword)
+            val state = _uiState.value.copy(selectedOrder = order, selectedDuration = duration, showFilter = false)
+            resetQuery(state)
+            loadMore(state.activeType)
         }
 
         /** 显示/隐藏筛选弹窗。 */

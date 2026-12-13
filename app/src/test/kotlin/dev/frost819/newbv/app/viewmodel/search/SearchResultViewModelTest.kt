@@ -15,15 +15,19 @@ import dev.frost819.newbv.data.datastore.Prefs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
@@ -226,6 +230,8 @@ class SearchResultViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
     }
+
+    private fun SearchResultViewModel.resultsFor(type: SearchType) = uiState.value.results.getValue(type)
 
     @Test
     fun `search loads all 5 types in parallel`() =
@@ -565,39 +571,72 @@ class SearchResultViewModelTest {
             viewModel.search("测试")
             advanceUntilIdle()
 
-            val beforeCount =
-                io.mockk.coVerify {
-                    searchRepo.searchType(
-                        keyword = any(),
-                        type = SearchType.MediaFt,
-                        tid = any(),
-                        order = any(),
-                        duration = any(),
-                        page = any(),
-                        preferApiType = any(),
-                    )
+            viewModel.updateFilter(SearchFilterOrderType.MostClicks, SearchFilterDuration.All)
+            advanceUntilIdle()
+            assertThat(viewModel.resultsFor(SearchType.MediaFt).items).isEmpty()
+            viewModel.switchType(SearchType.MediaFt)
+            advanceUntilIdle()
+            assertThat(viewModel.resultsFor(SearchType.MediaFt).items).hasSize(1)
+        }
+
+    @Test
+    fun `filter replacement discards late results and errors and defers inactive tabs`() =
+        runTest(testDispatcher) {
+            for (fail in listOf(false, true)) {
+                val old = CompletableDeferred<SearchTypeResult>()
+                coEvery {
+                    searchRepo.searchType(any(), SearchType.Video, any(), any(), any(), any(), any())
+                } coAnswers {
+                    when {
+                        arg<SearchFilterOrderType>(3) == SearchFilterOrderType.MostClicks ->
+                            fakeVideoSearchResult(listOf(fakeVideoResult(9)), hasMore = false)
+                        arg<SearchTypePage>(5).nextPageForWeb == 2 -> withContext(NonCancellable) { old.await() }
+                        else -> fakeVideoSearchResult(listOf(fakeVideoResult(1)))
+                    }
                 }
-
-            coEvery {
-                searchRepo.searchType(
-                    keyword = any(),
-                    type = SearchType.MediaFt,
-                    tid = any(),
-                    order = any(),
-                    duration = any(),
-                    page = any(),
-                    preferApiType = any(),
-                )
-            } returns
-                SearchTypeResult(
-                    pgcs = listOf(fakePgcResult(999)),
-                    page = SearchTypePage(nextPageForWeb = 3),
-                    hasMore = false,
-                )
-
-            viewModel.uiState.value.results[SearchType.MediaFt]!!.let { result ->
-                assertThat(result.items).isNotEmpty()
+                viewModel = SearchResultViewModel(searchRepo, SavedStateHandle())
+                viewModel.search("same")
+                runCurrent()
+                viewModel.loadMore(SearchType.Video)
+                runCurrent()
+                viewModel.updateFilter(SearchFilterOrderType.MostClicks, SearchFilterDuration.All)
+                runCurrent()
+                val expected = viewModel.uiState.value
+                assertThat(expected.results.getValue(SearchType.BiliUser).items).isEmpty()
+                assertThat(expected.results.getValue(SearchType.Video).items).hasSize(1)
+                if (fail) {
+                    old.completeExceptionally(IllegalStateException("stale"))
+                } else {
+                    old.complete(fakeVideoSearchResult(fakeVideoList(8)))
+                }
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value).isEqualTo(expected)
+                viewModel.switchType(SearchType.BiliUser)
+                advanceUntilIdle()
+                assertThat(viewModel.resultsFor(SearchType.BiliUser).items).hasSize(1)
             }
+        }
+
+    @Test
+    fun `deduplicates within the page and skips a duplicate page to find new items`() =
+        runTest(testDispatcher) {
+            coEvery {
+                searchRepo.searchType(any(), SearchType.Video, any(), any(), any(), any(), any())
+            } returnsMany
+                listOf(
+                    fakeVideoSearchResult(listOf(fakeVideoResult(1), fakeVideoResult(1))),
+                    fakeVideoSearchResult(fakeVideoList(1)).copy(page = SearchTypePage(3)),
+                    fakeVideoSearchResult(listOf(fakeVideoResult(2)), hasMore = false).copy(page = SearchTypePage(4)),
+                )
+            viewModel.search("test")
+            runCurrent()
+            assertThat(viewModel.resultsFor(SearchType.Video).items).hasSize(1)
+            viewModel.loadMore(SearchType.Video)
+            advanceUntilIdle()
+            val result = viewModel.resultsFor(SearchType.Video)
+            assertThat(result.items).hasSize(2)
+            assertThat(result.hasMore).isFalse()
+            assertThat(result.page.nextPageForWeb).isEqualTo(4)
         }
 
     @Test
@@ -623,6 +662,7 @@ class SearchResultViewModelTest {
 
             val result = viewModel.uiState.value.results[SearchType.Video]!!
             assertThat(result.items.size).isEqualTo(20)
+            assertThat(result.hasMore).isFalse()
         }
 
     @Test
