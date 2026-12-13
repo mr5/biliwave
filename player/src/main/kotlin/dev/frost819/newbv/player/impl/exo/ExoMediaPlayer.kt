@@ -29,11 +29,14 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import dev.frost819.newbv.biliapi.entity.WidevineInit
 import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.OutputFrameRateTracker
 import dev.frost819.newbv.player.PlaybackMemoryBudget
 import dev.frost819.newbv.player.PlaybackPlatform
 import dev.frost819.newbv.player.VideoPlayerOptions
+import dev.frost819.newbv.player.WidevinePlaybackException
+import dev.frost819.newbv.player.WidevineTracks
 import dev.frost819.newbv.player.formatMinSec
 import okhttp3.OkHttpClient
 import java.io.ByteArrayInputStream
@@ -206,16 +209,23 @@ class ExoMediaPlayer(
         audioUrls: List<String>,
     ) = setSources(videoUrls.firstOrNull(), audioUrls.firstOrNull(), videoUrls, audioUrls)
 
+    override fun playWidevine(
+        videoUrls: List<String>,
+        audioUrls: List<String>,
+        tracks: WidevineTracks,
+    ) = setSources(videoUrls.first(), audioUrls.firstOrNull(), videoUrls, audioUrls, tracks)
+
     private fun setSources(
         videoUrl: String?,
         audioUrl: String?,
         videoUrls: List<String> = emptyList(),
         audioUrls: List<String> = emptyList(),
+        tracks: WidevineTracks? = null,
     ) {
         outputFrameRate.reset()
         streamProtocol = resolveStreamProtocol(videoUrl, audioUrl)
-        val videoMediaSource = videoUrl?.let { createMediaSource(it, videoUrls) }
-        val audioMediaSource = audioUrl?.let { createMediaSource(it, audioUrls) }
+        val videoMediaSource = videoUrl?.let { createMediaSource(it, videoUrls, tracks?.video) }
+        val audioMediaSource = audioUrl?.let { createMediaSource(it, audioUrls, tracks?.audio) }
 
         val mediaSources = listOfNotNull(videoMediaSource, audioMediaSource)
         mMediaSource =
@@ -260,6 +270,7 @@ class ExoMediaPlayer(
     private fun createMediaSource(
         url: String,
         candidates: List<String>,
+        init: WidevineInit?,
     ): MediaSource {
         val isHls =
             url
@@ -267,7 +278,7 @@ class ExoMediaPlayer(
                 .trim()
                 .lowercase(Locale.US)
                 .endsWith(".m3u8")
-        return if (isHls) {
+        return if (isHls && init == null) {
             HlsMediaSource
                 .Factory(dataSourceFactory)
                 .setPlaylistParserFactory(ExtXStartStrippingHlsPlaylistParserFactory())
@@ -280,6 +291,7 @@ class ExoMediaPlayer(
                 } else {
                     dataSourceFactory
                 }
+            if (init != null) return widevineSource(url, init, factory, httpClient)
             DefaultMediaSourceFactory(factory)
                 .createMediaSource(MediaItem.fromUri(url))
         }
@@ -446,6 +458,10 @@ class ExoMediaPlayer(
         get() = mPlayer?.videoSize?.height ?: 0
 
     override fun onPlayerError(error: PlaybackException) {
+        drmErrorMessage(error.errorCode)?.let {
+            mPlayerEventListener?.onError(WidevinePlaybackException(it))
+            return
+        }
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             tryRecoverBehindLiveWindow(error)
             return

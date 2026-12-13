@@ -39,6 +39,12 @@ abstract class AbstractVideoPlayer {
         audioUrls: List<String>,
     ) = playUrl(videoUrls.firstOrNull(), audioUrls.firstOrNull())
 
+    open fun playWidevine(
+        videoUrls: List<String>,
+        audioUrls: List<String>,
+        tracks: WidevineTracks,
+    ): Unit = throw WidevinePlaybackException("当前播放器不支持 Widevine")
+
     /** 准备开始播放（加载流、初始化解码器） */
     abstract fun prepare()
 
