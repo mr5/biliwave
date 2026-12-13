@@ -230,7 +230,6 @@ class PlayerViewModel
                         val state = _uiState.value
                         if (currentMedia != null &&
                             state.isPgc &&
-                            !state.isCourse &&
                             error is PlaybackException &&
                             canRetryOgvOnWeb(playDataApi, error.errorCode)
                         ) {
@@ -2231,7 +2230,6 @@ class PlayerViewModel
 
         private fun MediaUrls.playOn(player: AbstractVideoPlayer): Boolean {
             player.setHeader(PlayerConstants.mediaHeaders(playDataApi))
-            val legacy = Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M
             if (tracks != null) {
                 try {
                     player.playWidevine(video.drop(cdnFallbackIndex), audio.drop(audioFallbackIndex), tracks)
@@ -2239,7 +2237,9 @@ class PlayerViewModel
                     failPlayback(error.message ?: "Widevine 初始化失败")
                     return false
                 }
-            } else if (legacy) {
+                return true
+            }
+            if (Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M) {
                 player.playWithBackups(video, audio)
             } else {
                 player.playUrl(video[cdnFallbackIndex], audio.getOrNull(audioFallbackIndex))
