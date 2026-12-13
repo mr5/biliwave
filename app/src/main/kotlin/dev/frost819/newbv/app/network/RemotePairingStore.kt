@@ -44,6 +44,9 @@ class RemotePairingStore(
     private val lock = Any()
     private val random = SecureRandom()
     private val loadedState = load(initialState)
+
+    // 写入仍串行处理，持久化成功才发布不可变快照。派发前主线程复核无需等待磁盘。
+    @Volatile
     private var records = loadedState.records
     private var persistedDocument = loadedState.document
     private val usageWriteAttempts =
@@ -85,7 +88,7 @@ class RemotePairingStore(
         }
 
     /** 验证此浏览器仍在配对列表中；不根据时间自动过期。 */
-    fun isAuthorized(token: String): Boolean = synchronized(lock) { authorized(token) }
+    fun isAuthorized(token: String): Boolean = authorized(token)
 
     /**
      * 记录已授权浏览器的使用时间；未知或撤销凭据无效，不改变配对顺序或授权有效期。
@@ -110,9 +113,7 @@ class RemotePairingStore(
 
     /** 返回此凭据对应设备的公开显示信息；未知或已撤销凭据返回 null。 */
     fun findDevice(token: String): RemotePairedDevice? =
-        synchronized(lock) {
-            findRecord(token)?.let { RemotePairedDevice(it.id, it.name, it.pairedAt, it.lastUsedAt) }
-        }
+        findRecord(token)?.let { RemotePairedDevice(it.id, it.name, it.pairedAt, it.lastUsedAt) }
 
     /**
      * 为当前浏览器修改设备显示名，保留配对时间与淘汰顺序。

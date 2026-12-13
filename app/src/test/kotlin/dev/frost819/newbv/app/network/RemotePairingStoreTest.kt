@@ -10,10 +10,44 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** 配对持久化及撤销测试，不访问 Android、账号或实际网络。 */
 class RemotePairingStoreTest {
+    @Test
+    fun `authorization checks never wait for a pending durable revocation`() {
+        val writing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var block = false
+        val store =
+            RemotePairingStore(
+                persist = {
+                    if (block) {
+                        writing.countDown()
+                        check(release.await(10, TimeUnit.SECONDS))
+                    }
+                },
+            )
+        val token = store.remember(null, "phone")
+        val id = requireNotNull(store.findDevice(token)).id
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            block = true
+            val removal = executor.submit { store.remove(id) }
+            check(writing.await(3, TimeUnit.SECONDS))
+            val read = executor.submit(Callable { store.isAuthorized(token) && store.findDevice(token)?.id == id })
+            assertThat(read.get(2, TimeUnit.SECONDS)).isTrue()
+            release.countDown()
+            removal.get(3, TimeUnit.SECONDS)
+            assertThat(store.isAuthorized(token)).isFalse()
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
     @Test
     fun `independent devices have different credentials and safe public metadata`() {
         var saved = ""
