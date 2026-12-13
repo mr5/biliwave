@@ -66,8 +66,8 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
             //    仅当历史 cid 与当前 cid 一致时才应用断点续播
             if (route.courseSeasonId > 0L || route.courseEpisodeId > 0L) {
                 if (!playerViewModel.loadCourseDetail()) return@LaunchedEffect
-            } else {
-                playerViewModel.loadVideoDetail(route.aid, route.bvid)
+            } else if (!playerViewModel.loadVideoDetail(route.aid, route.bvid)) {
+                return@LaunchedEffect
             }
             // 5. 使用正确的 cid 加载弹幕、字幕（route.cid 可能为 0，需从详情获取）
             //    弹幕分段加载按历史进度（秒 → 毫秒）定位初始分段

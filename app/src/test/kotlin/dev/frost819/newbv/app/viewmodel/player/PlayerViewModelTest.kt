@@ -1413,6 +1413,34 @@ class PlayerViewModelTest {
 
     // ── detachPlayer test ─────────────────────────────────────
 
+    private fun finalReports(): Job {
+        val field = PlayerViewModel::class.java.getDeclaredField("finalReports")
+        field.isAccessible = true
+        return field.get(viewModel) as Job
+    }
+
+    @Test
+    fun `a bounded final upload survives immediate ViewModel clearing`() =
+        runPlayerTest {
+            val release = CompletableDeferred<Unit>()
+            every { Prefs.incognitoMode } returns false
+            every { mockPlayer.currentPosition } returns 12_000L
+            setVideoPlayer(mockPlayer)
+            updateUiState { it.copy(aid = 10, cid = 222) }
+            coEvery { videoPlayRepository.sendHeartbeat(10, 222, 12, preferApiType = any()) } coAnswers {
+                release.await()
+            }
+
+            viewModel.detachPlayer()
+            val clear = PlayerViewModel::class.java.getDeclaredMethod("onCleared")
+            clear.isAccessible = true
+            clear.invoke(viewModel)
+            assertThat(finalReports().isCompleted).isFalse()
+            release.complete(Unit)
+            finalReports().join()
+            coVerify(exactly = 1) { videoPlayRepository.sendHeartbeat(10, 222, 12, preferApiType = any()) }
+        }
+
     @Test
     fun `detachPlayer releases player and sets videoPlayer to null`() =
         runPlayerTest {
@@ -1912,6 +1940,43 @@ class PlayerViewModelTest {
             assertThat(state.cid).isEqualTo(222L)
             assertThat(state.lastPlayed).isEqualTo(90)
             viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `history arriving after first play or user seek never takes over on resume`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(222))
+            every { videoInfoRepository.videoSharedState } returns
+                MutableStateFlow(VideoSharedState(aid = 10, lastPlayedCid = 222, lastPlayedTime = 90))
+            for (manual in listOf(true, false)) {
+                initSession(aid = 10, cid = 222)
+                if (manual) viewModel.seekToTime(4000) else getVideoPlayerListener().onPlay()
+                viewModel.loadVideoDetail(10)
+                getVideoPlayerListener().onPlay()
+                assertThat(viewModel.uiState.value.lastPlayed).isEqualTo(0)
+            }
+            verify(exactly = 0) { mockPlayer.seekTo(90_000) }
+        }
+
+    @Test
+    fun `missing cid stops playback until a successful detail retry`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            initSession(aid = 10, cid = 0)
+            coEvery { videoInfoRepository.loadVideoDetail(10, any(), any()) } throws IllegalStateException("offline")
+            assertThat(viewModel.loadVideoDetail(10)).isFalse()
+            assertThat(viewModel.uiState.value.playerState).isEqualTo(PlayerState.Error("offline"))
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(222))
+            coEvery { videoInfoRepository.loadVideoDetail(10, any(), any()) } returns Unit
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            viewModel.retryPlayback()
+            viewModel.retryPlayback()
+            runCurrent()
+            awaitResourceLoad()
+            coVerify(exactly = 1) { videoPlayRepository.getPlayData(10, 222, any()) }
         }
 
     @Test
@@ -2559,9 +2624,7 @@ class PlayerViewModelTest {
             awaitCourseSwitch()
             assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
             viewModel.detachPlayer()
-            val heartbeatField = PlayerViewModel::class.java.getDeclaredField("heartbeatJob")
-            heartbeatField.isAccessible = true
-            (heartbeatField.get(viewModel) as? Job)?.join()
+            finalReports().children.forEach { it.join() }
             verify(exactly = 1) { courseRepository.rememberProgress(61, 790, 42) }
             verify(exactly = 0) { courseRepository.rememberProgress(61, 795, any()) }
             coVerify(exactly = 1) { courseRepository.sendHeartbeat(10, 111, 790, 61, 42) }

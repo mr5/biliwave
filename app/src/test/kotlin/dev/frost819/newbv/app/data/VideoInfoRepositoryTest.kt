@@ -219,14 +219,13 @@ class VideoInfoRepositoryTest {
         }
 
     @Test
-    fun `loadVideoDetail failure does not crash and leaves state unchanged`() =
+    fun `loadVideoDetail preserves its original failure and leaves state unchanged`() =
         runTest(testDispatcher) {
             coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } throws
                 RuntimeException("network error")
 
-            repository.loadVideoDetail(aid = 1L, preferApiType = ApiType.Web)
-            advanceUntilIdle()
-
+            val error = runCatching { repository.loadVideoDetail(1L, ApiType.Web) }.exceptionOrNull()
+            assertThat(error).hasMessageThat().isEqualTo("network error")
             assertThat(repository.videoDetail.value).isNull()
             assertThat(repository.relatedVideos.value).isEmpty()
         }

@@ -66,7 +66,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -169,7 +168,11 @@ class PlayerViewModel
         private var audioFallbackIndex = 0
         private var selectionJob: Job? = null
 
-        private val detachedWorkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val finalReports = SupervisorJob()
+        private val detachedWorkScope = CoroutineScope(finalReports + Dispatchers.IO)
+        private var detailJob: Job? = null
+        private var detailBvid = ""
+        private var allowHistoryResume = true
 
         private val _uiState = MutableStateFlow(PlayerUiState(debugInfoEnabled = Prefs.showPlayerDebugInfo))
         val uiState = _uiState.asStateFlow()
@@ -268,6 +271,7 @@ class PlayerViewModel
 
                 override fun onPlay() {
                     logger.info { "onPlay" }
+                    allowHistoryResume = false
                     _uiState.update { it.copy(playerState = PlayerState.Playing, isBuffering = false) }
                     if (_uiState.value.lastPlayed > 0 || retryPositionMs != null) {
                         seekToLastPlayed()
@@ -332,6 +336,9 @@ class PlayerViewModel
             favoriteFoldersAid = null
             courseSwitchJob?.cancel()
             cancelSelection()
+            detailJob?.cancel()
+            allowHistoryResume = true
+            detailBvid = ""
             courseDetailCache = null
             loadedCourseEpisodeId = 0L
             retryPositionMs = null
@@ -412,29 +419,55 @@ class PlayerViewModel
         suspend fun loadVideoDetail(
             aid: Long,
             bvid: String = "",
-        ) {
-            videoInfoRepository.loadVideoDetail(aid, getApiType(), bvid)
+        ): Boolean {
+            val request = _uiState.value
+            if (request.aid != aid || request.isCourse) return false
+            detailBvid = bvid
+            val failure =
+                try {
+                    videoInfoRepository.loadVideoDetail(aid, getApiType(), bvid)
+                    null
+                } catch (error: TimeoutCancellationException) {
+                    error
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    error
+                }
+            currentCoroutineContext().ensureActive()
+            if (failure != null) {
+                if (_uiState.value.aid != aid || _uiState.value.isCourse) return false
+                if (_uiState.value.cid > 0L) return true
+                failPlayback(failure.message ?: "加载视频详情失败")
+                return false
+            }
             val detail = videoInfoRepository.videoDetail.value?.takeIf { it.aid == aid }
             // 仅采纳属于当前视频的历史，避免误用其它 aid 的进度
             val matched = videoInfoRepository.videoSharedState.value?.takeIf { it.aid == aid }
             val historyCid = matched?.lastPlayedCid ?: 0L
             val historyTime = matched?.lastPlayedTime ?: 0
+            val resume = allowHistoryResume && historyTime > 0
 
             _uiState.update { state ->
                 if (state.aid != aid || state.isCourse) return@update state
                 val targetCid =
                     when {
                         // 已指定分 P：保留（点击指定分 P 进入时必须播放所选分 P）
-                        state.cid != 0L -> state.cid
+                        state.cid > 0L -> state.cid
                         // 未指定且存在历史：恢复到上次看的分 P
-                        historyCid != 0L -> historyCid
+                        historyCid > 0L -> historyCid
                         // 无历史：使用详情默认（第一个）分 P
                         else -> detail?.cid ?: state.cid
                     }
                 state.copy(
                     cid = targetCid,
                     // 仅当目标就是历史分 P（且未看完）时才应用断点进度
-                    lastPlayed = if (targetCid == historyCid && historyTime > 0) historyTime else 0,
+                    lastPlayed =
+                        if (resume && state.cid == request.cid && targetCid == historyCid) {
+                            historyTime
+                        } else {
+                            state.lastPlayed
+                        },
                     authorMid = detail?.author?.mid ?: state.authorMid,
                     authorName = detail?.author?.name ?: state.authorName,
                     authorAvatar = detail?.author?.face ?: state.authorAvatar,
@@ -452,6 +485,25 @@ class PlayerViewModel
                             ?.times(1_000L) ?: state.durationMillis,
                 )
             }
+            val current = _uiState.value
+            if (current.aid != aid || current.isCourse) return false
+            if (request.cid > 0L && current.cid != request.cid) return false
+            if (current.cid > 0L) return true
+            failPlayback("视频详情未提供可播放的分 P，请重试")
+            return false
+        }
+
+        private fun resolveMissingPart() {
+            val state = _uiState.value
+            if (state.aid <= 0L || state.isCourse || detailJob?.isActive == true) return
+            _uiState.update { it.copy(playerState = PlayerState.Ready, isBuffering = true) }
+            detailJob =
+                viewModelScope.launch {
+                    if (!loadVideoDetail(state.aid, detailBvid)) return@launch
+                    val resolved = _uiState.value
+                    _videoSwitchEvent.emit(VideoSwitchEvent(resolved.aid, resolved.cid))
+                    loadVideoWithResources()
+                }
         }
 
         /**
@@ -654,6 +706,7 @@ class PlayerViewModel
             invalidateAutomaticPlayback()
             cancelSelection()
             courseSwitchJob?.cancel()
+            detailJob?.cancel()
             syncProgress(scope = detachedWorkScope, isDetaching = true)
             videoPlayer?.release()
             videoPlayer = null
@@ -861,6 +914,7 @@ class PlayerViewModel
             }
             _uiState.update { it.copy(favoriteFoldersError = null) }
             launchInteraction(VideoInteractionAction.Favorite, aid) {
+                if (owner != authRepository.mid || generation != favoriteFoldersGeneration) return@launchInteraction
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         favoriteRepository.updateVideoToFavoriteFolder(
@@ -901,7 +955,6 @@ class PlayerViewModel
                     ?.takeIf { it.aid == aid }
                     ?.favorited ?: false
             launchInteraction(VideoInteractionAction.Favorite, aid) {
-                if (owner != authRepository.mid || generation != favoriteFoldersGeneration) return@launchInteraction
                 runCatching {
                     withTimeout(PLAYER_ACTION_TIMEOUT_MS) {
                         val folders =
@@ -980,6 +1033,9 @@ class PlayerViewModel
         /** 跳转到指定位置（毫秒）。 */
         fun seekToTime(time: Long) {
             invalidateAutomaticPlayback()
+            allowHistoryResume = false
+            retryPositionMs = null
+            _uiState.update { it.copy(lastPlayed = 0) }
             videoPlayer?.seekTo(time)
             _seekerState.update { it.copy(currentTime = time) }
         }
@@ -989,7 +1045,7 @@ class PlayerViewModel
             invalidateAutomaticPlayback()
             backToStartCountdownJob?.cancel()
             _uiState.update { it.copy(showBackToStart = false) }
-            videoPlayer?.seekTo(0)
+            seekToTime(0)
         }
 
         /** 立即播放下一集。 */
@@ -1098,7 +1154,12 @@ class PlayerViewModel
                 state.isCourse != isCourse ||
                     videoInfoRepository.videoList.value.none { it.aid == newVideo.aid }
 
-            syncProgress(viewModelScope)
+            syncProgress(detachedWorkScope, isDetaching = true)
+            allowHistoryResume = true
+            if (shouldUpdateDetail) {
+                detailJob?.cancel()
+                detailBvid = ""
+            }
 
             // 清空旧视频状态，防止新视频加载失败时残留旧数据
             playData = null
@@ -1170,6 +1231,13 @@ class PlayerViewModel
             }
             resetDecodeFallbackState()
 
+            if (!isCourse && newVideo.cid <= 0L) {
+                detailJob?.cancel()
+                if (shouldUpdateList) videoInfoRepository.updateVideoList(listOf(newVideo))
+                resolveMissingPart()
+                return
+            }
+
             // 通知 UI 层重载弹幕/字幕（非阻塞，避免卡住 playNewVideo）
             viewModelScope.launch { _videoSwitchEvent.emit(VideoSwitchEvent(newVideo.aid, newVideo.cid)) }
 
@@ -1181,45 +1249,8 @@ class PlayerViewModel
                 return
             }
 
-            // 异步加载详情 + 历史进度（不阻塞 playVideoWithResources）
             if (shouldUpdateDetail) {
-                viewModelScope.launch(Dispatchers.IO) {
-                    videoInfoRepository.loadVideoDetail(newVideo.aid, getApiType())
-                    // 仅当历史 cid 与当前播放 cid 一致时才应用断点续播
-                    val detail = videoInfoRepository.videoDetail.value?.takeIf { it.aid == newVideo.aid }
-                    val sharedState = videoInfoRepository.videoSharedState.value?.takeIf { it.aid == newVideo.aid }
-                    val historyCid = sharedState?.lastPlayedCid ?: 0L
-                    val historyTime = sharedState?.lastPlayedTime ?: 0
-                    _uiState.update { current ->
-                        if (current.aid != newVideo.aid || current.isCourse) return@update current
-                        current.copy(
-                            lastPlayed =
-                                if (current.cid == newVideo.cid &&
-                                    historyCid == newVideo.cid &&
-                                    historyTime > 0
-                                ) {
-                                    historyTime
-                                } else {
-                                    current.lastPlayed
-                                },
-                            authorMid = detail?.author?.mid ?: current.authorMid,
-                            authorName = detail?.author?.name ?: current.authorName,
-                            authorAvatar = detail?.author?.face ?: current.authorAvatar,
-                            playCount = detail?.stat?.view ?: current.playCount,
-                            commentCount = detail?.stat?.reply ?: current.commentCount,
-                            publishTimeMillis = detail?.publishDate?.time ?: current.publishTimeMillis,
-                            description = detail?.description ?: current.description,
-                            cover = detail?.cover ?: current.cover,
-                            durationMillis =
-                                detail
-                                    ?.pages
-                                    ?.firstOrNull { it.cid == current.cid }
-                                    ?.duration
-                                    ?.toLong()
-                                    ?.times(1_000L) ?: current.durationMillis,
-                        )
-                    }
-                }
+                detailJob = viewModelScope.launch { loadVideoDetail(newVideo.aid) }
             }
             if (shouldUpdateList) {
                 videoInfoRepository.updateVideoList(listOf(newVideo))
@@ -1243,7 +1274,11 @@ class PlayerViewModel
             invalidateAutomaticPlayback()
             val player = videoPlayer ?: return
             val state = _uiState.value
-            if ((state.aid <= 0L || state.cid <= 0L) && (state.epid ?: 0) <= 0) return
+            if (!state.isCourse && state.cid <= 0L) {
+                resolveMissingPart()
+                return
+            }
+            if (state.aid <= 0L && (state.epid ?: 0) <= 0) return
             val resumePosition =
                 retryPositionMs
                     ?: state.lastPlayed
@@ -1294,6 +1329,10 @@ class PlayerViewModel
             val aid = state.aid
             val cid = state.cid
             val epid = state.epid
+            if (!state.isCourse && cid <= 0L) {
+                resolveMissingPart()
+                return
+            }
 
             cancelSelection()
             loadVideoJob =
@@ -1820,8 +1859,12 @@ class PlayerViewModel
                         cid = state.cid,
                         preferApiType = getApiType(),
                     )
-                _uiState.update { it.copy(videoShot = shot) }
-            }.onFailure { logger.warn { "Load video shot failed: $it" } }
+                currentCoroutineContext().ensureActive()
+                _uiState.update { if (it.aid == state.aid && it.cid == state.cid) it.copy(videoShot = shot) else it }
+            }.onFailure {
+                if (it is CancellationException) throw it
+                logger.warn { "Load video shot failed" }
+            }
         }
 
         private suspend fun updateVideoPages() {
@@ -1837,6 +1880,7 @@ class PlayerViewModel
             if (isResourceSwitchPending) return
             val player = videoPlayer ?: return
             val state = _uiState.value
+            if (state.cid <= 0L) return
             val currentTime = (player.currentPosition.coerceAtLeast(0) / 1000).toInt()
             val totalTime = (player.duration.coerceAtLeast(0) / 1000).toInt()
             val reportTime =
@@ -1854,22 +1898,19 @@ class PlayerViewModel
                 }
             }
 
+            heartbeatJob?.cancel()
             if (!Prefs.incognitoMode) {
-                heartbeatJob?.cancel()
-                heartbeatJob =
+                val job =
                     scope.launch(Dispatchers.IO) {
-                        try {
-                            if (isDetaching) {
-                                withTimeout(PlayerConstants.HEARTBEAT_DETACH_TIMEOUT_MS) {
-                                    uploadHistory(state, reportTime)
-                                }
-                            } else {
+                        if (isDetaching) {
+                            withTimeoutOrNull(PlayerConstants.HEARTBEAT_DETACH_TIMEOUT_MS) {
                                 uploadHistory(state, reportTime)
                             }
-                        } catch (e: Exception) {
-                            logger.warn { "Failed to upload history: $e" }
+                        } else {
+                            uploadHistory(state, reportTime)
                         }
                     }
+                if (!isDetaching) heartbeatJob = job
             }
         }
 
@@ -2244,6 +2285,7 @@ class PlayerViewModel
 
         override fun onCleared() {
             super.onCleared()
-            detachedWorkScope.cancel()
+            if (videoPlayer != null) detachPlayer()
+            finalReports.complete()
         }
     }

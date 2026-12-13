@@ -168,7 +168,7 @@ class VideoInfoRepository
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 logger.error(error) { "Failed to load video detail: aid=$aid" }
-            }
+            }.getOrThrow()
         }
 
         /**
