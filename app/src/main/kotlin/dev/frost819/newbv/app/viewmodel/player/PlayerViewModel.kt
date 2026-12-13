@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.datasource.HttpDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.data.VideoInfoRepository
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
@@ -81,10 +82,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 import javax.inject.Inject
 import dev.frost819.newbv.data.datastore.ApiType as DataApiType
 
+private const val CDN_RANK_TIMEOUT_MS = 2_500L
 private const val PLAYER_ACTION_TIMEOUT_MS = 10_000L
 
 /** 同时观看人数刷新间隔（cid 就绪后周期轮询）。 */
@@ -161,6 +164,8 @@ class PlayerViewModel
 
         /** 运行时 CDN 回退已尝试到的候选下标。 */
         private var cdnFallbackIndex = 0
+        private var audioFallbackIndex = 0
+        private var selectionJob: Job? = null
 
         private val detachedWorkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -214,7 +219,7 @@ class PlayerViewModel
                 override fun onError(error: Exception) {
                     logger.info { "onError: $error" }
                     // 自动选源模式下，优先尝试切换到下一个候选 CDN，避免单个节点故障导致播放中断
-                    if (Prefs.autoSelectCdn && tryNextCdnFallback()) return
+                    if (Prefs.autoSelectCdn && tryNextCdnFallback(error)) return
                     _uiState.update {
                         it.copy(
                             playerState = PlayerState.Error(error.message ?: "Unknown error"),
@@ -228,7 +233,8 @@ class PlayerViewModel
                         "onVideoDecodeUnsupported: qn=${_uiState.value.mediaProfileState.qualityId}, " +
                             "codec=${_uiState.value.mediaProfileState.videoCodec}"
                     }
-                    viewModelScope.launch { handleDecodeUnsupported() }
+                    cancelSelection()
+                    selectionJob = viewModelScope.launch { handleDecodeUnsupported() }
                 }
 
                 override fun onVideoSizeChanged(
@@ -323,6 +329,7 @@ class PlayerViewModel
             favoriteFoldersGeneration++
             favoriteFoldersAid = null
             courseSwitchJob?.cancel()
+            cancelSelection()
             courseDetailCache = null
             loadedCourseEpisodeId = 0L
             retryPositionMs = null
@@ -643,6 +650,8 @@ class PlayerViewModel
         /** 释放播放器资源，同步进度到 B 站。 */
         fun detachPlayer() {
             invalidateAutomaticPlayback()
+            cancelSelection()
+            courseSwitchJob?.cancel()
             syncProgress(scope = detachedWorkScope, isDetaching = true)
             videoPlayer?.release()
             videoPlayer = null
@@ -1080,7 +1089,7 @@ class PlayerViewModel
             val isCourse = newVideo.courseSeasonId > 0L || newVideo.courseEpisodeId > 0L
             val shouldUpdateDetail = state.aid != newVideo.aid || state.isCourse != isCourse
             courseSwitchJob?.cancel()
-            loadVideoJob?.cancel()
+            cancelSelection()
             val shouldUpdateList =
                 state.isCourse != isCourse ||
                     videoInfoRepository.videoList.value.none { it.aid == newVideo.aid }
@@ -1240,7 +1249,7 @@ class PlayerViewModel
                     ?: player.currentPosition.takeIf { !isResourceSwitchPending && it > 0L }
                     ?: _seekerState.value.currentTime.coerceAtLeast(0L)
             courseSwitchJob?.cancel()
-            loadVideoJob?.cancel()
+            cancelSelection()
             stopSeekerUpdater()
             stopDebugInfoUpdater()
             backToStartCountdownJob?.cancel()
@@ -1250,9 +1259,6 @@ class PlayerViewModel
             retryPositionMs = resumePosition.takeIf { it > 0L }
             playData = null
             resetDecodeFallbackState()
-            videoCdnCandidates = emptyList()
-            audioCdnCandidates = emptyList()
-            cdnFallbackIndex = 0
             _uiState.update {
                 it.copy(
                     lastPlayed = (resumePosition / 1_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
@@ -1285,17 +1291,18 @@ class PlayerViewModel
             val cid = state.cid
             val epid = state.epid
 
-            loadVideoJob?.cancel()
+            cancelSelection()
             loadVideoJob =
-                viewModelScope.launch(Dispatchers.IO) {
+                viewModelScope.launch {
                     try {
                         if (state.isCourse && !loadCourseDetail()) return@launch
                         resolveUrlsAndPlay(aid, cid, epid ?: 0, preferredProfile)
-                        launch { updateVideoShot() }
-                        if (!state.isCourse) launch { updateVideoPages() }
+                        launch(Dispatchers.IO) { updateVideoShot() }
+                        if (!state.isCourse) launch(Dispatchers.IO) { updateVideoPages() }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        currentCoroutineContext().ensureActive()
                         logger.error(e) { "Loading video data error: $e" }
                         _uiState.update {
                             it.copy(
@@ -1403,19 +1410,30 @@ class PlayerViewModel
             }
 
             videoPlayer?.let { player ->
-                // resolveMediaUrls 在开启自动选源时会做测速（挂起），需放入协程
-                viewModelScope.launch {
-                    player.pause()
-                    val currentPosition = player.currentPosition
-                    val mediaUrls = resolveMediaUrls(new.qualityId, new.videoCodec, new.audio)
-                    if (mediaUrls != null) {
-                        mediaUrls.playOn(player)
-                        player.prepare()
-                        if (currentPosition > 0) player.seekTo(currentPosition)
-                        playback.startWhenReady(player)
+                cancelSelection()
+                selectionJob =
+                    viewModelScope.launch {
+                        player.pause()
+                        val currentPosition = player.currentPosition
+                        val mediaUrls = resolveMediaUrls(new.qualityId, new.videoCodec, new.audio)
+                        if (mediaUrls != null) {
+                            mediaUrls.playOn(player)
+                            player.prepare()
+                            if (currentPosition > 0 && !isResourceSwitchPending) player.seekTo(currentPosition)
+                            isResourceSwitchPending = false
+                            playback.startWhenReady(player)
+                        }
                     }
-                }
             }
+        }
+
+        private fun cancelSelection() {
+            selectionJob?.cancel()
+            loadVideoJob?.cancel()
+            videoCdnCandidates = emptyList()
+            audioCdnCandidates = emptyList()
+            cdnFallbackIndex = 0
+            audioFallbackIndex = 0
         }
 
         // ── 解码回退 ──────────────────────────────────────────────
@@ -1551,7 +1569,7 @@ class PlayerViewModel
         ) {
             try {
                 val mediaUrls = fetchMediaUrls(aid, cid, epid, preferredProfile)
-                withContext(Dispatchers.Main) { executePlayback(mediaUrls) }
+                executePlayback(mediaUrls)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1579,7 +1597,7 @@ class PlayerViewModel
         ): PlaybackConfig {
             val apiType = getApiType()
             val frameRateFilter = FrameRateFilter(Prefs.filterAbove60Fps, Prefs.filterAbove30Fps)
-            val originalData = fetchPlayData(aid, cid, epid, apiType)
+            val originalData = withContext(Dispatchers.IO) { fetchPlayData(aid, cid, epid, apiType) }
             currentCoroutineContext().ensureActive()
             val playData = frameRateFilter.applyTo(originalData)
             // 菜单、默认选择、手切、解码回退与最终 URL 兜底共用已过滤数据，不能暗中绕过策略。
@@ -1759,18 +1777,19 @@ class PlayerViewModel
             val videoCandidates = officialCdnCandidates(videoUrls.filterNotNull())
             val audioCandidates = officialCdnCandidates(audioUrls)
 
-            // 开启自动选源时对候选测速排序（结果按 host 缓存），否则沿用原有顺序
-            videoCdnCandidates =
-                if (Prefs.autoSelectCdn) cdnSelector.rank(videoCandidates) else videoCandidates
-            audioCdnCandidates =
-                if (Prefs.autoSelectCdn && audioCandidates.isNotEmpty()) {
-                    cdnSelector.rank(audioCandidates)
+            if (videoCandidates.isEmpty()) return null
+            val candidates = videoCandidates + audioCandidates
+            val ranked =
+                if (Prefs.autoSelectCdn && (videoCandidates.size > 1 || audioCandidates.size > 1)) {
+                    withTimeoutOrNull(CDN_RANK_TIMEOUT_MS) { cdnSelector.rank(candidates) }.orEmpty()
                 } else {
-                    audioCandidates
+                    emptyList()
                 }
+            currentCoroutineContext().ensureActive()
+            videoCdnCandidates = ranked.filter { it in videoCandidates }.ifEmpty { videoCandidates }.distinct()
+            audioCdnCandidates = ranked.filter { it in audioCandidates }.ifEmpty { audioCandidates }.distinct()
             cdnFallbackIndex = 0
-
-            if (videoCdnCandidates.isEmpty()) return null
+            audioFallbackIndex = 0
 
             _uiState.update { it.copy(videoHeight = foundVideo.height, videoWidth = foundVideo.width) }
             return MediaUrls(videoCdnCandidates, audioCdnCandidates)
@@ -1995,14 +2014,30 @@ class PlayerViewModel
          * 仅在开启自动选源且仍有未尝试的候选时生效。保留当前播放位置，
          * 切换成功返回 `true`，无候选可用返回 `false`（由调用方上报错误）。
          */
-        private fun tryNextCdnFallback(): Boolean {
+        private fun tryNextCdnFallback(error: Exception): Boolean {
+            if (Build.VERSION.SDK_INT in 21..22) return false
             val player = videoPlayer ?: return false
-            val nextIndex = cdnFallbackIndex + 1
-            val videoUrl = videoCdnCandidates.getOrNull(nextIndex) ?: return false
-            cdnFallbackIndex = nextIndex
-            val audioUrl = audioCdnCandidates.firstOrNull()
+            val failedUrl =
+                generateSequence<Throwable>(error) { it.cause }
+                    .filterIsInstance<HttpDataSource.HttpDataSourceException>()
+                    .firstOrNull()
+                    ?.dataSpec
+                    ?.uri
+                    ?.toString()
+            val video = videoCdnCandidates.getOrNull(cdnFallbackIndex) ?: return false
+            val audio = audioCdnCandidates.getOrNull(audioFallbackIndex)
+            when {
+                failedUrl != null && failedUrl == audio -> {
+                    if (audioFallbackIndex >= audioCdnCandidates.lastIndex) return false
+                    audioFallbackIndex++
+                }
+                cdnFallbackIndex < videoCdnCandidates.lastIndex -> cdnFallbackIndex++
+                failedUrl != video && audioFallbackIndex < audioCdnCandidates.lastIndex -> audioFallbackIndex++
+                else -> return false
+            }
+            val videoUrl = videoCdnCandidates[cdnFallbackIndex]
+            val audioUrl = audioCdnCandidates.getOrNull(audioFallbackIndex)
             val position = player.currentPosition
-            logger.info { "CDN fallback #$nextIndex" }
             _uiState.update { it.copy(isBuffering = true) }
             player.playUrl(videoUrl, audioUrl)
             player.prepare()

@@ -1494,6 +1494,49 @@ class PlayerViewModelTest {
         }
 
     @Test
+    fun `audio backup is attempted once after single video source failure`() =
+        runPlayerTest {
+            setVideoPlayer(mockPlayer)
+            every { Prefs.autoSelectCdn } returns true
+            every { mockPlayer.currentPosition } returns 1234L
+            setCdnCandidates(listOf("video"), listOf("audio", "backup"))
+            val listener = getVideoPlayerListener()
+            repeat(2) { listener.onError(RuntimeException("source error")) }
+            verify(exactly = 1) { mockPlayer.playUrl("video", "backup") }
+            verify { mockPlayer.seekTo(1234L) }
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+        }
+
+    @Test
+    fun `late manual quality probe cannot replace another episode or its backups`() =
+        runPlayerTest {
+            val release = CompletableDeferred<Unit>()
+            val stale = dashVideo(64, 7, "avc1.640028", width = 1280).copy(backUrl = listOf("old"))
+            setVideoPlayer(mockPlayer)
+            setPlayData(PlayData(listOf(stale), emptyList()))
+            updateUiState {
+                it.copy(aid = 10, cid = 111, mediaProfileState = it.mediaProfileState.copy(qualityId = 80))
+            }
+            every { Prefs.autoSelectCdn } returns true
+            coEvery { cdnSelector.rank(any()) } coAnswers {
+                withContext(NonCancellable) { release.await() }
+                listOf("old", stale.baseUrl)
+            }
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } returns retryPlayData()
+            viewModel.updateMediaProfile(MediaProfileSettingAction.SetQuality(64))
+            runCurrent()
+            coVerify { cdnSelector.rank(any()) }
+            viewModel.playNewVideo(VideoListItem(10, 222, title = "B"))
+            awaitResourceLoad()
+            release.complete(Unit)
+            runCurrent()
+            assertThat(viewModel.uiState.value.videoWidth).isEqualTo(1920)
+            getVideoPlayerListener().onError(RuntimeException("no more"))
+            assertThat(viewModel.uiState.value.playerState).isInstanceOf(PlayerState.Error::class.java)
+            verify(exactly = 0) { mockPlayer.playUrl("old", any()) }
+        }
+
+    @Test
     fun `onError sets error when no remaining CDN candidate`() =
         runPlayerTest {
             setVideoPlayer(mockPlayer)
