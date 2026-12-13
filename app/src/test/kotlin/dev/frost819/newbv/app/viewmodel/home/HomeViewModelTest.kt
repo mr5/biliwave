@@ -62,6 +62,7 @@ class HomeViewModelTest {
 
     private lateinit var recommendRepo: RecommendVideoRepository
     private lateinit var userRepo: UserRepository
+    private lateinit var account: MutableStateFlow<AccountUiState>
     private lateinit var accountRepo: AccountRepositoryImpl
     private lateinit var viewModel: HomeViewModel
 
@@ -123,7 +124,8 @@ class HomeViewModelTest {
         recommendRepo = mockk()
         userRepo = mockk()
         accountRepo = mockk()
-        every { accountRepo.uiState } returns MutableStateFlow(AccountUiState())
+        account = MutableStateFlow(AccountUiState())
+        every { accountRepo.uiState } returns account
 
         coEvery { recommendRepo.getRecommendVideos(any(), any()) } returns
             RecommendData(
@@ -153,6 +155,34 @@ class HomeViewModelTest {
         Dispatchers.resetMain()
     }
 
+    @Test
+    fun `startup loads current account once and logout drops a late recommendation`() =
+        runTest(testDispatcher) {
+            account.value = AccountUiState(isLogin = true, uid = 1L)
+            val pending = CompletableDeferred<RecommendData>()
+            coEvery { recommendRepo.getRecommendVideos(any(), any()) } coAnswers {
+                withContext(NonCancellable) { pending.await() }
+            }
+            viewModel = createViewModel()
+            runCurrent()
+            assertThat(viewModel.uiState.value.currentUid).isEqualTo(1L)
+            coVerify(exactly = 1) { recommendRepo.getPopularVideos(any(), any(), any()) }
+            coVerify(exactly = 1) { userRepo.getDynamicVideos(any(), any(), any(), any()) }
+            coEvery { recommendRepo.getRecommendVideos(any(), any()) } returns
+                RecommendData(emptyList(), RecommendPage())
+            account.value = AccountUiState()
+            runCurrent()
+            assertThat(viewModel.uiState.value.currentUid).isEqualTo(0L)
+            assertThat(viewModel.uiState.value.dynamicItems).isEmpty()
+            account.value = AccountUiState(isLogin = true, uid = 2L)
+            runCurrent()
+            pending.complete(RecommendData(listOf(fakeUgcItem(99)), RecommendPage()))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.currentUid).isEqualTo(2L)
+            assertThat(viewModel.uiState.value.recommendItems).isEmpty()
+            coVerify(exactly = 3) { recommendRepo.getPopularVideos(any(), any(), any()) }
+        }
+
     private fun updatedAuthor(
         mid: Long,
         updated: Boolean = true,
@@ -180,7 +210,7 @@ class HomeViewModelTest {
                             updatedAuthor(9, name = ""),
                         ),
                 )
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
             assertThat(
                 viewModel.uiState.value.dynamicUpdatedAuthors
@@ -213,7 +243,7 @@ class HomeViewModelTest {
             advanceUntilIdle()
             coEvery { userRepo.getDynamicVideos(1, any(), any(), any()) } returns
                 DynamicVideoData(listOf(fakeDynamicVideo(10)), true, "video-next", "video-base", authorsError = true)
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.dynamicAuthorsError).isTrue()
             assertThat(viewModel.uiState.value.dynamicError).isFalse()
@@ -249,7 +279,7 @@ class HomeViewModelTest {
             advanceUntilIdle()
             coEvery { userRepo.getDynamicVideos(any(), any(), any(), any()) } returns
                 DynamicVideoData(listOf(fakeDynamicVideo(10)), false, "", "", updatedAuthors = listOf(updatedAuthor(8)))
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
             coEvery { userRepo.getDynamicVideos(any(), any(), any(), any()) } returns
                 DynamicVideoData(emptyList(), false, "", "", updatedAuthors = listOf(updatedAuthor(8, false)))
@@ -265,7 +295,7 @@ class HomeViewModelTest {
         runTest(testDispatcher) {
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
             val pending = CompletableDeferred<DynamicVideoData>()
             coEvery { userRepo.getDynamicVideos(1, "", "", any()) } coAnswers
@@ -273,7 +303,7 @@ class HomeViewModelTest {
             viewModel.retryDynamicAuthors()
             runCurrent()
             assertThat(viewModel.uiState.value.dynamicAuthorsLoading).isTrue()
-            viewModel.updateLoginState(false)
+            account.value = AccountUiState()
             pending.complete(DynamicVideoData(emptyList(), false, "", "", updatedAuthors = listOf(updatedAuthor(77))))
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.isLogin).isFalse()
@@ -287,7 +317,7 @@ class HomeViewModelTest {
         runTest(testDispatcher) {
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
             val pending = CompletableDeferred<DynamicVideoData>()
             coEvery { userRepo.getDynamicVideos(1, "", "", any()) } coAnswers
@@ -483,7 +513,7 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `updateLoginState to true triggers dynamic load`() =
+    fun `login triggers dynamic load`() =
         runTest(testDispatcher) {
             viewModel = createViewModel()
             advanceUntilIdle()
@@ -496,7 +526,7 @@ class HomeViewModelTest {
                     updateBaseline = "baseline",
                 )
 
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -505,14 +535,14 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `updateLoginState to false clears dynamics`() =
+    fun `logout clears dynamics`() =
         runTest(testDispatcher) {
             viewModel = createViewModel()
             advanceUntilIdle()
 
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
-            viewModel.updateLoginState(false)
+            account.value = AccountUiState()
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -575,7 +605,7 @@ class HomeViewModelTest {
                     updateBaseline = "baseline",
                 )
 
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -593,7 +623,7 @@ class HomeViewModelTest {
 
             coEvery { userRepo.getDynamicVideos(any(), any(), any(), any()) } throws RuntimeException("network error")
 
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -615,7 +645,7 @@ class HomeViewModelTest {
                     updateBaseline = "baseline",
                 )
 
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             assertThat(viewModel.uiState.value.dynamicItems).hasSize(1)
@@ -753,7 +783,7 @@ class HomeViewModelTest {
                     historyOffset = "o",
                     updateBaseline = "b",
                 )
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             coEvery { userRepo.getDynamicVideos(any(), any(), any(), any()) } returns
@@ -786,7 +816,7 @@ class HomeViewModelTest {
                     historyOffset = "offset1",
                     updateBaseline = "baseline1",
                 )
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             assertThat(viewModel.uiState.value.dynamicItems).hasSize(1)
@@ -810,7 +840,7 @@ class HomeViewModelTest {
         }
 
     @Test
-    fun `updateLoginState to true with existing dynamics does not duplicate load`() =
+    fun `login with existing dynamics does not duplicate load`() =
         runTest(testDispatcher) {
             viewModel = createViewModel()
             advanceUntilIdle()
@@ -822,12 +852,12 @@ class HomeViewModelTest {
                     historyOffset = "offset",
                     updateBaseline = "baseline",
                 )
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             assertThat(viewModel.uiState.value.dynamicItems).hasSize(1)
 
-            viewModel.updateLoginState(true)
+            account.value = AccountUiState(isLogin = true, uid = 1L)
             advanceUntilIdle()
 
             assertThat(viewModel.uiState.value.dynamicItems).hasSize(1)

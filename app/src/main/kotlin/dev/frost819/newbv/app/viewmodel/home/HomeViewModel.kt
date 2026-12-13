@@ -106,23 +106,38 @@ class HomeViewModel
         private var dynamicJob: Deferred<Boolean>? = null
 
         init {
-            _uiState.update { it.copy(isLogin = Prefs.isLogin) }
-            loadRecommend()
-            loadPopular()
-            if (Prefs.isLogin) loadDynamic()
-
+            val account = accountRepository.uiState
+            val initial = account.value
+            loadAccount(if (initial.isLogin) initial.uid else 0L)
             viewModelScope.launch {
-                accountRepository.uiState
-                    .map { it.uid to it.isLogin }
+                account
+                    .map { if (it.isLogin) it.uid else 0L }
                     .distinctUntilChanged()
-                    .collect { (uid, isLogin) ->
-                        if (isLogin != _uiState.value.isLogin) {
-                            updateLoginState(isLogin)
-                        } else if (isLogin && uid != 0L && uid != _uiState.value.currentUid) {
-                            onUserSwitched(uid)
-                        }
+                    .collect { uid ->
+                        if (uid != _uiState.value.currentUid) loadAccount(uid)
                     }
             }
+        }
+
+        private fun loadAccount(uid: Long) {
+            recommendGeneration++
+            popularGeneration++
+            dynamicGeneration++
+            dynamicAuthorsGeneration++
+            recommendJob?.cancel()
+            popularJob?.cancel()
+            dynamicJob?.cancel()
+            dynamicAuthorsJob?.cancel()
+            recommendNextPage = RecommendPage()
+            popularNextPage = PopularVideoPage()
+            dynamicCurrentPage = 0
+            dynamicHistoryOffset = null
+            dynamicUpdateBaseline = null
+            _uiState.value =
+                HomeUiState(currentUid = uid, isLogin = uid > 0L, popularSource = _uiState.value.popularSource)
+            loadRecommend()
+            loadPopular()
+            if (uid > 0L) loadDynamic()
         }
 
         /** 加载推荐，空首屏最多补齐三页；部分失败继续展示已经获取的内容。 */
@@ -513,56 +528,5 @@ class HomeViewModel
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Popular -> loadPopular()
                 dev.frost819.newbv.data.datastore.HomeTopNavItem.Dynamics -> loadDynamic()
             }
-        }
-
-        /**
-         * 更新登录状态（登录/登出时调用）。
-         */
-        fun updateLoginState(isLogin: Boolean) {
-            _uiState.update { it.copy(isLogin = isLogin) }
-            if (isLogin) {
-                if (_uiState.value.dynamicItems.isEmpty()) loadDynamic()
-            } else {
-                dynamicGeneration++
-                dynamicAuthorsGeneration++
-                dynamicAuthorsJob?.cancel()
-                dynamicJob?.cancel()
-                dynamicCurrentPage = 0
-                dynamicHistoryOffset = null
-                dynamicUpdateBaseline = null
-                _uiState.update {
-                    it.copy(
-                        dynamicItems = emptyList(),
-                        dynamicUpdatedAuthors = emptyList(),
-                        dynamicAuthorsLoading = false,
-                        dynamicAuthorsError = false,
-                        dynamicHasMore = true,
-                        dynamicError = false,
-                        dynamicLoading = false,
-                        currentUid = 0L,
-                    )
-                }
-            }
-        }
-
-        /**
-         * 切换用户后刷新所有数据。
-         *
-         * 清空推荐/热门/动态列表并重新加载，确保展示新用户的个性化内容。
-         *
-         * @param uid 新用户 UID。
-         */
-        private fun onUserSwitched(uid: Long) {
-            _uiState.update {
-                it.copy(
-                    currentUid = uid,
-                    dynamicUpdatedAuthors = emptyList(),
-                    dynamicAuthorsLoading = false,
-                    dynamicAuthorsError = false,
-                )
-            }
-            refreshRecommend()
-            refreshPopular()
-            refreshDynamic()
         }
     }
