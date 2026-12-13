@@ -1,0 +1,96 @@
+name: Full QA
+on:
+  workflow_call:
+    inputs:
+      base:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Compare with a branch, tag or commit
+        type: string
+        default: main
+  schedule:
+    - cron: '33 20 * * 6'
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - name: Tests and changed-line coverage
+        env:
+          BASE: ${{ inputs.base || 'HEAD^' }}
+        run: |
+          if [[ "$BASE" == main ]]; then BASE=origin/main; fi
+          ./check coverage --base "$BASE"
+      - name: Retain coverage and sanitized test summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality
+          path: |
+            build/reports/jacoco/
+            build/reports/quality.md
+          retention-days: 7
+      - run: ./check lint
+      - run: ./check supply
+      - name: Detect obsolete Kotlin baseline entries in disposable CI checkout
+        run: |
+          ./gradlew --max-workers=3 detektBaseline ktlintGenerateBaseline
+          python3 .github/scripts/check_baselines.py --generated
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: standard
+            api: 36
+            arch: x86_64
+          - platform: legacy
+            api: 21
+            arch: x86
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - name: Allow the runner to use KVM
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: ${{ matrix.arch }}
+          target: default
+          disable-animations: true
+          emulator-port: 5554
+          emulator-options: -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -skin 1920x1080
+          script: ANDROID_SERIAL=emulator-5554 ./check smoke --platform ${{ matrix.platform }}
+
+  shrink:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        platform: [standard, legacy]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - run: ./check release --platform ${{ matrix.platform }}

@@ -1,6 +1,7 @@
 name: Pull request checks
-
-on: pull_request
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
 
 permissions:
   contents: read
@@ -12,44 +13,37 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 12
+    outputs:
+      dependencies: ${{ steps.changes.outputs.dependencies }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Reject new lint baseline entries
+      - uses: ./.github/actions/quick
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+      - id: changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 .github/scripts/check_baselines.py "$BASE_SHA"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-          log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
-      - name: Test and lint all modules
-        run: ./gradlew --no-daemon --no-parallel --max-workers=2 test ktlintCheck detekt
-      - name: Check UI and release tooling
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          python3 -m unittest discover -s .github/scripts -p 'test_*.py'
-          python3 -m unittest discover -s scripts -p 'test_audit_ui_components.py'
-          python3 scripts/audit_ui_components.py --check
-      - uses: pnpm/action-setup@v4
+          if ! git diff --quiet "$BASE" HEAD -- gradle buildSrc '*gradle.kts' config/release-licenses.json; then
+            echo 'dependencies=true' >> "$GITHUB_OUTPUT"
+          fi
+  supply:
+    needs: verify
+    if: needs.verify.outputs.dependencies == 'true' && !contains(github.event.pull_request.labels.*.name, 'full-qa')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          package_json_file: tools/remote-input-web/package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: tools/remote-input-web/.nvmrc
-      - name: Test and compare packaged web remote
-        working-directory: tools/remote-input-web
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm check
-          pnpm test
-          git diff --exit-code -- ../../app/src/main/assets/remote_input
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - run: ./check supply
+  qa:
+    if: contains(github.event.pull_request.labels.*.name, 'full-qa')
+    uses: ./.github/workflows/qa.yml
+    with:
+      base: ${{ github.event.pull_request.base.sha }}

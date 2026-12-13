@@ -1,0 +1,26 @@
+name: Source checks
+description: No Android SDK or Gradle needed
+inputs:
+  base:
+    description: Git commit before the change
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check changes and scan new commits
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+      run: |
+        ./check fast --base "$BASE"
+        python3 scripts/scan_secrets.py "$(git merge-base "$BASE" HEAD)..HEAD"
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      with:
+        package_json_file: tools/remote-input-web/package.json
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: tools/remote-input-web/pnpm-lock.yaml
+    - run: ./check web
+      shell: bash
