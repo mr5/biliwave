@@ -18,7 +18,15 @@
 3. 维护 `.github/release-notes/<tag>.md`，推送形如 `vX.Y.Z` 的标签。也可手动指定已有标签重试。CI 校验平台、附件名、签名、版本、兼容库、随包许可及字体资源，发布到当前仓库。已存在同名附件时只校验，不覆盖。
 4. 在未登录状态下确认最新稳定版、两个安装包、对应标签源码、许可和依赖下载链接均可访问。已有 Release 只会补附件，不会重写正文，需核对其源码链接。应用默认从 `https://api.github.com/repos/mr5/biliwave/releases/latest` 读取，无需内置令牌。私有仓库、草稿、预发布和仅上传的 Actions 产物不能提供公开更新。独立发行的分支请设置 `-PupdateRepository=owner/repo` 并使用自己的持续签名。
 
+## 流水线与附件
+
+同一个提交通过快速检查后，主版、兼容版在两台运行器分别构建未签名 APK，同时在第三台运行器检查数据升级。三者全部通过后，独立签名任务才在临时目录读取密钥并调用 SDK apksigner。只有发布任务可以写入 Release。中间未签名产物保留 1 天，签名产物保留 7 天。
+
+每次新发布包含两份 APK、两份 [CycloneDX 清单](SUPPLY_CHAIN.md) 和 `SHA256SUMS`。在下载目录运行 `sha256sum -c SHA256SUMS` 核对内容，使用 `gh attestation verify <文件> --repo mr5/biliwave` 核对构建来源。重试仅补传缺失文件，同名文件字节不同会停止，先核对实际发布内容与版本。
+
 ## 本地检查
+
+使用 `./check release` 可在没有正式密钥时检查未签名产物。以下签名检查只适用于已配置本地发布签名的环境。
 
 ```sh
 ./gradlew :app:assembleStandardRelease :app:assembleLegacyRelease

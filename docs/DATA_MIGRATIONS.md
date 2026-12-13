@@ -54,7 +54,7 @@ APK、Room、设置和配对格式独立版本化。发版或新增可缺省设�
 
 - `:data:testDebugUnitTest`：设置迁移、原有偏好回归、当前数据库基线与未知版本保护。
 - `:app:testStandardDebugUnitTest --tests '*RemotePairingStoreTest' --tests '*RemoteInputServerTest' --tests '*BackupRulesTest'`：配对持久化、授权服务及两代备份规则。
-- CI固定运行迁移、弹幕兼容、数据库、配对与备份检查后才构建发布包。
+- 发布时 `./check upgrade` 与两版未签名构建并行。只有迁移、弹幕兼容、数据库、配对与备份回归全部通过才允许签名和发布。
 - 真机覆盖升级必须保持包名与签名，不卸载、不清数据、不自动恢复默认；Debug并排安装使用独立设置和登录状态。
 
 实现依据：[DataStore原子更新](https://developer.android.com/topic/libraries/architecture/datastore)、[Room数据库迁移](https://developer.android.com/training/data-storage/room/migrating-db-versions)、[Android备份规则](https://developer.android.com/identity/data/autobackup)。

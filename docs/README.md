@@ -7,6 +7,7 @@
 | 想做什么 | 从这里开始 |
 | --- | --- |
 | 在本机构建、安装和测试 | [开发指南](DEVELOPMENT.md) · [贡献指南](../CONTRIBUTING.md) |
+| 本地门禁与 CI | [统一检查入口](DEVELOPMENT.md#统一检查入口) · [静态分析](STATIC_ANALYSIS.md) · [增量覆盖率](COVERAGE.md) · [依赖与 SBOM](SUPPLY_CHAIN.md) |
 | 修改接口或页面状态 | [数据流与接口](DEVELOPMENT.md#数据流与接口) · [测试边界](DEVELOPMENT.md#测试边界) |
 | 调整电视布局、图标或遥控器焦点 | [UI 组件规范](UI_COMPONENTS.md) · [品牌资源](BRANDING_RESOURCES.md) |
 | 修改手机遥控网页 | [网页源码与验证](../tools/remote-input-web/README.md) |

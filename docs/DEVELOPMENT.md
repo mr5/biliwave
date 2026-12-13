@@ -52,6 +52,38 @@ Windows 使用 `gradlew.bat`。首次构建需要联网下载 Gradle 和依赖�
 - 暂停、缓冲、跳转、续播和循环后，弹幕仍应与视频同步。验证跨段加载和切集清空。改动收编的引擎时遵循[上游同步约定](../danmaku-engine/README.md)。
 - 直播检查窗口过期恢复、弹幕认证失败、断线重连和同帧多包。认证成功后才发心跳，避免重连时反复请求令牌。记录系统版本、片源和复现步骤，分别核对 [Android 5](qa/2026-12-12-android5/README.md) 与 [Android 6](qa/2026-12-12-android6/README.md) 的兼容性。
 
+## 统一检查入口
+
+在根目录运行 `./check --help`。需要 Python 3.12+、JDK 17，手机网页使用 [Node 版本](../.nvmrc) 和 [pnpm 版本](../tools/remote-input-web/package.json)。Windows 可在 Git Bash 中运行。首次检出建议执行以下命令。
+
+```sh
+./check doctor
+./check install-hooks
+```
+
+| 命令 | 适用场景 |
+| --- | --- |
+| `./check fast` | 脚本、UI 组件、模块依赖和导入边界、基线、禁用用例及覆盖排除项 |
+| `./check push --base origin/main` | 按已提交的变更选择检查并扫描新增提交，替换为实际远端主分支 |
+| `./check web` | 手机网页类型、测试和打包资源一致性 |
+| `./check lint` | Kotlin 与 Android [静态分析](STATIC_ANALYSIS.md) |
+| `./check coverage --base main` | 两版 JVM 测试和[增量覆盖率](COVERAGE.md) |
+| `./check supply` | 两版[依赖许可与 SBOM](SUPPLY_CHAIN.md) |
+| `./check full` | 合并以上快速、网页、静态、覆盖和依赖检查，不触发设备或 APK 打包 |
+| `./check build` | 构建两版调试 APK，可加 `--platform standard` 或 `--platform legacy` |
+| `./check upgrade` | 设置、数据库、配对、备份及更新回归子集 |
+| `ANDROID_SERIAL=emulator-5554 ./check smoke --platform standard` | 已启动的模拟器上验证焦点、字幕与删除账号弹窗。Android 5 选择 `legacy` |
+| `./check mutation` | 在临时 HEAD 快照翻转迁移、账号和连播判断，验证相应用例确实捕获错误 |
+| `./check release` | 本机验证两版未签名 R8 构建及 SBOM，可加 `--platform legacy` 或 `--platform standard` |
+
+### 推送与 CI
+
+- Hook 只对当前仓库设置 `core.hooksPath`，保留已有自定义配置。若已使用其他钩子，由原有入口调用 `.githooks/pre-push` 并转交参数和标准输入。取消本次安装用 `git config --local --unset core.hooksPath`。
+- 推送需检出目标提交并保持工作区干净。已有分支与远端旧提交取共同祖先，新分支优先使用对应远端的 main，再回退本地 main。删除引用无需构建。快速检查和 Gitleaks 检查默认运行。纯文档跳过 Gradle，网页变更检查打包资源，Android 源码触发静态分析和两版 JVM 测试，构建配置变更还会核对依赖。
+- Linux x64 和 Apple Silicon 首次扫描下载固定版本 Gitleaks，校验后缓存在 Git 目录。其他平台预装 `gitleaks`。依赖完整时可设 `GRADLE_OFFLINE=1`。本地有明确增量覆盖例外时用 `COVERAGE_EXCEPTIONS` 指向[逐模块说明文件](COVERAGE.md)。
+- PR 默认扫描新提交、执行快速检查和手机网页测试。依赖变更追加两版清单。需要独立复核时添加 `full-qa` 标签，或手动触发 Full QA。每周日新加坡时间 04:33 计划执行两版覆盖率、静态检查、基线重生成对比、依赖审查、模拟器冒烟与未签名构建。PR 标签模式跳过 R8。报告保留 7 天。
+- 本地钩子可被绕过，远端发布始终单独执行[发布验证](RELEASING.md)。请勿在同一工作目录并发运行写入相同报告的 Gradle 命令。
+
 ## 按改动选择验证
 
 从最小相关检查开始。纯文档核对内容和链接，涉及共享逻辑时确认两种变体都能编译。除手机网页外，在仓库根目录运行下列命令。
@@ -71,10 +103,10 @@ Windows 使用 `gradlew.bat`。首次构建需要联网下载 Gradle 和依赖�
 
 ### 静态检查
 
-[ktlint 配置](../.editorconfig)管理格式与命名，[detekt 配置](../config/detekt.yml)在默认规则上检查代码质量。模块内的 `config/{ktlint,detekt}/baseline.xml` 只记录存量问题。修复后删除对应条目，避免为通过检查而扩大基线。调整规则时运行 `./gradlew ktlintCheck detekt`，核对 Android、JVM 和收编源码的报告。
+格式和命名由 [ktlint](../.editorconfig) 维护，复杂度和异常处理由 [detekt](../config/detekt.yml) 检查。新增警告、过期基线和专用命令见[静态分析](STATIC_ANALYSIS.md)。
 
 ### 测试边界
 
 - 公开行为覆盖正常和失败路径，测试相互独立。单元测试用虚构数据，隔离网络和持久化状态。协程测试控制调度器，持续任务用有界虚拟时间并在结束时取消。
 - 真实接口测试单独放在 `bili-api/src/integrationTest`。按 [local.properties.template](../local.properties.template) 在本机配置专用测试账号，确认用例副作用后用 `./gradlew :bili-api:integrationTest --tests '完整测试名'` 定向执行。默认测试和 CI 不使用真实账号。
-- 新增代码的覆盖率目标默认为 80%（含播放器、弹幕和 ViewModel），接口和字幕模块为 90%，数据层为 85%，UI 关键交互为 60%。低于目标时在 PR 说明原因。执行 `./gradlew jacocoAggregatedReport jacocoLegacyAggregatedReport` 自动运行对应单测并分别生成主版和兼容版报告，共享模块只运行一次。聚合报告排除了部分 UI 和平台实现，需单独说明插桩覆盖情况。覆盖率目标用于评审，CI 不自动判定达标。
+- 新增代码的行覆盖率按[模块目标](COVERAGE.md)检查。JVM 报告排除了部分 UI 和平台实现，关键交互需另附设备验收结果。
