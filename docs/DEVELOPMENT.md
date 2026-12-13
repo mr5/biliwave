@@ -77,4 +77,4 @@ Windows 使用 `gradlew.bat`。首次构建需要联网下载 Gradle 和依赖�
 
 - 公开行为覆盖正常和失败路径，测试相互独立。单元测试用虚构数据，隔离网络和持久化状态。协程测试控制调度器，持续任务用有界虚拟时间并在结束时取消。
 - 真实接口测试单独放在 `bili-api/src/integrationTest`。按 [local.properties.template](../local.properties.template) 在本机配置专用测试账号，确认用例副作用后用 `./gradlew :bili-api:integrationTest --tests '完整测试名'` 定向执行。默认测试和 CI 不使用真实账号。
-- 新增代码的覆盖率目标默认为 80%（含播放器、弹幕和 ViewModel），接口和字幕模块为 90%，数据层为 85%，UI 关键交互为 60%。低于目标时在 PR 说明原因。需要全量报告时执行 `./gradlew test jacocoAggregatedReport`。聚合报告排除了部分 UI 和平台实现，需单独说明插桩覆盖情况。覆盖率目标用于评审，CI 不自动判定达标。
+- 新增代码的覆盖率目标默认为 80%（含播放器、弹幕和 ViewModel），接口和字幕模块为 90%，数据层为 85%，UI 关键交互为 60%。低于目标时在 PR 说明原因。执行 `./gradlew jacocoAggregatedReport jacocoLegacyAggregatedReport` 自动运行对应单测并分别生成主版和兼容版报告，共享模块只运行一次。聚合报告排除了部分 UI 和平台实现，需单独说明插桩覆盖情况。覆盖率目标用于评审，CI 不自动判定达标。

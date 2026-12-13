@@ -12,6 +12,19 @@ plugins {
     alias(libs.plugins.detekt) apply false
 }
 
+apply(plugin = "jacoco")
+
+fun aggregateReport(name: String) = tasks.register<JacocoReport>(name) {
+    group = "verification"
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
+
+val standardCoverage = aggregateReport("jacocoAggregatedReport")
+val legacyCoverage = aggregateReport("jacocoLegacyAggregatedReport")
+
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "io.gitlab.arturbosch.detekt")
@@ -25,7 +38,7 @@ subprojects {
         baseline = file("config/detekt/baseline.xml")
     }
 
-    // JaCoCo：统一排除生成代码和纯数据类
+    // 模块报告与聚合报告沿用同一组平台实现和生成代码排除项。
     val jacocoExcludes = listOf(
         "**/http/entity/**",      // HTTP 响应实体类（纯数据持有，无业务逻辑）
         "**/http/Bili*HttpApi*.class", // HTTP API 客户端单例（需集成测试）
@@ -55,8 +68,6 @@ subprojects {
         "**/VideoShotImageCache*.class", // Android LruCache（需 Android 环境）
         "**/SpriteFrame*.class",  // VideoShotExtends 内部数据类
         "**/network/GithubApi*.class", // GitHub API 客户端单例（需集成测试）
-        "**/websocket/**",        // WebSocket 客户端（需集成测试）
-        "**/grpc/utils/**",       // gRPC 工具（需集成测试）
         "**/http/plugins/**",     // Ktor 插件（需集成测试）
         "**/com/tfowl/**",        // 第三方 Ktor 插件（需集成测试）
         "**/*_Hilt*.class",
@@ -79,160 +90,76 @@ subprojects {
         }
     }
 
-    // JVM 模块（bili-api, bili-subtitle）：配置 jacocoTestReport 排除项
-    plugins.withId("org.jetbrains.kotlin.jvm") {
-        tasks.named<JacocoReport>("jacocoTestReport") {
-            val compileKotlin = tasks.named("compileKotlin")
-            mustRunAfter(compileKotlin)
-            classDirectories.setFrom(
-                fileTree("${layout.buildDirectory.get().asFile}/classes/kotlin/main") {
-                    include("**/*.class")
-                    exclude(jacocoExcludes)
-                }
-            )
-        }
-    }
-
-    // 两个平台有同名实现，覆盖率报告只读取主版，避免重复类。
-    val debugVariant = if (name in setOf("app", "player")) "standardDebug" else "debug"
-    // Android library 模块：创建 jacocoTestReport task
-    plugins.withId("com.android.library") {
-        val createDebugJacocoReport by tasks.registering(JacocoReport::class) {
-            group = "verification"
-            description = "Generates JaCoCo coverage report for debug unit tests."
-            dependsOn("test${debugVariant.replaceFirstChar { it.uppercase() }}UnitTest")
-            sourceDirectories.setFrom(
-                files("src/main/kotlin", "src/main/java"),
-            )
-            classDirectories.setFrom(
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/built_in_kotlinc/$debugVariant") {
-                    include("**/*.class")
-                    exclude(jacocoExcludes)
-                },
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/javac/$debugVariant") {
-                    include("**/*.class")
-                    exclude(jacocoExcludes)
-                },
-            )
-            executionData.setFrom(
-                fileTree(layout.buildDirectory) {
-                    include("outputs/unit_test_code_coverage/**/*.exec")
-                    include("jacoco/*.exec")
-                }
-            )
-        }
-    }
-
-    // Android application 模块：创建 jacocoTestReport task
-    plugins.withId("com.android.application") {
-        val createDebugJacocoReport by tasks.registering(JacocoReport::class) {
-            group = "verification"
-            description = "Generates JaCoCo coverage report for debug unit tests."
-            dependsOn("test${debugVariant.replaceFirstChar { it.uppercase() }}UnitTest")
-            sourceDirectories.setFrom(
-                files("src/main/kotlin", "src/main/java"),
-            )
-            classDirectories.setFrom(
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/built_in_kotlinc/$debugVariant") {
-                    include("**/*.class")
-                    exclude(jacocoExcludes)
-                },
-                fileTree("${layout.buildDirectory.get().asFile}/intermediates/javac/$debugVariant") {
-                    include("**/*.class")
-                    exclude(jacocoExcludes)
-                },
-            )
-            executionData.setFrom(
-                fileTree(layout.buildDirectory) {
-                    include("outputs/unit_test_code_coverage/**/*.exec")
-                    include("jacoco/*.exec")
-                }
-            )
-        }
-    }
-}
-
-apply(plugin = "jacoco")
-
-// 聚合所有子模块的 JaCoCo 报告到根项目
-val jacocoAggregatedReport = tasks.register<JacocoReport>("jacocoAggregatedReport") {
-    group = "verification"
-    description = "Generates aggregated JaCoCo coverage report for all modules."
-
-    sourceDirectories.setFrom(files(subprojects.mapNotNull { sub ->
-        sub.extensions.findByType<org.gradle.api.plugins.JavaPluginExtension>()
-            ?.sourceSets?.findByName("main")?.allSource?.srcDirs
-    }))
-
-    // 从各模块 build 目录收集编译后的 class 文件
-    // JVM 模块: build/classes/kotlin/main
-    // Android 模块: build/intermediates/javac/debug + built_in_kotlinc
-    classDirectories.setFrom(
-        fileTree(rootDir) {
-            include("**/build/classes/kotlin/main/**/*.class")
-            subprojects.forEach { module ->
-                val variant = if (module.name in setOf("app", "player")) "standardDebug" else "debug"
-                include("${module.name}/build/intermediates/javac/$variant/**/*.class")
-                include("${module.name}/build/intermediates/built_in_kotlinc/$variant/**/*.class")
+    val module = this
+    fun bindCoverage(
+        reports: List<TaskProvider<JacocoReport>>,
+        testTask: String,
+        executionFile: String,
+        sources: List<String>,
+        classRoots: List<String>,
+    ) {
+        val classes = classRoots.map { root ->
+            module.fileTree(module.layout.buildDirectory.dir(root)) {
+                include("**/*.class")
+                exclude(jacocoExcludes)
             }
-            exclude("**/buildSrc/**")
-            exclude("**/bv/**")
-            exclude("**/bili-api-grpc/**")
-            exclude("**/http/entity/**")
-            exclude("**/http/Bili*HttpApi*.class")
-            exclude("**/http/BiliHttpApiKt*.class")
-            exclude("**/ApiSignKt\$encApiSign*.class")
-            exclude("**/ApiSignKt\$injectCookies*.class")
-            exclude("**/db/entity/**")
-            exclude("**/di/**")
-            exclude("**/theme/**")
-            exclude("**/navigation/**")
-            exclude("**/impl/exo/**")
-            exclude("**/BvVideoPlayer*.class")
-            exclude("**/OkHttpUtil*.class")
-            exclude("**/ui/screen/**")
-            exclude("**/ui/component/**")
-            exclude("**/BVApplication*.class")
-            exclude("**/MainActivity*.class")
-            exclude("**/ComposableSingletons*.class")
-            exclude("**/BuildConfig*.class")
-            exclude("**/CodecUtil*.class")
-            exclude("**/CodecInfoData*.class")
-            exclude("**/CodecType*.class")
-            exclude("**/CodecMedia*.class")
-            exclude("**/CodecMode*.class")
-            exclude("**/SupportedFrameRate*.class")
-            exclude("**/VideoShotExtends*.class")
-            exclude("**/VideoShotImageCache*.class")
-            exclude("**/SpriteFrame*.class")
-            exclude("**/network/GithubApi*.class")
-            exclude("**/websocket/**")
-            exclude("**/grpc/utils/**")
-            exclude("**/http/plugins/**")
-            exclude("**/com/tfowl/**")
-            exclude("**/*_Hilt*.class")
-            exclude("**/Hilt_*.class")
-            exclude("**/Dagger*.class")
-            exclude("**/*_Factory.class")
-            exclude("**/*_MembersInjector.class")
-            exclude("**/*_Generated*.class")
-            exclude("**/dagger/**")
-            exclude("**/hilt_aggregated_deps/**")
-            exclude("**/bilibili/**")
         }
-    )
-
-    executionData.setFrom(fileTree(rootDir) {
-        include("**/build/jacoco/*.exec")
-        include("**/build/outputs/unit_test_code_coverage/**/*.exec")
-        include("**/build/outputs/code_coverage/**/*.ec")
-    })
-}
-
-// 确保聚合报告在所有测试任务完成后运行
-subprojects {
-    tasks.matching { it.name in listOf("test", "testDebugUnitTest", "testStandardDebugUnitTest") }
-        .configureEach {
-            jacocoAggregatedReport.get().mustRunAfter(this)
+        val sourceRoots = sources.flatMap { source ->
+            listOf(module.file("src/$source/kotlin"), module.file("src/$source/java"))
         }
+        val execution = module.layout.buildDirectory.file(executionFile)
+        reports.forEach { report ->
+            report.configure {
+                dependsOn("${module.path}:$testTask")
+                sourceDirectories.from(sourceRoots)
+                classDirectories.from(classes)
+                executionData.from(execution)
+            }
+        }
+    }
+
+    plugins.withId("org.jetbrains.kotlin.jvm") {
+        if (module.name != "bili-api-grpc") {
+            val report = tasks.named<JacocoReport>("jacocoTestReport")
+            report.configure {
+                classDirectories.setFrom(emptyList<Any>())
+                sourceDirectories.setFrom(emptyList<Any>())
+                executionData.setFrom(emptyList<Any>())
+            }
+            bindCoverage(
+                listOf(report, standardCoverage, legacyCoverage),
+                "test",
+                "jacoco/test.exec",
+                listOf("main"),
+                listOf("classes/kotlin/main", "classes/java/main"),
+            )
+        }
+    }
+
+    fun androidCoverage(flavor: String, vararg aggregates: TaskProvider<JacocoReport>) {
+        val variant = if (flavor.isEmpty()) "debug" else "${flavor}Debug"
+        val capitalized = variant.replaceFirstChar { it.uppercase() }
+        val test = "test${capitalized}UnitTest"
+        val taskName = if (flavor == "legacy") "createLegacyDebugJacocoReport" else "createDebugJacocoReport"
+        val report = module.tasks.register<JacocoReport>(taskName) { group = "verification" }
+        bindCoverage(
+            listOf(report, *aggregates),
+            test,
+            "outputs/unit_test_code_coverage/${variant}UnitTest/$test.exec",
+            listOf("main", "debug", flavor, variant).filter(String::isNotEmpty).distinct(),
+            listOf("intermediates/built_in_kotlinc/$variant", "intermediates/javac/$variant"),
+        )
+    }
+
+    fun registerAndroidReports() {
+        if (module.name in setOf("app", "player")) {
+            androidCoverage("standard", standardCoverage)
+            androidCoverage("legacy", legacyCoverage)
+        } else {
+            androidCoverage("", standardCoverage, legacyCoverage)
+        }
+    }
+
+    plugins.withId("com.android.library") { registerAndroidReports() }
+    plugins.withId("com.android.application") { registerAndroidReports() }
 }

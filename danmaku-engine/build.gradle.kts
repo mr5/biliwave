@@ -48,3 +48,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation(libs.truth)
 }
+
+// Robolectric 的沙箱类没有 CodeSource，默认会漏掉引擎测试的执行数据。
+tasks.withType<Test>().configureEach {
+    configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
