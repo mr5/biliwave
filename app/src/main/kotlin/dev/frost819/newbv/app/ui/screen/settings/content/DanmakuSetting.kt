@@ -12,8 +12,8 @@ import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
 import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.SettingsOptionsDialog
-import dev.frost819.newbv.app.ui.component.settings.ValueDialog
 import dev.frost819.newbv.app.ui.component.settings.ValueScale
+import dev.frost819.newbv.app.ui.component.settings.ValueSettingItem
 import dev.frost819.newbv.data.datastore.DanmakuPreferences
 import dev.frost819.newbv.data.datastore.DanmakuType
 import dev.frost819.newbv.data.datastore.Prefs
@@ -32,7 +32,6 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
     var speed by remember { mutableFloatStateOf(DanmakuPreferences.speed(Prefs.defaultDanmakuSpeedFactor)) }
     var types by remember { mutableStateOf(DanmakuPreferences.types(Prefs.defaultDanmakuTypes)) }
     var showFonts by remember { mutableStateOf(false) }
-    var adjustment by remember { mutableStateOf<DanmakuAdjustment?>(null) }
     val fontNames = listOf("极大", "大", "默认", "小", "极小")
     val fontTick = ValueScale.Font.tick(scale)
     val fontIndex = DanmakuPreferences.fontScales.indexOfFirst { ValueScale.Font.tick(it) == fontTick }
@@ -75,17 +74,15 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
             supportText = fontNames.getOrNull(fontIndex) ?: "自定义 · ${ValueScale.Font.label(scale)}",
             onClick = { showFonts = true },
         )
-        SettingListItem(
-            title = "弹幕不透明度",
-            supportText = ValueScale.Opacity.label(opacity),
-            onClick = { adjustment = DanmakuAdjustment.Opacity },
-        )
+        ValueSettingItem("弹幕不透明度", ValueScale.Opacity, opacity) { next ->
+            opacity = DanmakuPreferences.opacity(next)
+            Prefs.defaultDanmakuOpacity = opacity
+        }
         SettingSectionTitle("屏蔽")
-        SettingListItem(
-            title = "显示范围",
-            supportText = "滚动弹幕 · 顶部 ${ValueScale.Area.label(area)}",
-            onClick = { adjustment = DanmakuAdjustment.Area },
-        )
+        ValueSettingItem("显示范围", ValueScale.Area, area, "滚动弹幕 · 从顶部显示") { next ->
+            area = DanmakuPreferences.area(next)
+            Prefs.defaultDanmakuArea = area
+        }
         SettingSwitchListItem(
             title = "屏蔽顶部固定弹幕",
             supportText = "",
@@ -115,16 +112,14 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
             checked = DanmakuType.Rolling !in types,
             onCheckedChange = { changeType(DanmakuType.Rolling, it) },
         )
-        SettingListItem(
-            title = "大小精调",
-            supportText = ValueScale.Font.label(scale),
-            onClick = { adjustment = DanmakuAdjustment.Scale },
-        )
-        SettingListItem(
-            title = "弹幕滚动速度",
-            supportText = ValueScale.Speed.label(speed),
-            onClick = { adjustment = DanmakuAdjustment.Speed },
-        )
+        ValueSettingItem("大小精调", ValueScale.Font, scale) { next ->
+            scale = DanmakuPreferences.scale(next)
+            Prefs.defaultDanmakuScale = scale
+        }
+        ValueSettingItem("弹幕滚动速度", ValueScale.Speed, speed) { next ->
+            speed = DanmakuPreferences.speed(next)
+            Prefs.defaultDanmakuSpeedFactor = speed
+        }
     }
     if (showFonts) {
         SettingsOptionsDialog(
@@ -145,43 +140,4 @@ fun DanmakuSetting(modifier: Modifier = Modifier) {
             }
         }
     }
-    adjustment?.let { target ->
-        val value =
-            when (target) {
-                DanmakuAdjustment.Opacity -> opacity
-                DanmakuAdjustment.Area -> area
-                DanmakuAdjustment.Scale -> scale
-                DanmakuAdjustment.Speed -> speed
-            }
-        ValueDialog(target.title, target.scale, value, onDismiss = { adjustment = null }) { next ->
-            when (target) {
-                DanmakuAdjustment.Opacity -> {
-                    opacity = DanmakuPreferences.opacity(next)
-                    Prefs.defaultDanmakuOpacity = opacity
-                }
-                DanmakuAdjustment.Area -> {
-                    area = DanmakuPreferences.area(next)
-                    Prefs.defaultDanmakuArea = area
-                }
-                DanmakuAdjustment.Scale -> {
-                    scale = DanmakuPreferences.scale(next)
-                    Prefs.defaultDanmakuScale = scale
-                }
-                DanmakuAdjustment.Speed -> {
-                    speed = DanmakuPreferences.speed(next)
-                    Prefs.defaultDanmakuSpeedFactor = speed
-                }
-            }
-        }
-    }
-}
-
-private enum class DanmakuAdjustment(
-    val title: String,
-    val scale: ValueScale,
-) {
-    Opacity("弹幕不透明度", ValueScale.Opacity),
-    Area("显示范围", ValueScale.Area),
-    Scale("大小精调", ValueScale.Font),
-    Speed("弹幕滚动速度", ValueScale.Speed),
 }

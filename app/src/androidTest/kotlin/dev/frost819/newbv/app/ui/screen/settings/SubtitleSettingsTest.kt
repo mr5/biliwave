@@ -139,14 +139,15 @@ class SubtitleSettingsTest {
     fun sizeAdjustmentPersistsAndPageBottomCanReturnWithoutLosingItsCategory() {
         openSubtitleSettings()
         press("自动加载视频字幕", Key.DirectionDown, 4)
-        awaitFocus("字幕大小")
-        press("字幕大小", Key.DirectionCenter)
+        awaitFocus("大小")
+        press("大小", Key.DirectionCenter)
         val editor = hasTestTag("value_editor") and isFocused()
         rule.waitUntil(5_000) { rule.onAllNodes(editor).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(editor and hasText("24sp")).performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNode(editor and hasText("24sp")).performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.onNode(editor and hasText("23sp")).performKeyInput { repeat(2) { pressKey(Key.DirectionRight) } }
         rule.onNode(editor and hasText("25sp")).performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocus("字幕大小")
-        press("字幕大小", Key.DirectionDown, 3)
+        awaitFocus("大小")
+        press("大小", Key.DirectionDown, 3)
         rule.onNodeWithTag("subtitle_preview").assertIsFocused().assertIsDisplayed()
         assertThat(previewLayout().layoutInput.style.fontSize).isEqualTo(25.sp)
         assertThat(previewLayout().layoutInput.style.fontWeight).isEqualTo(FontWeight.Normal)
@@ -159,32 +160,32 @@ class SubtitleSettingsTest {
     fun selectingOutlinePersistsAndReturnsToItsRowWhilePreviewAndOriginalOpacityRemainReachable() {
         openSubtitleSettings()
         press("自动加载视频字幕", Key.DirectionDown, 2)
-        awaitFocus("字幕样式")
-        press("字幕样式", Key.DirectionCenter)
+        awaitFocus("样式")
+        press("样式", Key.DirectionCenter)
         awaitFocus("黑底白字")
         press("黑底白字", Key.DirectionDown)
         awaitFocus("边框文字")
         press("边框文字", Key.DirectionCenter)
-        awaitFocus("字幕样式")
+        awaitFocus("样式")
         preferences.assertStored(stringPreferencesKey("subtitle_style"), "outline")
         rule.runOnIdle { assertThat(Prefs.defaultSubtitleStyle).isEqualTo(SubtitleStyle.Outline) }
-        press("字幕样式", Key.DirectionDown, 5)
+        press("样式", Key.DirectionDown, 5)
         rule.onNodeWithTag("subtitle_preview").assertIsFocused().assertIsDisplayed()
         assertThat(previewLayout().layoutInput.style.fontSize).isEqualTo(24.sp)
         rule.onNodeWithTag("subtitle_preview").performKeyInput { repeat(2) { pressKey(Key.DirectionUp) } }
-        awaitFocus("字幕背景不透明度")
-        press("字幕背景不透明度", Key.DirectionCenter)
+        awaitFocus("不透明度")
+        press("不透明度", Key.DirectionCenter)
         awaitFocus("40%")
         press("40%", Key.DirectionRight)
         pressBack()
-        awaitFocus("字幕背景不透明度")
-        press("字幕背景不透明度", Key.DirectionUp, 3)
-        awaitFocus("字幕样式")
-        press("字幕样式", Key.DirectionCenter)
+        awaitFocus("不透明度")
+        press("不透明度", Key.DirectionUp, 3)
+        awaitFocus("样式")
+        press("样式", Key.DirectionCenter)
         awaitFocus("边框文字")
         press("边框文字", Key.DirectionUp)
         press("黑底白字", Key.DirectionCenter)
-        awaitFocus("字幕样式")
+        awaitFocus("样式")
         preferences.assertStored(stringPreferencesKey("subtitle_style"), "black_white")
         preferences.assertStored(
             androidx.datastore.preferences.core

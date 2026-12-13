@@ -59,9 +59,9 @@ class SubtitleMenuTest {
             }
         }
         rule.waitUntil(5_000) {
-            rule.onAllNodes(hasText("字幕轨道") and isFocused()).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasText("轨道") and isFocused()).fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("字幕轨道").performKeyInput { repeat(2) { pressKey(Key.DirectionDown) } }
+        rule.onNodeWithText("轨道").performKeyInput { repeat(2) { pressKey(Key.DirectionDown) } }
         rule
             .onNodeWithText("粗体")
             .assertIsFocused()
@@ -82,7 +82,7 @@ class SubtitleMenuTest {
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionUp) }
         rule
-            .onNodeWithText("字幕背景不透明度")
+            .onNodeWithText("不透明度")
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionUp) }
         rule
@@ -90,7 +90,7 @@ class SubtitleMenuTest {
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionUp) }
         rule.onNodeWithText("粗体").performKeyInput { repeat(2) { pressKey(Key.DirectionUp) } }
-        rule.onNodeWithText("字幕轨道").assertIsFocused()
+        rule.onNodeWithText("轨道").assertIsFocused()
         rule.runOnIdle { assertThat(changes).containsExactly(true, false).inOrder() }
     }
 
@@ -122,8 +122,8 @@ class SubtitleMenuTest {
                 )
             }
         }
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText("字幕轨道") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("字幕轨道").performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("轨道") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("轨道").performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithText("样式").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("黑底白字") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasText("黑底白字") and isFocused()).assertIsSelected().performKeyInput { pressKey(Key.DirectionDown) }

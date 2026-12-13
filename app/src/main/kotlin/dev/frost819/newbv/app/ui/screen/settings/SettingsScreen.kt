@@ -126,7 +126,7 @@ internal fun SettingsBrowser(
     SettingsPage(
         title = category?.displayName ?: "设置",
         modifier =
-            modifier.onPreviewKeyEvent {
+            modifier.onKeyEvent {
                 if (!side && category != null && it.key == Key.DirectionLeft) {
                     if (it.type == KeyEventType.KeyDown) selectedPage = null
                     true

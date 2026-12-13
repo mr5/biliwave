@@ -12,6 +12,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,8 +29,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.tv.material3.MaterialTheme
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.ui.component.TvIcons
-import dev.frost819.newbv.app.ui.component.settings.ValueEditor
 import dev.frost819.newbv.app.ui.component.settings.ValueScale
+import dev.frost819.newbv.app.ui.component.settings.ValueSettingItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -98,14 +101,15 @@ class MenuRemoteFocusTest {
     @Test
     fun numericEditorHandlesKeysTouchAndConfirmationWithoutExtraChanges() {
         var value by mutableStateOf(0.70f)
-        var confirmed = 0
         composeRule.setContent {
             MaterialTheme {
-                ValueEditor(ValueScale.Opacity, value, { value = it }, { confirmed++ })
+                ValueSettingItem("不透明度", ValueScale.Opacity, value) { value = it }
             }
         }
+        val row = composeRule.onNodeWithText("不透明度")
+        row.requestFocus()
+        row.performKeyInput { pressKey(Key.DirectionCenter) }
         val editor = composeRule.onNodeWithTag("value_editor")
-        editor.requestFocus()
         editor.performKeyInput { repeat(3) { pressKey(Key.DirectionRight) } }
         composeRule.runOnIdle { assertEquals(0.73f, value) }
         editor.performKeyInput { repeat(3) { pressKey(Key.DirectionLeft) } }
@@ -114,9 +118,46 @@ class MenuRemoteFocusTest {
         composeRule.runOnIdle { assertEquals(0.69f, value) }
         composeRule.onNodeWithContentDescription("增大").performTouchInput { click() }
         editor.performKeyInput { pressKey(Key.DirectionCenter) }
+        editor.assertDoesNotExist()
+        row.assertIsFocused()
+        composeRule.runOnIdle { assertEquals(0.70f, value) }
+    }
+
+    @Test
+    fun numericEditorDisablesOnlyTheBlockedDirectionAndKeepsFocus() {
+        var value by mutableStateOf(8f)
+        val changes = mutableListOf<Float>()
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(206.dp)) {
+                    ValueSettingItem("大小", ValueScale.SubtitleSize, value) {
+                        value = it
+                        changes += it
+                    }
+                }
+            }
+        }
+        val editor = composeRule.onNodeWithTag("value_editor")
+        val minus = composeRule.onNodeWithContentDescription("减小")
+        val plus = composeRule.onNodeWithContentDescription("增大")
+        val row = composeRule.onNodeWithText("大小")
+        row.requestFocus()
+        row.performKeyInput { pressKey(Key.DirectionCenter) }
+        minus.assertIsNotEnabled().performTouchInput { click() }
+        editor.performKeyInput { pressKey(Key.DirectionLeft) }
+        plus.assertIsEnabled().performTouchInput { click() }
+        minus.assertIsEnabled()
         composeRule.runOnIdle {
-            assertEquals(0.70f, value)
-            assertEquals(1, confirmed)
+            assertThat(changes).containsExactly(9f)
+            value = 48f
+        }
+        plus.assertIsNotEnabled().performTouchInput { click() }
+        editor.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        minus.assertIsEnabled().performTouchInput { click() }
+        plus.assertIsEnabled()
+        editor.assertIsFocused()
+        composeRule.runOnIdle {
+            assertThat(changes).containsExactly(9f, 47f).inOrder()
         }
     }
 

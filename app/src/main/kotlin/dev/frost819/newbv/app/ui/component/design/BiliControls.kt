@@ -258,15 +258,19 @@ fun BiliSuggestionChip(
     BiliButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
 }
 
-/** 圆形图标操作，与文字按钮使用相同反色、禁用和按键规则。 */
+/** 圆形图标操作。紧凑模式用于行内触控，继承所在行的焦点反色。 */
 @Composable
 fun BiliIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
+    compact: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val size = if (compact) BiliWaveDesign.ControlHeight / 2 else BiliWaveDesign.IconControlSize
+    val inset = if (compact) 1.dp else 10.dp
+    val color = LocalContentColor.current
     val click = { if (enabled) onClick() }
     val longClick: (() -> Unit)? = onLongClick?.let { action -> { if (enabled) action() } }
     Surface(
@@ -275,15 +279,25 @@ fun BiliIconButton(
         enabled = enabled,
         modifier =
             modifier
-                .sizeIn(minWidth = BiliWaveDesign.IconControlSize, minHeight = BiliWaveDesign.IconControlSize)
-                .size(BiliWaveDesign.IconControlSize)
+                .sizeIn(minWidth = size, minHeight = size)
+                .size(size)
                 .semantics { role = Role.Button }
                 .touchClickable(click, longClick),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-        colors = BiliControlDefaults.colors(),
+        colors =
+            if (compact) {
+                ClickableSurfaceDefaults.colors(
+                    containerColor = color.copy(alpha = 0.10f),
+                    contentColor = color,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = color.copy(alpha = BiliWaveDesign.DisabledAlpha),
+                )
+            } else {
+                BiliControlDefaults.colors()
+            },
         scale = BiliControlDefaults.focusScale(),
     ) {
-        ControlContent { Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) { content() } }
+        ControlContent { Box(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) { content() } }
     }
 }
 

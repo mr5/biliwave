@@ -29,8 +29,8 @@ import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
 import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.SettingsOptionsDialog
-import dev.frost819.newbv.app.ui.component.settings.ValueDialog
 import dev.frost819.newbv.app.ui.component.settings.ValueScale
+import dev.frost819.newbv.app.ui.component.settings.ValueSettingItem
 import dev.frost819.newbv.app.ui.component.settings.settingsFocusItem
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.SubtitleStyle
@@ -53,7 +53,6 @@ fun SubtitleSetting(modifier: Modifier = Modifier) {
         mutableFloatStateOf(Prefs.defaultSubtitleBackgroundOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.4f)
     }
     var bottomPadding by remember { mutableIntStateOf(Prefs.defaultSubtitleBottomPadding.coerceIn(0, 48)) }
-    var adjustment by remember { mutableStateOf<SubtitleAdjustment?>(null) }
     var previewFocused by remember { mutableStateOf(false) }
     SettingsColumn(modifier) {
         SettingSectionTitle("自动选择 · 本应用优先人工字幕，同类优先系统语言")
@@ -75,9 +74,9 @@ fun SubtitleSetting(modifier: Modifier = Modifier) {
                 Prefs.autoLoadAiSubtitles = it
             },
         )
-        SettingSectionTitle("字幕显示 · 与播放器使用相同渲染")
+        SettingSectionTitle("显示")
         SettingListItem(
-            title = "字幕样式",
+            title = "样式",
             supportText = style.displayName,
             onClick = { showStyleOptions = true },
         )
@@ -90,21 +89,23 @@ fun SubtitleSetting(modifier: Modifier = Modifier) {
                 Prefs.defaultSubtitleBold = it
             },
         )
-        SettingListItem(
-            title = "字幕大小",
-            supportText = "当前：${size}sp",
-            onClick = { adjustment = SubtitleAdjustment.Size },
-        )
-        SettingListItem(
-            title = "字幕背景不透明度",
-            supportText = "仅黑底白字 · 当前：${ValueScale.Opacity.label(opacity)}",
-            onClick = { adjustment = SubtitleAdjustment.Opacity },
-        )
-        SettingListItem(
-            title = "底部间距",
-            supportText = "当前：${bottomPadding}dp",
-            onClick = { adjustment = SubtitleAdjustment.Padding },
-        )
+        ValueSettingItem("大小", ValueScale.SubtitleSize, size.toFloat()) { next ->
+            size = next.toInt()
+            Prefs.defaultSubtitleFontSize = size
+        }
+        ValueSettingItem(
+            title = "不透明度",
+            scale = ValueScale.Opacity,
+            value = opacity,
+            supportText = if (style == SubtitleStyle.BlackWhite) "" else "仅黑底白字",
+        ) { next ->
+            opacity = next
+            Prefs.defaultSubtitleBackgroundOpacity = opacity
+        }
+        ValueSettingItem("底部间距", ValueScale.Padding, bottomPadding.toFloat()) { next ->
+            bottomPadding = next.toInt()
+            Prefs.defaultSubtitleBottomPadding = bottomPadding
+        }
         SettingSectionTitle("预览 · 示例文字，非当前视频字幕")
         Box(
             modifier =
@@ -150,37 +151,4 @@ fun SubtitleSetting(modifier: Modifier = Modifier) {
             }
         }
     }
-    adjustment?.let { target ->
-        val value =
-            when (target) {
-                SubtitleAdjustment.Size -> size.toFloat()
-                SubtitleAdjustment.Opacity -> opacity
-                SubtitleAdjustment.Padding -> bottomPadding.toFloat()
-            }
-        ValueDialog(target.title, target.scale, value, onDismiss = { adjustment = null }) { next ->
-            when (target) {
-                SubtitleAdjustment.Size -> {
-                    size = next.toInt()
-                    Prefs.defaultSubtitleFontSize = size
-                }
-                SubtitleAdjustment.Opacity -> {
-                    opacity = next
-                    Prefs.defaultSubtitleBackgroundOpacity = opacity
-                }
-                SubtitleAdjustment.Padding -> {
-                    bottomPadding = next.toInt()
-                    Prefs.defaultSubtitleBottomPadding = bottomPadding
-                }
-            }
-        }
-    }
-}
-
-private enum class SubtitleAdjustment(
-    val title: String,
-    val scale: ValueScale,
-) {
-    Size("字幕大小", ValueScale.SubtitleSize),
-    Opacity("字幕背景不透明度", ValueScale.Opacity),
-    Padding("底部间距", ValueScale.Padding),
 }

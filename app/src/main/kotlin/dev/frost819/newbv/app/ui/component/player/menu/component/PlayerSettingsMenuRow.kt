@@ -46,6 +46,7 @@ internal fun PlayerSettingsMenuRow(
     checked: Boolean? = null,
     submenu: Boolean = false,
     description: String? = null,
+    controls: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -66,12 +67,13 @@ internal fun PlayerSettingsMenuRow(
         scale = BiliControlDefaults.overlayScale(),
     ) {
         Column {
+            val endPadding = if (controls == null) BiliWaveDesign.OverlayRowPadding else BiliWaveDesign.OverlayRowGap
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .height(BiliWaveDesign.OverlayRowHeight)
-                        .padding(horizontal = BiliWaveDesign.OverlayRowPadding),
+                        .padding(start = BiliWaveDesign.OverlayRowPadding, end = endPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(BiliWaveDesign.OverlayRowGap),
             ) {
@@ -102,6 +104,10 @@ internal fun PlayerSettingsMenuRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (controls != null) {
+                    controls()
+                    return@Row
+                }
                 value?.let {
                     Text(
                         it,

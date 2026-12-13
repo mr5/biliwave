@@ -107,13 +107,9 @@ private enum class SettingsPage(
     Danmaku("弹幕"),
     Style("样式"),
     FontSize("字体大小"),
-    Opacity("弹幕不透明度"),
     Types("屏蔽"),
     Mask("防遮挡"),
     AdvancedDanmaku("高级弹幕"),
-    CustomSize("自定义大小"),
-    DanmakuSpeed("弹幕速度"),
-    Area("显示区域"),
     Speed("播放速度"),
     Picture("画质"),
     Resolution("画质"),
@@ -123,9 +119,6 @@ private enum class SettingsPage(
     Subtitle("字幕"),
     SubtitleTracks("字幕轨道"),
     SubtitleStyle("字幕样式"),
-    SubtitleSize("字幕大小"),
-    SubtitleOpacity("字幕背景不透明度"),
-    SubtitlePadding("字幕底部间距"),
     Debug("DEBUG"),
 }
 
@@ -179,7 +172,14 @@ internal fun PlayerSettingsPopup(
     val focusedRows = remember { mutableMapOf<SettingsPage, String>() }
     val page = pages.last()
     val open: (SettingsPage) -> Unit = { pages = pages + it }
-    val back: () -> Unit = { if (pages.size > 1) pages = pages.dropLast(1) else onDismiss() }
+    var editing by remember(page) { mutableStateOf<String?>(null) }
+    val back: () -> Unit = {
+        when {
+            editing != null -> editing = null
+            pages.size > 1 -> pages = pages.dropLast(1)
+            else -> onDismiss()
+        }
+    }
     val types =
         DanmakuPreferences.types(
             uiState.danmakuState.enabledTypes.mapNotNull { type -> DanmakuType.entries.getOrNull(type.ordinal) },
@@ -209,16 +209,35 @@ internal fun PlayerSettingsPopup(
     }
 
     fun adjustment(
+        label: String,
         scale: ValueScale,
         value: Float,
+        hint: String? = null,
         action: (Float) -> Unit,
-    ) = listOf(
-        PopupOption(
-            id = "value",
-            label = page.title,
-            onClick = back,
-            editor = { ValueEditor(scale, value, action, back, it) },
-        ),
+    ) = PopupOption(
+        id = label,
+        label = label,
+        onClick = { editing = label },
+        editor = { modifier ->
+            ValueEditor(
+                scale = scale,
+                value = value,
+                onChange = action,
+                editing = editing == label,
+                onEditingChange = { editing = if (it) label else null },
+                compact = true,
+            ) { editorModifier, toggle, controls ->
+                PlayerSettingsMenuRow(
+                    label = label,
+                    onClick = toggle,
+                    modifier = modifier.then(editorModifier),
+                    value = scale.label(value),
+                    description = hint,
+                    submenu = controls == null,
+                    controls = controls,
+                )
+            }
+        },
     )
 
     val rows =
@@ -240,16 +259,26 @@ internal fun PlayerSettingsPopup(
                     link("样式", SettingsPage.Style),
                     link("屏蔽", SettingsPage.Types),
                     link("防遮挡", SettingsPage.Mask),
-                    link("显示范围", SettingsPage.Area, ValueScale.Area.label(uiState.danmakuState.area)),
-                    link("大小精调", SettingsPage.CustomSize, ValueScale.Font.label(uiState.danmakuState.scale)),
-                    link("弹幕滚动速度", SettingsPage.DanmakuSpeed, ValueScale.Speed.label(uiState.danmakuState.speedFactor)),
+                    adjustment("显示范围", ValueScale.Area, uiState.danmakuState.area, action = actions.danmakuArea),
+                    adjustment("大小精调", ValueScale.Font, uiState.danmakuState.scale, action = actions.danmakuSize),
+                    adjustment(
+                        "弹幕滚动速度",
+                        ValueScale.Speed,
+                        uiState.danmakuState.speedFactor,
+                        action = actions.danmakuSpeed,
+                    ),
                 )
             SettingsPage.Style ->
                 listOf(
                     toggle("允许重叠", uiState.danmakuState.allowOverlap, actions.danmakuOverlap),
                     toggle("粗体", uiState.danmakuState.bold, actions.danmakuBold),
                     link("字体大小", SettingsPage.FontSize),
-                    link("弹幕不透明度", SettingsPage.Opacity, ValueScale.Opacity.label(uiState.danmakuState.opacity)),
+                    adjustment(
+                        "弹幕不透明度",
+                        ValueScale.Opacity,
+                        uiState.danmakuState.opacity,
+                        action = actions.danmakuOpacity,
+                    ),
                 )
             SettingsPage.FontSize -> {
                 // Android 引擎的五档映射；不覆盖用户已保存的比例，细调仍在高级弹幕中。
@@ -260,8 +289,6 @@ internal fun PlayerSettingsPopup(
                     actions.danmakuSize(values[it])
                 }
             }
-            SettingsPage.Opacity ->
-                adjustment(ValueScale.Opacity, uiState.danmakuState.opacity, actions.danmakuOpacity)
             SettingsPage.Types ->
                 DanmakuType.entries.map { type ->
                     val enabled = types.contains(type)
@@ -297,17 +324,16 @@ internal fun PlayerSettingsPopup(
             }
             SettingsPage.AdvancedDanmaku ->
                 listOf(
-                    link("大小精调", SettingsPage.CustomSize, ValueScale.Font.label(uiState.danmakuState.scale)),
-                    link("弹幕不透明度", SettingsPage.Opacity, ValueScale.Opacity.label(uiState.danmakuState.opacity)),
-                    link("速度", SettingsPage.DanmakuSpeed, ValueScale.Speed.label(uiState.danmakuState.speedFactor)),
-                    link("区域", SettingsPage.Area, ValueScale.Area.label(uiState.danmakuState.area)),
+                    adjustment("大小精调", ValueScale.Font, uiState.danmakuState.scale, action = actions.danmakuSize),
+                    adjustment(
+                        "弹幕不透明度",
+                        ValueScale.Opacity,
+                        uiState.danmakuState.opacity,
+                        action = actions.danmakuOpacity,
+                    ),
+                    adjustment("速度", ValueScale.Speed, uiState.danmakuState.speedFactor, action = actions.danmakuSpeed),
+                    adjustment("区域", ValueScale.Area, uiState.danmakuState.area, action = actions.danmakuArea),
                 )
-            SettingsPage.CustomSize ->
-                adjustment(ValueScale.Font, uiState.danmakuState.scale, actions.danmakuSize)
-            SettingsPage.DanmakuSpeed ->
-                adjustment(ValueScale.Speed, uiState.danmakuState.speedFactor, actions.danmakuSpeed)
-            SettingsPage.Area ->
-                adjustment(ValueScale.Area, uiState.danmakuState.area, actions.danmakuArea)
             SettingsPage.Speed -> {
                 val speeds =
                     PlaybackSpeeds
@@ -366,12 +392,22 @@ internal fun PlayerSettingsPopup(
                 ) { actions.audio(uiState.availableAudio[it]) }
             SettingsPage.Subtitle ->
                 listOf(
-                    link("字幕轨道", SettingsPage.SubtitleTracks),
+                    link("轨道", SettingsPage.SubtitleTracks),
                     link("样式", SettingsPage.SubtitleStyle, uiState.subtitleState.style.displayName),
                     toggle("粗体", uiState.subtitleState.bold, actions.subtitleBold),
-                    link("大小", SettingsPage.SubtitleSize),
-                    link("字幕背景不透明度", SettingsPage.SubtitleOpacity, "仅黑底白字"),
-                    link("底部间距", SettingsPage.SubtitlePadding),
+                    adjustment("大小", ValueScale.SubtitleSize, uiState.subtitleState.fontSize.toFloat()) {
+                        actions.subtitleSize(it.toInt())
+                    },
+                    adjustment(
+                        "不透明度",
+                        ValueScale.Opacity,
+                        uiState.subtitleState.opacity,
+                        if (uiState.subtitleState.style == SubtitleStyle.BlackWhite) null else "仅黑底白字",
+                        actions.subtitleOpacity,
+                    ),
+                    adjustment("底部间距", ValueScale.Padding, uiState.subtitleState.bottomPadding.toFloat()) {
+                        actions.subtitlePadding(it.toInt())
+                    },
                 )
             SettingsPage.SubtitleTracks -> {
                 val off = Subtitle(-1, "", "关闭", "", SubtitleType.CC, SubtitleAiType.Normal, SubtitleAiStatus.None)
@@ -386,16 +422,6 @@ internal fun PlayerSettingsPopup(
                     SubtitleStyle.entries.map { it.displayName },
                     SubtitleStyle.entries.indexOf(uiState.subtitleState.style),
                 ) { actions.subtitleStyle(SubtitleStyle.entries[it]) }
-            SettingsPage.SubtitleSize ->
-                adjustment(ValueScale.SubtitleSize, uiState.subtitleState.fontSize.toFloat()) {
-                    actions.subtitleSize(it.toInt())
-                }
-            SettingsPage.SubtitleOpacity ->
-                adjustment(ValueScale.Opacity, uiState.subtitleState.opacity, actions.subtitleOpacity)
-            SettingsPage.SubtitlePadding ->
-                adjustment(ValueScale.Padding, uiState.subtitleState.bottomPadding.toFloat()) {
-                    actions.subtitlePadding(it.toInt())
-                }
             SettingsPage.Debug ->
                 listOf(
                     PopupOption("retry", "Retry", onClick = {
@@ -483,7 +509,7 @@ internal fun PlayerSettingsPopup(
                                 when (event.key) {
                                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> onPlaybackKeyEvent(event)
                                     Key.Back, Key.DirectionLeft -> {
-                                        if (event.key == Key.DirectionLeft && options.first().editor != null) {
+                                        if (event.key == Key.DirectionLeft && editing != null) {
                                             return@onPreviewKeyEvent false
                                         }
                                         val firstPress = event.nativeKeyEvent.repeatCount == 0
@@ -496,6 +522,7 @@ internal fun PlayerSettingsPopup(
                                         if (event.type ==
                                             KeyEventType.KeyDown
                                         ) {
+                                            editing = null
                                             pages =
                                                 listOf(
                                                     if (danmakuOnly) entry else SettingsPage.All,

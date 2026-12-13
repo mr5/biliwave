@@ -26,11 +26,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.testutil.IsolatedPrefsFixture
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
+import dev.frost819.newbv.app.ui.state.player.SubtitleState
 import dev.frost819.newbv.app.viewmodel.player.VideoPlayerMenuNavItem
 import dev.frost819.newbv.app.viewmodel.player.VideoPlayerPictureMenuItem
 import dev.frost819.newbv.biliapi.entity.video.Subtitle
@@ -172,10 +174,14 @@ class MenuControllerPopupTest {
                     state.copy(danmakuState = state.danmakuState.copy(speedFactor = it))
             },
         )
+        val popup = composeRule.onNodeWithTag("player_settings_popup")
+        val initialBounds = popup.fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithText("显示范围").performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodes(isFocused() and hasText("25%")).fetchSemanticsNodes().isNotEmpty()
         }
+        assertThat(popup.fetchSemanticsNode().boundsInRoot).isEqualTo(initialBounds)
+        composeRule.onNodeWithText("大小精调").assertIsDisplayed()
         composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { assertThat(areas.single()).isWithin(0.0001f).of(0.26f) }
         composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.Back) }
@@ -188,6 +194,27 @@ class MenuControllerPopupTest {
         composeRule.onNodeWithText("弹幕滚动速度").performClick()
         composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { assertThat(speeds.single()).isWithin(0.0001f).of(1.6f) }
+    }
+
+    @Test
+    fun subtitleOpacityKeepsItsFullLabelAndExitsEditingWhenFocusMoves() {
+        setMenu(
+            state = PlayerUiState(subtitleState = SubtitleState(opacity = 1f)),
+            section = VideoPlayerMenuNavItem.ClosedCaption,
+        )
+        val label = "不透明度"
+        composeRule.onNodeWithText(label).performClick()
+        val editor = composeRule.onNodeWithTag("value_editor").assertIsFocused()
+        for (text in listOf(label, "100%")) {
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule
+                .onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            assertThat(results.single().hasVisualOverflow).isFalse()
+        }
+        editor.performKeyInput { pressKey(Key.DirectionDown) }
+        editor.assertDoesNotExist()
+        composeRule.onNodeWithText("底部间距").assertIsFocused()
     }
 
     @Test
@@ -301,7 +328,7 @@ class MenuControllerPopupTest {
             state = PlayerUiState(subtitleList = tracks, subtitleId = 17),
             section = VideoPlayerMenuNavItem.ClosedCaption,
         )
-        composeRule.onNodeWithText("字幕轨道").performClick()
+        composeRule.onNodeWithText("轨道").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("语言17").assertIsDisplayed().assertIsFocused()
     }
