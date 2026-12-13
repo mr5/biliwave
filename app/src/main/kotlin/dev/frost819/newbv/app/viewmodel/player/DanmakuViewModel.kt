@@ -30,7 +30,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -109,37 +111,13 @@ class DanmakuViewModel
 
         // === 分段加载状态 ===
 
-        /** 当前视频 aid。 */
-        private var currentAid = 0L
-
-        /** 当前视频 cid；<= 0 表示尚未加载视频。 */
-        private var currentCid = 0L
-
         /** 每段时长（毫秒），由 dm/view 元数据决定，获取失败时回退默认值。 */
         private var segmentSizeMs = DEFAULT_SEGMENT_SIZE_MS
-
-        /** 分段总数；0 表示未知，不用于越界限制。 */
-        private var segmentTotal = 0
-
-        /** 当前视频弹幕是否已关闭（dm/view state==1），关闭时不加载任何分段。 */
-        private var danmakuClosed = false
-
-        /** 已加载的分段号集合。 */
-        private val loadedSegments = mutableSetOf<Int>()
-
-        /** 加载中的段号，防止同一分段并发重复请求。 */
-        private val loadingSegments = mutableSetOf<Int>()
-
-        /**
-         * 切集防陈旧计数：[loadDanmaku] 每次自增，
-         * 旧协程返回后凭此比对丢弃结果，避免旧视频数据污染新视频。
-         */
-        private var loadGeneration = 0
 
         /** UI 层喂入的播放进度（毫秒），驱动分段加载；conflated，仅保留最新值。 */
         private val currentTimeFlow = MutableStateFlow(0L)
 
-        /** 分段加载监听 Job，[loadDanmaku] 拿到元数据后启动。 */
+        /** 当前视频的元数据请求与分段监听共用一个任务。 */
         private var segmentWatchJob: Job? = null
 
         /** 初始化弹幕播放器。 */
@@ -156,7 +134,6 @@ class DanmakuViewModel
         /** 释放弹幕播放器资源。 */
         fun release() {
             invalidateMaskRequest()
-            loadGeneration++
             segmentWatchJob?.cancel()
             segmentWatchJob = null
             danmakuPlayer?.release()
@@ -174,10 +151,6 @@ class DanmakuViewModel
             invalidateMaskRequest()
             segmentWatchJob?.cancel()
             segmentWatchJob = null
-            loadGeneration++
-            loadedSegments.clear()
-            loadingSegments.clear()
-            danmakuClosed = false
             currentTimeFlow.value = 0L
             // 引擎 updateData 是增量语义，必须调用 clearData 才能真正清空旧数据
             danmakuPlayer?.clearData()
@@ -200,47 +173,29 @@ class DanmakuViewModel
             cid: Long,
             initialPositionMs: Long = 0L,
         ) {
-            val generation = ++loadGeneration
-            // 同步重置状态：切集后旧分段数据立即失效
-            currentAid = aid
-            currentCid = cid
+            segmentWatchJob?.cancel()
             segmentSizeMs = DEFAULT_SEGMENT_SIZE_MS
-            segmentTotal = 0
-            danmakuClosed = false
-            loadedSegments.clear()
-            loadingSegments.clear()
             currentTimeFlow.value = initialPositionMs.coerceAtLeast(0L)
             danmakuPlayer?.clearData()
+            if (cid <= 0L) return
 
-            viewModelScope.launch {
-                // 元数据决定分段大小与总数；失败仅记日志，回退默认分段大小继续加载
-                val meta =
-                    runCatching {
-                        withTimeout(SEGMENT_FETCH_TIMEOUT_MS) {
-                            videoPlayRepository.getDanmakuMeta(aid = aid, cid = cid)
+            segmentWatchJob =
+                viewModelScope.launch {
+                    val meta =
+                        runCatching {
+                            withTimeout(SEGMENT_FETCH_TIMEOUT_MS) {
+                                videoPlayRepository.getDanmakuMeta(aid = aid, cid = cid)
+                            }
+                        }.getOrElse { error ->
+                            if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                            logger.warn { "Load danmaku meta failed, fallback to default segment size" }
+                            DanmakuMeta.DEFAULT
                         }
-                    }.getOrElse { e ->
-                        if (e is CancellationException && e !is TimeoutCancellationException) throw e
-                        logger.warn { "Load danmaku meta failed, fallback to default segment size: $e" }
-                        DanmakuMeta.DEFAULT
-                    }
-                if (generation != loadGeneration) return@launch
-
-                if (meta.segmentSizeMs > 0) segmentSizeMs = meta.segmentSizeMs
-                segmentTotal = meta.segTotal
-                if (meta.closed) {
-                    danmakuClosed = true
-                    logger.info { "Danmaku closed for cid=$cid, skip segment loading" }
-                    return@launch
+                    ensureActive()
+                    if (meta.closed) return@launch
+                    if (meta.segmentSizeMs > 0) segmentSizeMs = meta.segmentSizeMs
+                    watchSegments(aid, cid, meta.segTotal)
                 }
-                logger.info {
-                    "Danmaku meta: segmentSizeMs=$segmentSizeMs, segTotal=$segmentTotal, count=${meta.count}"
-                }
-
-                startSegmentWatcher()
-                // 触发初始段加载：watcher 订阅 StateFlow 时会立即收到当前值
-                currentTimeFlow.value = initialPositionMs.coerceAtLeast(0L)
-            }
         }
 
         /**
@@ -276,22 +231,22 @@ class DanmakuViewModel
             if (!danmakuRunning) player.pause()
         }
 
-        /**
-         * 启动分段加载监听：播放进度换算段号，段号变化时加载目标段及预取段。
-         *
-         * 用响应式 Flow 而非定时轮询（AGENTS.md 11.5.4）：无 VM 内自调度循环，
-         * 测试可安全使用 advanceUntilIdle。
-         */
-        private fun startSegmentWatcher() {
-            segmentWatchJob?.cancel()
-            segmentWatchJob =
-                viewModelScope.launch {
-                    currentTimeFlow
-                        .map { segmentIndexOf(it) }
-                        .distinctUntilChanged()
-                        .collectLatest { targetSeg ->
-                            ensureSegments(targetSeg)
-                        }
+        /** 跨段时 collectLatest 会取消并等待先前的请求，只记录当前视频已追加的段。 */
+        private suspend fun watchSegments(
+            aid: Long,
+            cid: Long,
+            total: Int,
+        ) {
+            val loaded = mutableSetOf<Int>()
+            currentTimeFlow
+                .map { segmentIndexOf(it) }
+                .distinctUntilChanged()
+                .collectLatest { target ->
+                    for (index in target..(target + DEFAULT_SEGMENT_PREFETCH_AHEAD)) {
+                        if (total > 0 && index > total) break
+                        if (index <= 0 || index in loaded) continue
+                        if (fetchSegmentWithRetry(aid, cid, index)) loaded.add(index)
+                    }
                 }
         }
 
@@ -308,85 +263,57 @@ class DanmakuViewModel
             }
 
         /**
-         * 确保目标段及预取段（[DEFAULT_SEGMENT_PREFETCH_AHEAD] 段之后）已加载。
-         *
-         * 已加载/加载中/越界（超过 [segmentTotal]）的段自动跳过。
-         * 段内顺序串行请求，避免同一时刻多段并发。
-         */
-        private suspend fun ensureSegments(targetSeg: Int) {
-            if (danmakuClosed || currentCid <= 0L) return
-            val toLoad = (targetSeg..(targetSeg + DEFAULT_SEGMENT_PREFETCH_AHEAD)).filter { canLoadSegment(it) }
-            for (seg in toLoad) {
-                fetchSegmentWithRetry(seg)
-            }
-        }
-
-        /**
-         * 判断分段是否可以发起加载。
-         *
-         * @return true 表示可加载（同时标记为加载中）；false 表示已加载/加载中/越界
-         */
-        private fun canLoadSegment(segmentIndex: Int): Boolean {
-            if (segmentIndex <= 0) return false
-            if (segmentTotal > 0 && segmentIndex > segmentTotal) return false
-            if (segmentIndex in loadedSegments) return false
-            if (segmentIndex in loadingSegments) return false
-            loadingSegments.add(segmentIndex)
-            return true
-        }
-
-        /**
          * 拉取单个分段并追加到弹幕引擎，带超时与重试。
          *
          * 重试耗尽后放弃该段（记日志），进度进入其他段时自然恢复。
          * [TimeoutCancellationException] 视为普通失败参与重试；
          * 其余 [CancellationException] 属外层取消（collectLatest 切段 / 切集），必须上抛。
          */
-        private suspend fun fetchSegmentWithRetry(segmentIndex: Int) {
-            try {
-                repeat(SEGMENT_MAX_ATTEMPTS) { attempt ->
-                    try {
-                        val dataList =
-                            withTimeout(SEGMENT_FETCH_TIMEOUT_MS) {
-                                videoPlayRepository.getDanmakuSegment(
-                                    aid = currentAid,
-                                    cid = currentCid,
-                                    segmentIndex = segmentIndex,
-                                    preferApiType = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web,
-                                )
-                            }
-                        val items = dataList.map { it.toDanmakuItemData() }
-                        // akdanmaku 内部维护有序数据并懒排序，无需预先排序
-                        danmakuPlayer?.updateData(items)
-                        loadedSegments.add(segmentIndex)
-                        logger.info {
-                            "Load danmaku segment $segmentIndex success, size=${items.size}"
+        private suspend fun fetchSegmentWithRetry(
+            aid: Long,
+            cid: Long,
+            segmentIndex: Int,
+        ): Boolean {
+            repeat(SEGMENT_MAX_ATTEMPTS) { attempt ->
+                try {
+                    val dataList =
+                        withTimeout(SEGMENT_FETCH_TIMEOUT_MS) {
+                            videoPlayRepository.getDanmakuSegment(
+                                aid = aid,
+                                cid = cid,
+                                segmentIndex = segmentIndex,
+                                preferApiType = if (Prefs.apiType == DataApiType.App) ApiType.App else ApiType.Web,
+                            )
                         }
-                        return
-                    } catch (e: TimeoutCancellationException) {
-                        if (attempt == SEGMENT_MAX_ATTEMPTS - 1) {
-                            logger.warn {
-                                "Load danmaku segment $segmentIndex timeout after $SEGMENT_MAX_ATTEMPTS attempts"
-                            }
-                            return
-                        }
-                        delay(RETRY_BACKOFF_BASE_MS shl attempt)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (attempt == SEGMENT_MAX_ATTEMPTS - 1) {
-                            logger.warn {
-                                "Load danmaku segment $segmentIndex failed after $SEGMENT_MAX_ATTEMPTS attempts: $e"
-                            }
-                            return
-                        }
-                        delay(RETRY_BACKOFF_BASE_MS shl attempt)
+                    currentCoroutineContext().ensureActive()
+                    val items = dataList.map { it.toDanmakuItemData() }
+                    // akdanmaku 内部维护有序数据并懒排序，无需预先排序
+                    danmakuPlayer?.updateData(items)
+                    logger.info {
+                        "Load danmaku segment $segmentIndex success, size=${items.size}"
                     }
+                    return true
+                } catch (e: TimeoutCancellationException) {
+                    if (attempt == SEGMENT_MAX_ATTEMPTS - 1) {
+                        logger.warn {
+                            "Load danmaku segment $segmentIndex timeout after $SEGMENT_MAX_ATTEMPTS attempts"
+                        }
+                        return false
+                    }
+                    delay(RETRY_BACKOFF_BASE_MS shl attempt)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (attempt == SEGMENT_MAX_ATTEMPTS - 1) {
+                        logger.warn {
+                            "Load danmaku segment $segmentIndex failed after $SEGMENT_MAX_ATTEMPTS attempts: $e"
+                        }
+                        return false
+                    }
+                    delay(RETRY_BACKOFF_BASE_MS shl attempt)
                 }
-            } finally {
-                // 取消/失败/成功都要移除标记：失败段允许后续触发重试
-                loadingSegments.remove(segmentIndex)
             }
+            return false
         }
 
         /** 将接口层弹幕数据转换为 akdanmaku 渲染数据。 */

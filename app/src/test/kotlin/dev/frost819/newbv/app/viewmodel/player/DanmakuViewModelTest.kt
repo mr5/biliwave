@@ -363,6 +363,32 @@ class DanmakuViewModelTest {
         }
 
     @Test
+    fun `seeking past a suspended request loads its unstarted prefetch exactly once`() =
+        runTest(testDispatcher) {
+            val player = mockk<DanmakuPlayer>(relaxed = true)
+            viewModel.danmakuPlayer = player
+            val first = CompletableDeferred<Unit>()
+            coEvery { videoPlayRepository.getDanmakuMeta(any(), any()) } returns DanmakuMeta(360_000, 2, false, 100)
+            coEvery { videoPlayRepository.getDanmakuSegment(1L, 2L, 1, any()) } coAnswers {
+                first.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+            coEvery { videoPlayRepository.getDanmakuSegment(1L, 2L, 2, any()) } returns
+                listOf(fakeDanmakuData(2, 361f))
+
+            viewModel.loadDanmaku(aid = 1, cid = 2)
+            runCurrent()
+            assertThat(first.isCompleted).isTrue()
+            viewModel.onVideoPositionChanged(360_000)
+            advanceUntilIdle()
+            viewModel.onVideoPositionChanged(361_000)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { videoPlayRepository.getDanmakuSegment(1L, 2L, 2, any()) }
+            verify(exactly = 1) { player.updateData(match { it.size == 1 }) }
+        }
+
+    @Test
     fun `loadDanmaku locates initial segment from initialPositionMs`() =
         runTest(testDispatcher) {
             coEvery { videoPlayRepository.getDanmakuMeta(any(), any()) } returns DanmakuMeta(360_000, 5, false, 100)
@@ -501,20 +527,40 @@ class DanmakuViewModelTest {
     @Test
     fun `second loadDanmaku discards stale meta result of the first`() =
         runTest(testDispatcher) {
-            // 第一次元数据请求慢（挂起），第二次立即返回：第一次的结果必须被丢弃
-            coEvery { videoPlayRepository.getDanmakuMeta(any(), any()) } coAnswers
-                { throw IOException("stale") } andThen DanmakuMeta(360_000, 3, false, 100)
-            coEvery { videoPlayRepository.getDanmakuSegment(any(), any(), any(), any()) } returns
-                listOf(fakeDanmakuData(1, 0f))
+            val late = CompletableDeferred<DanmakuMeta>()
+            coEvery { videoPlayRepository.getDanmakuMeta(1L, 2L) } coAnswers {
+                withContext(NonCancellable) { late.await() }
+            }
+            coEvery { videoPlayRepository.getDanmakuMeta(1L, 3L) } returns DanmakuMeta(360_000, 1, false, 100)
+            coEvery { videoPlayRepository.getDanmakuSegment(any(), any(), any(), any()) } returns emptyList()
 
-            viewModel.loadDanmaku(aid = 1, cid = 2, initialPositionMs = 360_000)
-            viewModel.loadDanmaku(aid = 1, cid = 2, initialPositionMs = 0)
+            viewModel.loadDanmaku(aid = 1, cid = 2)
+            runCurrent()
+            viewModel.loadDanmaku(aid = 1, cid = 3)
+            runCurrent()
+            late.complete(DanmakuMeta(10_000, 3, false, 100))
             advanceUntilIdle()
 
-            // 第二次加载从第 1 段开始且成功；陈旧结果不会覆盖分段状态
-            coVerify(exactly = 1) {
-                videoPlayRepository.getDanmakuSegment(aid = 1, cid = 2, segmentIndex = 1, preferApiType = any())
-            }
+            coVerify(exactly = 0) { videoPlayRepository.getDanmakuSegment(1L, 2L, any(), any()) }
+            coVerify(exactly = 1) { videoPlayRepository.getDanmakuSegment(1L, 3L, 1, any()) }
+            assertThat(viewModel.segmentIndexOf(10_000L)).isEqualTo(1)
+        }
+
+    @Test
+    fun `seek while metadata is pending takes precedence over the original position`() =
+        runTest(testDispatcher) {
+            val meta = CompletableDeferred<DanmakuMeta>()
+            coEvery { videoPlayRepository.getDanmakuMeta(any(), any()) } coAnswers { meta.await() }
+            coEvery { videoPlayRepository.getDanmakuSegment(any(), any(), any(), any()) } returns emptyList()
+
+            viewModel.loadDanmaku(aid = 1, cid = 2)
+            runCurrent()
+            viewModel.onVideoPositionChanged(360_000)
+            meta.complete(DanmakuMeta(360_000, 2, false, 100))
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { videoPlayRepository.getDanmakuSegment(1L, 2L, 1, any()) }
+            coVerify(exactly = 1) { videoPlayRepository.getDanmakuSegment(1L, 2L, 2, any()) }
         }
 
     // === 引擎时钟对齐 ===
