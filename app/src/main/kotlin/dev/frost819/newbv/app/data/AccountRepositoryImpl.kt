@@ -5,16 +5,23 @@ import dev.frost819.newbv.biliapi.http.entity.user.MyInfoData
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
 import dev.frost819.newbv.biliapi.repositories.UserRepository
+import dev.frost819.newbv.data.datastore.AuthData
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.db.dao.UserDao
 import dev.frost819.newbv.data.db.entity.UserEntity
 import dev.frost819.newbv.data.repository.AccountRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,22 +49,21 @@ class AccountRepositoryImpl
         private val channelRepository: ChannelRepository,
         private val userRepository: UserRepository,
     ) : AccountRepository {
-        /** UI 状态：当前登录用户信息。 */
-        private val _uiState = MutableStateFlow(anonymousState())
-        val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
+        private val sessionMutex = Mutex()
 
-        private fun anonymousState() = AccountUiState(incognitoMode = Prefs.incognitoMode)
+        private val _uiState = MutableStateFlow(AccountUiState())
+        val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
 
         init {
             val auth = if (Prefs.isLogin && Prefs.uid > 0L) AuthData.fromPrefs() else null
-            applySession(auth)
-            if (auth != null) {
-                _uiState.update { it.copy(isLogin = true, uid = auth.uid) }
-            }
+            applySession(auth, null)
         }
 
         /** 启动、登录、切换和退出共用同一个会话入口，匿名时只保留设备标识。 */
-        private fun applySession(auth: AuthData?) {
+        private fun applySession(
+            auth: AuthData?,
+            user: UserEntity?,
+        ) {
             authRepository.mid = auth?.uid
             authRepository.sessionData = auth?.sessData
             authRepository.biliJct = auth?.biliJct
@@ -77,6 +83,14 @@ class AccountRepositoryImpl
             } else {
                 channelRepository.close()
             }
+            _uiState.value =
+                AccountUiState(
+                    isLogin = auth != null,
+                    uid = auth?.uid ?: 0L,
+                    username = user?.username.orEmpty(),
+                    avatar = user?.avatar.orEmpty(),
+                    incognitoMode = Prefs.incognitoMode,
+                )
         }
 
         override suspend fun getAllUsers(): List<UserEntity> = userDao.getAll()
@@ -102,7 +116,10 @@ class AccountRepositoryImpl
         override fun currentUid(): Long = Prefs.uid
 
         override suspend fun setCurrentUser(user: UserEntity) {
-            activate(user, AuthData.fromJson(user.auth))
+            val auth = AuthData.fromJson(user.auth)
+            if (auth.uid != user.uid) return
+            commitSession(auth, user)
+            refreshUserInfo()
         }
 
         /**
@@ -120,26 +137,32 @@ class AccountRepositoryImpl
                     avatar = "",
                     auth = authData.toJson(),
                 )
-            upsertUser(user)
-            activate(user, authData)
+            commitSession(authData, user) { upsertUser(user) }
+            refreshUserInfo()
         }
 
-        private suspend fun activate(
-            user: UserEntity,
-            auth: AuthData,
+        /** 等待锁时可取消。开始写入后，确保偏好、网络和界面使用同一次提交的身份。 */
+        private suspend fun commitSession(
+            auth: AuthData?,
+            user: UserEntity?,
+            changeUsers: suspend () -> Unit = {},
         ) {
-            if (user.uid != auth.uid) return
-            auth.saveToPrefs()
-            applySession(auth)
-            _uiState.value =
-                AccountUiState(
-                    isLogin = true,
-                    uid = auth.uid,
-                    username = user.username,
-                    avatar = user.avatar,
-                    incognitoMode = Prefs.incognitoMode,
-                )
-            refreshUserInfo()
+            sessionMutex.withLock {
+                currentCoroutineContext().ensureActive()
+                withContext(NonCancellable) {
+                    var saved = false
+                    try {
+                        userDao.changeAccount {
+                            changeUsers()
+                            Prefs.saveAccount(auth)
+                            saved = true
+                        }
+                    } finally {
+                        // 即使 Room 在最后提交时失败，运行中的身份也应与重启时的持久会话一致。
+                        if (saved) applySession(auth, user)
+                    }
+                }
+            }
         }
 
         private inline fun updateProfile(
@@ -208,23 +231,9 @@ class AccountRepositoryImpl
         }
 
         override suspend fun logout() {
-            val user = userDao.findUserByUid(Prefs.uid)
-            if (user != null) {
-                userDao.delete(user)
+            commitSession(auth = null, user = null) {
+                if (Prefs.isLogin) userDao.findUserByUid(Prefs.uid)?.let { userDao.delete(it) }
             }
-            Prefs.apply {
-                isLogin = false
-                uid = 0L
-                sid = ""
-                sessData = ""
-                biliJct = ""
-                uidCkMd5 = ""
-                accessToken = ""
-                refreshToken = ""
-                tokenExpiredDate = java.util.Date(0)
-            }
-            applySession(null)
-            _uiState.value = anonymousState()
         }
 
         /**

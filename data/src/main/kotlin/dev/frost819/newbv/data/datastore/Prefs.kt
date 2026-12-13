@@ -5,6 +5,7 @@ package dev.frost819.newbv.data.datastore
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.preferencesOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -223,6 +224,36 @@ object Prefs {
 
     /** Refresh Token。 */
     var refreshToken by pref(PrefKeys.refreshToken, "")
+
+    /** 一次提交当前会话，失败时不发布新凭证。null 表示退出，设备标识和无痕偏好不变。 */
+    suspend fun saveAccount(auth: AuthData?) {
+        val fields =
+            preferencesOf(
+                PrefKeys.uid to (auth?.uid ?: 0L),
+                PrefKeys.uidCkMd5 to auth?.uidCkMd5.orEmpty(),
+                PrefKeys.sid to auth?.sid.orEmpty(),
+                PrefKeys.biliJct to auth?.biliJct.orEmpty(),
+                PrefKeys.sessData to auth?.sessData.orEmpty(),
+                PrefKeys.tokenExpiredDate to (auth?.tokenExpiredDate ?: 0L),
+                PrefKeys.accessToken to auth?.accessToken.orEmpty(),
+                PrefKeys.refreshToken to auth?.refreshToken.orEmpty(),
+                PrefKeys.isLogin to (auth != null),
+            ).asMap()
+        val operation =
+            synchronized(writeLock) {
+                val store = dataStore
+                enqueuePersist {
+                    store.edit { values ->
+                        fields.forEach { (key, value) -> values[key as Preferences.Key<Any>] = value }
+                    }
+                    synchronized(writeLock) {
+                        if (dataStoreRef !== store) throw CancellationException("Preferences store replaced")
+                        fields.forEach { (key, value) -> requireNotNull(delegateMap[key]).flow.value = value }
+                    }
+                }
+            }
+        operation.await().getOrThrow()
+    }
 
     /** buvid（设备标识），首次启动自动生成。 */
     var buvid by pref(PrefKeys.buvid, "")

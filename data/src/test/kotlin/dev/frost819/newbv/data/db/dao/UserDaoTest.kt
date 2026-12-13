@@ -44,6 +44,24 @@ class UserDaoTest {
     @After
     fun teardown() = database.close()
 
+    @Test
+    fun `a failed session commit rolls back both account removal and insertion`() =
+        runTest {
+            val original = UserEntity(uid = 1L, username = "old", avatar = "", auth = "a")
+            dao.insert(original)
+            val saved = checkNotNull(dao.findUserByUid(1L))
+            val failure =
+                runCatching {
+                    dao.changeAccount {
+                        dao.delete(saved)
+                        dao.insert(original.copy(uid = 2L))
+                        error("session write failed")
+                    }
+                }
+            assertThat(failure.exceptionOrNull()).hasMessageThat().isEqualTo("session write failed")
+            assertThat(dao.getAll()).containsExactly(saved)
+        }
+
     // ===== getAll =====
 
     @Test

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import dev.frost819.newbv.data.db.entity.UserEntity
 
@@ -14,6 +15,12 @@ import dev.frost819.newbv.data.db.entity.UserEntity
  */
 @Dao
 interface UserDao {
+    /** 在当前会话持久化失败时，回滚同一次操作的账号增删。 */
+    @Transaction
+    suspend fun changeAccount(change: suspend () -> Unit) {
+        change()
+    }
+
     /** 查询全部已登录账户。 */
     @Query("SELECT * FROM user")
     suspend fun getAll(): List<UserEntity>

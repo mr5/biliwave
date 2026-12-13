@@ -2,12 +2,12 @@ package dev.frost819.newbv.app.viewmodel.login
 
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.data.AccountRepositoryImpl
-import dev.frost819.newbv.app.data.AuthData
 import dev.frost819.newbv.biliapi.entity.login.QrLoginData
 import dev.frost819.newbv.biliapi.entity.login.QrLoginResult
 import dev.frost819.newbv.biliapi.entity.login.QrLoginState
 import dev.frost819.newbv.biliapi.entity.login.WebCookies
 import dev.frost819.newbv.biliapi.repositories.LoginRepository
+import dev.frost819.newbv.data.datastore.AuthData
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify

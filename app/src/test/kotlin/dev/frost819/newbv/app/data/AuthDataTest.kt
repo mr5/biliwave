@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.data.datastore.AuthData
 import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,10 @@ class AuthDataTest {
 
     @BeforeEach
     fun clearPrefs() {
-        runBlocking { Prefs.clear() }
+        runBlocking {
+            Prefs.awaitPendingWrites()
+            Prefs.clear()
+        }
     }
 
     @Test
@@ -108,7 +112,7 @@ class AuthDataTest {
     }
 
     @Test
-    fun `saveToPrefs writes all fields to Prefs`() {
+    fun `saveAccount writes all fields to Prefs`() {
         val authData =
             AuthData(
                 uid = 999L,
@@ -121,7 +125,7 @@ class AuthDataTest {
                 refreshToken = "myrefresh",
             )
 
-        authData.saveToPrefs()
+        runBlocking { Prefs.saveAccount(authData) }
 
         assertThat(Prefs.isLogin).isTrue()
         assertThat(Prefs.uid).isEqualTo(999L)
@@ -158,7 +162,7 @@ class AuthDataTest {
     }
 
     @Test
-    fun `saveToPrefs and fromPrefs roundtrip`() {
+    fun `saveAccount and fromPrefs roundtrip`() {
         val original =
             AuthData(
                 uid = 777L,
@@ -171,7 +175,7 @@ class AuthDataTest {
                 refreshToken = "rrefresh",
             )
 
-        original.saveToPrefs()
+        runBlocking { Prefs.saveAccount(original) }
         val restored = AuthData.fromPrefs()
 
         assertThat(restored).isEqualTo(original)

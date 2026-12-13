@@ -11,6 +11,7 @@ import dev.frost819.newbv.biliapi.http.entity.user.MyInfoData
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
 import dev.frost819.newbv.biliapi.repositories.UserRepository
+import dev.frost819.newbv.data.datastore.AuthData
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.db.dao.SearchHistoryDao
 import dev.frost819.newbv.data.db.dao.UserDao
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.io.File
+import java.io.IOException
 
 /**
  * [AccountRepositoryImpl] 的单元测试。
@@ -84,6 +86,7 @@ class AccountRepositoryImplTest {
         }
 
         userDao = mockk(relaxed = true)
+        coEvery { userDao.changeAccount(any()) } coAnswers { firstArg<suspend () -> Unit>().invoke() }
         coEvery { userDao.updateProfile(any(), any(), any()) } returns 1
         authRepository = AuthRepository()
         userRepository = mockk(relaxed = true)
@@ -289,6 +292,71 @@ class AccountRepositoryImplTest {
             assertThat(BiliHttpApi.sessData).isEmpty()
             assertThat(BiliHttpApi.biliJct).isEmpty()
             assertThat(BiliHttpApi.accessToken).isEmpty()
+        }
+
+    @Test
+    fun `failed account writes preserve the prior session across restart and allow retry`() =
+        runTest {
+            val original = AuthData(1L, "a", "a", "a", "a", 10L, "a", "a")
+            val next = AuthData(2L, "b", "b", "b", "b", 20L, "b", "b")
+            coEvery { userDao.findUserByUid(any()) } returns null
+            repository.addUser(original)
+            Prefs.resetForTesting()
+            val controlled =
+                object : DataStore<Preferences> by testDataStore {
+                    var reject = false
+                    var writes = 0
+
+                    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                        if (reject) throw IOException("disk")
+                        writes++
+                        return testDataStore.updateData(transform)
+                    }
+                }
+            Prefs.init(controlled)
+            Prefs.awaitPendingWrites()
+            controlled.reject = true
+            try {
+                val failedLogin = runCatching { repository.addUser(next) }
+                assertThat(failedLogin.exceptionOrNull()).isInstanceOf(IOException::class.java)
+                assertThat(runCatching { repository.logout() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+                assertThat(AuthData.fromPrefs()).isEqualTo(original)
+                assertThat(BiliHttpApi.mid).isEqualTo(1L)
+                assertThat(repository.uiState.value.uid).isEqualTo(1L)
+                Prefs.resetForTesting()
+                Prefs.init(controlled)
+                assertThat(AuthData.fromPrefs()).isEqualTo(original)
+
+                controlled.reject = false
+                val before = controlled.writes
+                repository.addUser(next)
+                assertThat(controlled.writes).isEqualTo(before + 1)
+                assertThat(AuthData.fromPrefs()).isEqualTo(next)
+                repository.logout()
+                repository.logout()
+                assertThat(controlled.writes).isEqualTo(before + 3)
+                assertThat(Prefs.isLogin).isFalse()
+            } finally {
+                Prefs.resetForTesting()
+                Prefs.init(testDataStore)
+            }
+            assertThat(Prefs.isLogin).isFalse()
+            assertThat(AuthData.fromPrefs()).isEqualTo(AuthData(0L, "", "", "", "", 0L))
+        }
+
+    @Test
+    fun `database insert and update failures never activate the new identity`() =
+        runTest {
+            val auth = AuthData(2L, "md5", "sid", "jct", "sess", 0L)
+            coEvery { userDao.findUserByUid(2L) } returns null
+            coEvery { userDao.insert(any()) } throws IOException("insert")
+            assertThat(runCatching { repository.addUser(auth) }.isFailure).isTrue()
+            coEvery { userDao.findUserByUid(2L) } returns UserEntity(uid = 2L, username = "", avatar = "", auth = "{}")
+            coEvery { userDao.update(any()) } throws IOException("update")
+            assertThat(runCatching { repository.addUser(auth) }.isFailure).isTrue()
+            assertThat(Prefs.isLogin).isFalse()
+            assertThat(repository.uiState.value.isLogin).isFalse()
+            assertThat(BiliHttpApi.mid).isNull()
         }
 
     @Test

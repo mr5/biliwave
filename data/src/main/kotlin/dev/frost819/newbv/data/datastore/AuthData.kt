@@ -1,8 +1,6 @@
-package dev.frost819.newbv.app.data
+package dev.frost819.newbv.data.datastore
 
-import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.serialization.Serializable
-import java.util.Date
 
 /**
  * 登录凭证数据。
@@ -71,21 +69,4 @@ data class AuthData(
     fun toJson(): String =
         kotlinx.serialization.json.Json
             .encodeToString(serializer(), this)
-
-    /**
-     * 将凭证写入 [Prefs]。
-     *
-     * 在切换用户或登录成功后调用，使 bili-api 层能通过 Prefs 读取最新凭证。
-     */
-    fun saveToPrefs() {
-        Prefs.uid = uid
-        Prefs.uidCkMd5 = uidCkMd5
-        Prefs.sid = sid
-        Prefs.biliJct = biliJct
-        Prefs.sessData = sessData
-        Prefs.tokenExpiredDate = Date(tokenExpiredDate)
-        Prefs.accessToken = accessToken
-        Prefs.refreshToken = refreshToken
-        Prefs.isLogin = true
-    }
 }
