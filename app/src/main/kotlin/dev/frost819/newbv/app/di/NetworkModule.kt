@@ -41,6 +41,7 @@ import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.repository.AccountRepository
 import dev.frost819.newbv.data.repository.SearchHistoryRepository
 import dev.frost819.newbv.data.repository.SearchHistoryRepositoryImpl
+import dev.frost819.newbv.player.deviceWidevineLevel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -293,7 +294,7 @@ object NetworkModule {
     fun provideVideoPlayRepository(
         authRepository: AuthRepository,
         channelRepository: ChannelRepository,
-    ): VideoPlayRepository = VideoPlayRepository(authRepository, channelRepository)
+    ): VideoPlayRepository = VideoPlayRepository(authRepository, channelRepository, ::deviceWidevineLevel)
 
     @Provides
     fun provideAccountRepository(repository: AccountRepositoryImpl): AccountRepository = repository

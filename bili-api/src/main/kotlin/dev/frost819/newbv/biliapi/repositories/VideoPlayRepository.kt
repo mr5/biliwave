@@ -27,6 +27,7 @@ import bilibili.pgc.gateway.player.v2.PlayURLGrpcKt as PgcPlayURLGrpcKt
 class VideoPlayRepository(
     private val authRepository: AuthRepository,
     private val channelRepository: ChannelRepository,
+    private val widevineLevel: () -> Int = { 0 },
 ) {
     private val danmakuStub
         get() =
@@ -125,6 +126,7 @@ class VideoPlayRepository(
     ): PlayData =
         withContext(Dispatchers.IO) {
             val stub = PgcPlayURLGrpcKt.PlayURLCoroutineStub(channelRepository.requireDefaultChannel())
+            val level = widevineLevel()
             collectCodecData(preferCodec) { codec ->
                 val request =
                     playViewReq {
@@ -134,7 +136,8 @@ class VideoPlayRepository(
                         fnver = 0
                         fnval = 4048
                         fourk = true
-                        forceHost = 0
+                        forceHost = 2
+                        securityLevel = level
                         download = 0
                         preferCodecType = codec.toPgcPlayUrlCodeType()
                     }

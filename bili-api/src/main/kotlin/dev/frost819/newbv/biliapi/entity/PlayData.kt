@@ -1,6 +1,7 @@
 package dev.frost819.newbv.biliapi.entity
 
 import bilibili.app.playerunite.v1.PlayViewUniteReply
+import bilibili.pgc.gateway.player.v2.DrmTechType
 import bilibili.pgc.gateway.player.v2.dashVideoOrNull
 import bilibili.pgc.gateway.player.v2.dolbyOrNull
 import bilibili.pgc.gateway.player.v2.segmentVideoOrNull
@@ -8,6 +9,8 @@ import bilibili.playershared.dashVideoOrNull
 import bilibili.playershared.dolbyOrNull
 import bilibili.playershared.lossLessItemOrNull
 import bilibili.playershared.segmentVideoOrNull
+import dev.frost819.newbv.biliapi.grpc.utils.BiliGrpcException
+import dev.frost819.newbv.biliapi.grpc.utils.GrpcErrorKind
 
 data class PlayData(
     val dashVideos: List<DashVideo>,
@@ -132,15 +135,27 @@ data class PlayData(
         fun fromPgcPlayViewReply(pgcPlayViewReply: bilibili.pgc.gateway.player.v2.PlayViewReply): PlayData {
             val vodInfo = pgcPlayViewReply.videoInfo
 
-            // 过滤出有 dashVideo 的流
-            val dashVideoStreams = vodInfo.streamListList.filter { it.dashVideoOrNull != null }
+            val business = pgcPlayViewReply.business
+            val isPreview = business.isPreview
+            val encrypted =
+                when (business.drmTechType) {
+                    DrmTechType.NON -> business.isDrm && !isPreview
+                    DrmTechType.WIDE_VINE -> true
+                    else -> throw BiliGrpcException(GrpcErrorKind.Unknown, "暂不支持此版权保护格式")
+                }
+            val dashVideoStreams =
+                vodInfo.streamListList.filter {
+                    it.dashVideoOrNull != null && (!encrypted || it.dashVideo.widevinePssh.isNotBlank())
+                }
+            if (encrypted && dashVideoStreams.isEmpty()) {
+                throw BiliGrpcException(GrpcErrorKind.Unknown, "未取得 Widevine 视频轨，请检查设备支持和观看权益")
+            }
 
             // 过滤出有 segmentVideo 的流（试看流）
             val segmentVideoStreams = vodInfo.streamListList.filter { it.segmentVideoOrNull != null }
 
             val audioList = vodInfo.dashAudioList
             val dolbyItem = vodInfo.dolbyOrNull?.audio
-            val isPreview = pgcPlayViewReply.business.isPreview
 
             // 处理 dashVideo
             val dashVideos =

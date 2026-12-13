@@ -1,6 +1,7 @@
 package dev.frost819.newbv.biliapi.entity
 
 import bilibili.app.playerunite.v1.playViewUniteReply
+import bilibili.pgc.gateway.player.v2.DrmTechType
 import bilibili.pgc.gateway.player.v2.dashItem
 import bilibili.pgc.gateway.player.v2.dashVideo
 import bilibili.pgc.gateway.player.v2.dolbyItem
@@ -22,6 +23,7 @@ import dev.frost819.newbv.biliapi.http.entity.video.PlayUrlV2Data
 import dev.frost819.newbv.biliapi.http.entity.video.SegmentBase
 import dev.frost819.newbv.biliapi.http.entity.video.SupportFormat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import bilibili.playershared.dashItem as sharedDashItem
 import bilibili.playershared.dashVideo as sharedDashVideo
 import bilibili.playershared.dolbyItem as sharedDolbyItem
@@ -1564,6 +1566,35 @@ class PlayDataTest {
     // region ---- fromPgcPlayViewReply (gRPC) ----
 
     @Test
+    fun `protected PGC needs a supported type and video PSSH`() {
+        fun reply(tech: DrmTechType, pssh: String) =
+            playViewReply {
+                business =
+                    playViewBusinessInfo {
+                        isDrm = true
+                        drmTechType = tech
+                    }
+                videoInfo =
+                    videoInfo {
+                        streamList += stream { dashVideo = dashVideo { baseUrl = "https://cdn.test/plain" } }
+                        streamList +=
+                            stream {
+                                dashVideo =
+                                    dashVideo {
+                                        baseUrl = "https://cdn.test/movie"
+                                        widevinePssh = pssh
+                                    }
+                            }
+                    }
+            }
+
+        assertThrows<IllegalStateException> { PlayData.fromPgcPlayViewReply(reply(DrmTechType.NON, "")) }
+        assertThrows<IllegalStateException> { PlayData.fromPgcPlayViewReply(reply(DrmTechType.BILI_DRM, "data")) }
+        val data = PlayData.fromPgcPlayViewReply(reply(DrmTechType.WIDE_VINE, "data"))
+        assertThat(data.dashVideos.single().widevine?.encoded).isEqualTo("data")
+    }
+
+    @Test
     fun `fromPgcPlayViewReply maps dashVideo streams with audio and dolby`() {
         val reply =
             playViewReply {
@@ -1646,7 +1677,11 @@ class PlayDataTest {
                                     }
                             }
                     }
-                business = playViewBusinessInfo { isPreview = true }
+                business =
+                    playViewBusinessInfo {
+                        isDrm = true
+                        isPreview = true
+                    }
             }
 
         val playData = PlayData.fromPgcPlayViewReply(reply)
