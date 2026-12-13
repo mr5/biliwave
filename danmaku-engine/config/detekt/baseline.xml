@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>UnusedPrivateProperty:SimpleRenderer.kt$SimpleRenderer$private val debugPaint by lazy { Paint().apply { color = Color.RED style = Paint.Style.STROKE isAntiAlias = true strokeWidth = 6f } }</ID>
+  </CurrentIssues>
+</SmellBaseline>

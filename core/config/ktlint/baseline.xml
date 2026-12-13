@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/dev/frost819/newbv/core/theme/BiliWaveDesign.kt">
+        <error line="49" column="15" source="standard:property-naming" />
+        <error line="100" column="15" source="standard:property-naming" />
+        <error line="103" column="15" source="standard:property-naming" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/core/theme/Color.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/core/theme/Typography.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+</baseline>

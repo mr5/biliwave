@@ -1,5 +1,4 @@
 complexity:
-  active: true
   LongParameterList:
     active: false
   LongMethod:
@@ -17,14 +16,12 @@ complexity:
     active: false
 
 style:
-  active: true
   ReturnCount:
     active: false
+  # 导入、文件名、行宽和换行由 ktlint 检查。
   WildcardImport:
     active: false
   MagicNumber:
-    active: false
-  UseDataClass:
     active: false
   UnusedPrivateMember:
     active: true
@@ -33,41 +30,30 @@ style:
     active: false
   LoopWithTooManyJumpStatements:
     active: false
-  UnusedParameter:
-    active: false
-  UseCheckOrError:
-    active: false
-  ProtectedMemberInFinalClass:
-    active: false
   NewLineAtEndOfFile:
-    active: false
-  UnusedPrivateProperty:
     active: false
   ThrowsCount:
     active: false
 
 naming:
-  active: true
   FunctionNaming:
-    active: false
+    active: true
+    ignoreAnnotated: ['Composable']
+    excludes: &testSources ['**/test/**', '**/testLegacy/**', '**/androidTest/**', '**/integrationTest/**']
   VariableNaming:
     active: true
     variablePattern: '[a-z][A-Za-z0-9]*'
   PackageNaming:
     active: true
     packagePattern: '[a-z]+(\.[a-z][A-Za-z0-9]*)*'
-  ConstructorParameterNaming:
-    active: false
   MatchingDeclarationName:
     active: false
 
 empty-blocks:
-  active: true
   EmptyFunctionBlock:
     active: false
 
 exceptions:
-  active: true
   SwallowedException:
     active: false
   TooGenericExceptionCaught:
@@ -76,13 +62,12 @@ exceptions:
     active: false
 
 potential-bugs:
-  active: true
+  LateinitUsage:
+    active: true
+    ignoreAnnotated: ['Inject']
+    excludes: *testSources
   UnsafeCallOnNullableType:
-    active: false
+    active: true
+    excludes: *testSources
   ImplicitDefaultLocale:
-    active: false
-
-performance:
-  active: true
-  ForEachOnRange:
     active: false

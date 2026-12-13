@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/androidTest/kotlin/dev/frost819/newbv/app/ui/navigation/CarouselNavigationTest.kt">
+        <error line="112" column="9" source="standard:function-naming" />
+    </file>
+    <file name="src/test/java/com/example/newbv/ExampleUnitTest.kt">
+        <error line="3" column="1" source="standard:no-wildcard-imports" />
+    </file>
+</baseline>

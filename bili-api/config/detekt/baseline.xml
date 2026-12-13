@@ -1,0 +1,51 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>ConstructorParameterNaming:AppSeasonData.kt$AppSeasonData.UpInfo$@SerialName("is_follow") private val _isFollow: Int</ID>
+    <ID>ConstructorParameterNaming:HistoryDanmaku.kt$HistoryDanmaku.HistoryDanmakuItem$@SerialName("medal") private val _medal: List&lt;JsonElement&gt;</ID>
+    <ID>ConstructorParameterNaming:SearchResultItem.kt$SearchVideoResult$@SerialName("enable_vt") private val _enableVt: Int = 0</ID>
+    <ID>ConstructorParameterNaming:SpaceVideoData.kt$WebSpaceVideoData.SpaceVideoListItem.VListItem$@SerialName("is_avoided") private val _isAvoided: Int</ID>
+    <ID>ConstructorParameterNaming:Timeline.kt$Timeline$@SerialName("is_today") private val _isToday: Int</ID>
+    <ID>ConstructorParameterNaming:Timeline.kt$Timeline.Episode$@SerialName("follow") private val _follow: Int? = null</ID>
+    <ID>ConstructorParameterNaming:Timeline.kt$Timeline.Episode$@SerialName("published") private val _published: Int</ID>
+    <ID>ConstructorParameterNaming:UserInfoResponse.kt$UserInfoData$val live_room: LiveRoom</ID>
+    <ID>ConstructorParameterNaming:UserInfoResponse.kt$UserInfoData$val sys_notice: SysNotice</ID>
+    <ID>ConstructorParameterNaming:VideoInfo.kt$VideoInfo$@SerialName("rcmd_reason") private val _rcmdReason: JsonElement? = null</ID>
+    <ID>ConstructorParameterNaming:VideoInfo.kt$VideoStat$@SerialName("view") private val _view: Long = 0</ID>
+    <ID>ConstructorParameterNaming:WebFollowingSeason.kt$AppFollowingSeason$@SerialName("is_finish") private val _isFinish: Int</ID>
+    <ID>ConstructorParameterNaming:WebFollowingSeason.kt$AppFollowingSeason.NewEp$@SerialName("is_new") private val _isNew: Int</ID>
+    <ID>ConstructorParameterNaming:WebFollowingSeason.kt$FollowingSeasonAppData$@SerialName("has_next") private val _hasNext: Int</ID>
+    <ID>ConstructorParameterNaming:WebSeasonData.kt$NewEP$@SerialName("is_new") private val _isNew: Int = 0</ID>
+    <ID>ConstructorParameterNaming:WebSeasonData.kt$Publish$@SerialName("is_finish") private val _isFinish: Int</ID>
+    <ID>ConstructorParameterNaming:WebSeasonData.kt$Publish$@SerialName("is_started") private val _isStarted: Int</ID>
+    <ID>ForEachOnRange:UserRepository.kt$UserRepository$(2..pageCount) .map { pageNumber -&gt; async { BiliHttpApi .getUserFollow( mid = mid, pageNumber = pageNumber, ).getResponseData() } }.awaitAll()</ID>
+    <ID>ForEachOnRange:UserRepository.kt$UserRepository$(2..pageCount) .map { pageNumber -&gt; async { BiliHttpApi .getUserFollow( mid = mid, pageNumber = pageNumber, accessKey = authRepository.accessToken, ).getResponseData() } }.awaitAll()</ID>
+    <ID>LateinitUsage:BiliLiveHttpApi.kt$BiliLiveHttpApi$private lateinit var client: HttpClient</ID>
+    <ID>LateinitUsage:BiliPassportHttpApi.kt$BiliPassportHttpApi$private lateinit var client: HttpClient</ID>
+    <ID>UnusedParameter:ToViewRepository.kt$ToViewRepository$cursor: Long</ID>
+    <ID>UnusedPrivateProperty:BiliLiveHttpApi.kt$BiliLiveHttpApi$private val logger = BiliLogger</ID>
+    <ID>UnusedPrivateProperty:BiliLiveHttpApi.kt$BiliLiveHttpApi$private var endPoint: String = ""</ID>
+    <ID>UnusedPrivateProperty:Buvid.kt$i</ID>
+    <ID>UnusedPrivateProperty:DanmakuMask.kt$DanmakuMask.Companion$val version = source.readInt()</ID>
+    <ID>UnusedPrivateProperty:HistoryRepository.kt$HistoryRepository$private val authRepository: AuthRepository</ID>
+    <ID>UseCheckOrError:BiliHttpApi.kt$BiliHttpApi$throw IllegalStateException("initial state data cannot be null")</ID>
+    <ID>UseCheckOrError:BiliHttpApi.kt$BiliHttpApi$throw IllegalStateException("parse initial state data failed")</ID>
+    <ID>UseCheckOrError:ChannelRepository.kt$ChannelRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
+    <ID>UseCheckOrError:CommentRepository.kt$CommentRepository$throw IllegalStateException("App gRPC reply stub is not initialized")</ID>
+    <ID>UseCheckOrError:LiveDataWebSocket.kt$LiveDataWebSocket$throw IllegalStateException( "getLiveDanmuInfo returned null (code=${danmuResponse.code}, msg=${danmuResponse.message})", )</ID>
+    <ID>UseCheckOrError:LiveDataWebSocket.kt$LiveDataWebSocket$throw IllegalStateException("No valid WebSocket host in host_list")</ID>
+    <ID>UseCheckOrError:RecommendVideoRepository.kt$RecommendVideoRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
+    <ID>UseCheckOrError:SearchRepository.kt$SearchRepository$throw IllegalStateException("App gRPC search stub is not initialized")</ID>
+    <ID>UseCheckOrError:SearchRepository.kt$SearchRepository$throw IllegalStateException("Search result stub is not initialized")</ID>
+    <ID>UseCheckOrError:ToViewRepository.kt$ToViewRepository$throw IllegalStateException("access_token is empty")</ID>
+    <ID>UseCheckOrError:ToViewRepository.kt$ToViewRepository$throw IllegalStateException("bili_jct is empty")</ID>
+    <ID>UseCheckOrError:UserRepository.kt$UserRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
+    <ID>UseCheckOrError:VideoDetailRepository.kt$VideoDetailRepository$throw IllegalStateException("Player stub is not initialized")</ID>
+    <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("All codec types are failed to get play data")</ID>
+    <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("Danmaku stub is not initialized")</ID>
+    <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("Pgc play url stub is not initialized")</ID>
+    <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("Player stub is not initialized")</ID>
+    <ID>UseCheckOrError:VideoShot.kt$VideoShot.Companion$throw IllegalStateException("pvData is null")</ID>
+  </CurrentIssues>
+</SmellBaseline>

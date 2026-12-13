@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/java/com/kuaishou/akdanmaku/DanmakuConfig.kt">
+        <error line="205" column="13" source="standard:property-naming" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/cache/CacheManager.kt">
+        <error line="26" column="1" source="standard:no-wildcard-imports" />
+        <error line="40" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/collection/OrderedRangeList.kt">
+        <error line="27" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/DanmakuContext.kt">
+        <error line="45" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/DanmakuEngine.kt">
+        <error line="30" column="1" source="standard:no-wildcard-imports" />
+        <error line="32" column="1" source="standard:no-wildcard-imports" />
+        <error line="37" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/base/DanmakuSortedSystem.kt">
+        <error line="26" column="1" source="standard:no-wildcard-imports" />
+        <error line="28" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/component/filter/DuplicateMergingFilter.kt">
+        <error line="32" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/component/filter/SimpleDanmakuFilter.kt">
+        <error line="30" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/system/DataSystem.kt">
+        <error line="44" column="1" source="standard:no-wildcard-imports" />
+        <error line="46" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/system/RenderSystem.kt">
+        <error line="26" column="1" source="standard:no-wildcard-imports" />
+        <error line="42" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/ecs/system/layout/LayoutSystem.kt">
+        <error line="36" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/layout/retainer/AkTopRetainer.kt">
+        <error line="30" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/layout/retainer/BottomRetainer.kt">
+        <error line="30" column="1" source="standard:no-wildcard-imports" />
+        <error line="32" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/java/com/kuaishou/akdanmaku/layout/retainer/DanmakuRetainer.kt">
+        <error line="32" column="1" source="standard:no-wildcard-imports" />
+    </file>
+</baseline>

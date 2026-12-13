@@ -7,9 +7,10 @@
 | 想做什么 | 从这里开始 |
 | --- | --- |
 | 在本机构建、安装和测试 | [开发指南](DEVELOPMENT.md) · [贡献指南](../CONTRIBUTING.md) |
+| 修改接口或页面状态 | [数据流与接口](DEVELOPMENT.md#数据流与接口) · [测试边界](DEVELOPMENT.md#测试边界) |
 | 调整电视布局、图标或遥控器焦点 | [UI 组件规范](UI_COMPONENTS.md) · [品牌资源](BRANDING_RESOURCES.md) |
 | 修改手机遥控网页 | [网页源码与验证](../tools/remote-input-web/README.md) |
-| 调整播放器或弹幕 | [Android 5 验证](qa/2026-12-12-android5/README.md) · [Android 6 验证](qa/2026-12-12-android6/README.md) · [弹幕引擎](../danmaku-engine/README.md) |
+| 调整播放器或弹幕 | [播放与弹幕回归](DEVELOPMENT.md#播放与弹幕回归) · [弹幕引擎](../danmaku-engine/README.md) |
 | 修改存储或设置 | [数据迁移与覆盖升级](DATA_MIGRATIONS.md) |
 | 评估流畅度 | [性能记录与复现](performance/README.md) |
 | 准备发布 | [签名、发布与更新](RELEASING.md) · [许可与源码核验](LICENSING.md) · [安全反馈](../SECURITY.md) |

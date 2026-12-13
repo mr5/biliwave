@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/com/tfowl/ktor/client/plugins/JsoupPlugin.kt">
+        <error line="5" column="1" source="standard:no-wildcard-imports" />
+        <error line="6" column="1" source="standard:no-wildcard-imports" />
+        <error line="7" column="1" source="standard:no-wildcard-imports" />
+        <error line="8" column="1" source="standard:no-wildcard-imports" />
+        <error line="9" column="1" source="standard:no-wildcard-imports" />
+        <error line="10" column="1" source="standard:no-wildcard-imports" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/entity/login/Sms.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/entity/video/Heartbeat.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/index/IndexResult.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/live/LiveRoomPlayInfoResponse.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/live/RoomInfoResponse.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/live/RoomInitResponse.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/login/Captcha.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/pgc/PgcFeed.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/pgc/PgcFeedV3.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/season/Follow.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/user/UserCardInfoResponse.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/user/UserInfoResponse.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/user/UserSelfInfoResponse.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/video/PopularVideosResponse.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/http/entity/web/Nav.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+    <file name="src/main/kotlin/dev/frost819/newbv/biliapi/websocket/LiveDataWebSocket.kt">
+        <error line="82" column="23" source="standard:property-naming" />
+    </file>
+    <file name="src/test/kotlin/dev/frost819/newbv/biliapi/repositories/LiveRepositoryMockkTest.kt">
+        <error line="1" column="1" source="standard:filename" />
+    </file>
+</baseline>
