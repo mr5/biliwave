@@ -46,6 +46,19 @@ class BackupRulesTest {
     }
 
     @Test
+    fun `outbound network policy permits only system trust and disallows cleartext`() {
+        val ns = "http://schemas.android.com/apk/res/android"
+        val app = parse("AndroidManifest.xml").directElements().single { it.tagName == "application" }
+        assertThat(app.getAttributeNS(ns, "usesCleartextTraffic")).isEqualTo("false")
+        assertThat(app.getAttributeNS(ns, "networkSecurityConfig")).isEqualTo("@xml/network_security_config")
+        val base = parse("res/xml/network_security_config.xml").directElements().single()
+        assertThat(base.tagName).isEqualTo("base-config")
+        assertThat(base.getAttribute("cleartextTrafficPermitted")).isEqualTo("false")
+        val anchors = base.directElements().single()
+        assertThat(anchors.directElements().single().getAttribute("src")).isEqualTo("system")
+    }
+
+    @Test
     fun `manifest disables backup and connects both generation rules without a custom agent`() {
         val manifest = parse("AndroidManifest.xml")
         val application = manifest.directElements().single { it.tagName == "application" }

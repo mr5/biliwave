@@ -4,15 +4,19 @@ import android.content.Context
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.filters.SdkSuppress
 import com.google.common.truth.Truth.assertThat
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.lang.reflect.Proxy
 import java.security.MessageDigest
 import java.security.Security
+import java.security.cert.CertificateFactory
+import javax.net.ssl.SSLSession
 import javax.net.ssl.SSLSocket
 
 /**
@@ -71,45 +75,59 @@ class OkHttpUtilTest {
         assertThat(client.protocols).isEqualTo(expectedProtocols)
         assertThat(OkHttpClient().protocols).isEqualTo(original.protocols)
         assertThat(OkHttpClient().sslSocketFactory.javaClass).isEqualTo(original.sslSocketFactory.javaClass)
+        assertThat(client.hostnameVerifier).isSameInstanceAs(original.hostnameVerifier)
+        assertThat(client.followSslRedirects).isFalse()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            assertThat(client.hostnameVerifier).isSameInstanceAs(original.hostnameVerifier)
-            assertThat(client.followSslRedirects).isFalse()
             (client.sslSocketFactory.createSocket() as SSLSocket).use { socket ->
                 assertThat(socket.supportedProtocols.toList()).contains("TLSv1.3")
             }
         } else {
             assertThat(client.sslSocketFactory.javaClass).isEqualTo(original.sslSocketFactory.javaClass)
-            assertThat(client.followSslRedirects).isEqualTo(original.followSslRedirects)
             assertThat(client.networkInterceptors).isEmpty()
         }
     }
 
     @Test
-    @SdkSuppress(minSdkVersion = 23)
-    fun hostnameVerifier_acceptsBilivideoComDomain() {
-        val client = OkHttpUtil.generateCustomSslOkHttpClient(context)
-        val verifier = client.hostnameVerifier
-
-        assertThat(verifier.verify("bilivideo.com", null)).isTrue()
-        assertThat(verifier.verify("upos-sz-mirrorhw.bilivideo.com", null)).isTrue()
-        assertThat(verifier.verify("cn-gdfs-ct-01-12.bilivideo.com", null)).isTrue()
+    fun mediaVerifierChecksCertificateNamesForEveryHost() {
+        val certificate =
+            context.assets.open("media-test.pem").use {
+                CertificateFactory.getInstance("X.509").generateCertificate(it)
+            }
+        val session =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SSLSession::class.java)) { _, method, _ ->
+                check(method.name == "getPeerCertificates")
+                arrayOf(certificate)
+            } as SSLSession
+        val verifier = OkHttpUtil.generateCustomSslOkHttpClient(context).hostnameVerifier
+        assertThat(verifier.verify("media.example", session)).isTrue()
+        for (host in listOf("bilivideo.com", "cdn.bilivideo.com", "bilivideo.cn", "cdn.bilivideo.cn")) {
+            assertThat(verifier.verify(host, session)).isFalse()
+        }
     }
 
     @Test
-    @SdkSuppress(minSdkVersion = 23)
-    fun hostnameVerifier_acceptsBilivideoCnDomain() {
-        val client = OkHttpUtil.generateCustomSslOkHttpClient(context)
-        val verifier = client.hostnameVerifier
-
-        assertThat(verifier.verify("bilivideo.cn", null)).isTrue()
-        assertThat(verifier.verify("upos-sz-mirror.bilivideo.cn", null)).isTrue()
-    }
-
-    @Test
-    fun hostnameVerifier_rejectsNonBiliDomainWithNullSession() {
-        // 非 bili 域名 + null session 走默认验证器会抛异常（OkHostnameVerifier 的已知行为）
-        // 验证 hostnameVerifier 配置不为 null 即可
-        val client = OkHttpUtil.generateCustomSslOkHttpClient(context)
-        assertThat(client.hostnameVerifier).isNotNull()
+    fun mediaUpgradesCleartextBeforeConnectingAndPreservesSignedPath() {
+        val client =
+            OkHttpUtil
+                .generateCustomSslOkHttpClient(context)
+                .newBuilder()
+                .addInterceptor { chain ->
+                    Response
+                        .Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .message("OK")
+                        .code(200)
+                        .body("".toResponseBody())
+                        .build()
+                }.build()
+        val request =
+            okhttp3.Request
+                .Builder()
+                .url("http://media.example/live?a=one%2Btwo")
+                .build()
+        client.newCall(request).execute().use { response ->
+            assertThat(response.request.url.toString()).isEqualTo("https://media.example/live?a=one%2Btwo")
+        }
     }
 }
