@@ -24,6 +24,8 @@ import io.ktor.util.AttributeKey
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
@@ -38,6 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
+import java.net.BindException
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -88,16 +91,20 @@ class RemoteInputServer(
     private var active: RemoteInputSession? = null
 
     /** 在本机地址的固定 8278 端口启动；端口冲突或重复启动明确失败，不切换随机端口。 */
-    suspend fun open(host: String): RemoteInputSession {
-        require(host.isNotBlank() && URI("http", null, host, INPUT_PORT, null, null, null).host != null)
+    suspend fun open(host: String): RemoteInputSession = open(host, INPUT_PORT)
+
+    internal suspend fun open(
+        host: String,
+        port: Int,
+    ): RemoteInputSession {
+        require(host.isNotBlank() && URI("http", null, host, port, null, null, null).host != null)
         var opened: RemoteInputSession? = null
         try {
             return lifecycle.withLock {
                 check(active == null) { "手机输入服务已在运行，请先关闭已有会话" }
                 withContext(Dispatchers.IO) {
                     val state = InputState(clock)
-                    val origin = URI("http", null, host, INPUT_PORT, null, null, null).toASCIIString()
-                    val server = createEngine(host, state, origin)
+                    val server = createEngine(host, port, state)
                     try {
                         server.start(wait = false)
                         // 等待实际绑定完成；此处挂起被取消时也必须停止已经启动的引擎。
@@ -108,8 +115,9 @@ class RemoteInputServer(
                                     .single()
                                     .port
                             }
-                                ?: throw IllegalStateException("手机输入服务启动超时，请检查端口 8278")
-                        check(boundPort == INPUT_PORT)
+                                ?: error("手机输入服务启动超时，请检查端口 $port")
+                        check(port == 0 || boundPort == port)
+                        val origin = inputOrigin(host, boundPort)
                         lateinit var session: RemoteInputSession
                         session =
                             RemoteInputSession(
@@ -121,15 +129,15 @@ class RemoteInputServer(
                         opened = session
                         session
                     } catch (cancelled: CancellationException) {
-                        withContext(NonCancellable) {
-                            runCatching { server.stop(gracePeriodMillis = 1000, timeoutMillis = 2000) }
-                        }
-                        throw cancelled
+                        server.stopAfterFailure()
+                        val bindFailure =
+                            generateSequence<Throwable>(cancelled) { it.cause }
+                                .filterIsInstance<BindException>()
+                                .firstOrNull() ?: throw cancelled
+                        throw IllegalStateException("手机输入服务无法监听端口 $port，请检查地址或端口占用", bindFailure)
                     } catch (failure: Exception) {
-                        withContext(NonCancellable) {
-                            runCatching { server.stop(gracePeriodMillis = 1000, timeoutMillis = 2000) }
-                        }
-                        throw IllegalStateException("手机输入服务无法监听端口 8278，请检查地址或端口占用", failure)
+                        server.stopAfterFailure()
+                        throw IllegalStateException("手机输入服务无法监听端口 $port，请检查地址或端口占用", failure)
                     }
                 }
             }
@@ -140,15 +148,29 @@ class RemoteInputServer(
         }
     }
 
-    /** 在普通成员作用域选择独立服务 builder，避免服务器成为 open 的长驻协程子任务。 */
+    private suspend fun InputEngine.stopAfterFailure() {
+        withContext(NonCancellable) {
+            runCatching { stop(gracePeriodMillis = 1000, timeoutMillis = 2000) }
+        }
+    }
+
     private fun createEngine(
         host: String,
+        port: Int,
         state: InputState,
-        origin: String,
-    ): InputEngine =
-        embeddedServer(CIO, host = host, port = INPUT_PORT) {
-            configureRemoteInput(state, origin)
+    ): InputEngine {
+        // CIO 既通过 resolvedConnectors 报告绑定失败，又在独立服务协程中抛出同一异常。
+        val handler =
+            CoroutineExceptionHandler { _, error ->
+                if (error !is BindException) {
+                    val thread = Thread.currentThread()
+                    thread.uncaughtExceptionHandler?.uncaughtException(thread, error)
+                }
+            }
+        return CoroutineScope(Dispatchers.IO + handler).embeddedServer(CIO, host = host, port = port) {
+            configureRemoteInput(state, host)
         }
+    }
 
     private suspend fun closeSession(
         session: RemoteInputSession,
@@ -181,7 +203,7 @@ class RemoteInputServer(
 
     private fun Application.configureRemoteInput(
         state: InputState,
-        origin: String,
+        host: String,
     ) {
         install(
             createApplicationPlugin("RemoteInputHeaders") {
@@ -210,7 +232,7 @@ class RemoteInputServer(
                 call.rememberBrowserPairing()
             }
             post("/pair") {
-                if (!call.hasAllowedOrigin(origin)) return@post call.inputError(HttpStatusCode.Forbidden)
+                if (!call.hasAllowedOrigin(host)) return@post call.inputError(HttpStatusCode.Forbidden)
                 if (!call.isFormContentType()) return@post call.inputError(HttpStatusCode.UnsupportedMediaType)
                 val length = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
                 if (length != null && (length < 0 || length > MAX_FORM_BYTES)) {
@@ -278,7 +300,7 @@ class RemoteInputServer(
                     pairingCookie(call)
                         ?.takeIf(pairings::isAuthorized)
                         ?: return@post call.inputError(HttpStatusCode.Forbidden)
-                if (!call.hasAllowedOrigin(origin)) return@post call.inputError(HttpStatusCode.Forbidden)
+                if (!call.hasAllowedOrigin(host)) return@post call.inputError(HttpStatusCode.Forbidden)
                 if (!call.isFormContentType()) return@post call.inputError(HttpStatusCode.UnsupportedMediaType)
                 val length = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
                 if (length != null && (length < 0 || length > MAX_FORM_BYTES)) {
@@ -313,7 +335,7 @@ class RemoteInputServer(
                     pairingCookie(call)
                         ?.takeIf(pairings::isAuthorized)
                         ?: return@post call.inputError(HttpStatusCode.Forbidden)
-                if (!call.hasAllowedOrigin(origin)) return@post call.inputError(HttpStatusCode.Forbidden)
+                if (!call.hasAllowedOrigin(host)) return@post call.inputError(HttpStatusCode.Forbidden)
                 val generation = state.generation.get()
                 if (!state.isReady(generation)) return@post call.inputError(HttpStatusCode.Conflict)
                 if (!call.isFormContentType()) return@post call.inputError(HttpStatusCode.UnsupportedMediaType)
@@ -371,7 +393,7 @@ class RemoteInputServer(
                     pairingCookie(call)
                         ?.takeIf(pairings::isAuthorized)
                         ?: return@post call.inputError(HttpStatusCode.Forbidden)
-                if (!call.hasAllowedOrigin(origin)) return@post call.inputError(HttpStatusCode.Forbidden)
+                if (!call.hasAllowedOrigin(host)) return@post call.inputError(HttpStatusCode.Forbidden)
                 val generation = state.controlGeneration.get()
                 if (!state.isControlReady(generation)) return@post call.inputError(HttpStatusCode.Conflict)
                 if (!call.isFormContentType()) return@post call.inputError(HttpStatusCode.UnsupportedMediaType)
@@ -660,9 +682,14 @@ private fun secureRandomKey(): String =
         .also { SecureRandom().nextBytes(it) }
         .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
-private fun ApplicationCall.hasAllowedOrigin(origin: String): Boolean {
+private fun inputOrigin(
+    host: String,
+    port: Int,
+): String = URI("http", null, host, port, null, null, null).toASCIIString()
+
+private fun ApplicationCall.hasAllowedOrigin(host: String): Boolean {
     val origins = request.headers.getAll(HttpHeaders.Origin)
-    return origins == null || (origins.size == 1 && origins.single() == origin)
+    return origins == null || (origins.size == 1 && origins.single() == inputOrigin(host, request.local.localPort))
 }
 
 private fun ApplicationCall.isFormContentType(): Boolean {

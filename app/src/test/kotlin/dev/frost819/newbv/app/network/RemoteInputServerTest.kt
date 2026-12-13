@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.net.BindException
 import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URI
@@ -32,7 +34,7 @@ class RemoteInputServerTest {
         runBlocking {
             pairings = RemotePairingStore(clock = now::get)
             server = RemoteInputServer(pairings = pairings, clock = now::get)
-            session = server.open("127.0.0.1")
+            session = server.open("127.0.0.1", port = 0)
         }
 
     @AfterEach
@@ -43,6 +45,10 @@ class RemoteInputServerTest {
 
     @Test
     fun `fixed bookmark address and short pairing URL are separate`() {
+        runBlocking {
+            session.close()
+            session = server.open("127.0.0.1")
+        }
         assertThat(session.url).isEqualTo("http://127.0.0.1:8278/input")
         assertThat(session.pairingUrl).startsWith("http://127.0.0.1:8278/pair/")
         assertThat(session.pairingUrl.substringAfterLast('/')).hasLength(64)
@@ -278,12 +284,13 @@ class RemoteInputServerTest {
     @Test
     fun `refresh invalidates old QR while preserving bookmark and paired cookie`() {
         pair()
+        val bookmark = session.url
         val oldPairing = session.pairingUrl
         now.set(6 * 60 * 1000L)
         val newPairing = session.refreshPairing()
         assertThat(newPairing).isNotEqualTo(oldPairing)
         assertThat(newPairing).isEqualTo(session.pairingUrl)
-        assertThat(session.url).isEqualTo("http://127.0.0.1:8278/input")
+        assertThat(session.url).isEqualTo(bookmark)
         assertThat(http(oldPairing).status).isEqualTo(404)
         assertThat(http(newPairing).status).isEqualTo(303)
         assertThat(http(statusUrl(), headers = pairedHeaders()).status).isEqualTo(200)
@@ -373,22 +380,26 @@ class RemoteInputServerTest {
             session.setInputAvailable(true)
             val pendingPost = async(Dispatchers.IO) { post("text=first", pairedHeaders()) }
             val request = withTimeout(5000) { session.received.first() }
+            val port = URI(session.url).port
             session.close()
             assertThat(pendingPost.await().status).isEqualTo(503)
             assertThat(request.accept { error("closed request must not apply") }).isFalse()
             session.close()
             server = RemoteInputServer(pairings = pairings)
-            session = server.open("127.0.0.1")
+            session = server.open("127.0.0.1", port = port)
             assertThat(http(statusUrl(), headers = pairedHeaders()).status).isEqualTo(200)
         }
 
     @Test
     fun `one active instance and fixed port conflict fail clearly`() =
-        runBlocking {
-            assertThat(runCatching { server.open("127.0.0.1") }.exceptionOrNull())
+        runTest {
+            assertThat(runCatching { server.open("127.0.0.1", port = 0) }.exceptionOrNull())
                 .isInstanceOf(IllegalStateException::class.java)
-            assertThat(runCatching { RemoteInputServer(pairings = pairings).open("127.0.0.1") }.exceptionOrNull())
-                .isInstanceOf(IllegalStateException::class.java)
+            val port = URI(session.url).port
+            val other = RemoteInputServer(pairings = pairings)
+            val conflict = runCatching { other.open("127.0.0.1", port) }.exceptionOrNull()
+            assertThat(conflict).isInstanceOf(IllegalStateException::class.java)
+            assertThat(generateSequence(conflict) { it.cause }.last()).isInstanceOf(BindException::class.java)
             assertThat(http(session.url).status).isEqualTo(200)
         }
 
@@ -415,7 +426,7 @@ class RemoteInputServerTest {
                         }
                     },
                 )
-            session = server.open("127.0.0.1")
+            session = server.open("127.0.0.1", port = 0)
             val base = session.url.removeSuffix("/input")
             assertThat(http("${session.url}/app.js").status).isEqualTo(403)
             assertThat(http("${session.url}/style.css").status).isEqualTo(403)
