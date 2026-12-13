@@ -60,7 +60,8 @@ Windows 使用 `gradlew.bat`。首次构建需要联网下载 Gradle 和依赖�
 
 - `arc.is_drm` 是影片标记。先区分 `video_info.is_preview` 和实际返回的轨道，会员电影也能下发不加密的试看 MP4。
 - 正片的 `drm_type=widevine` 对应 `drm_tech_type=2`。分别传递每条音视频轨道的 `widevine_pssh`，由 [Media3 和系统 DRM](https://developer.android.com/media/media3/exoplayer/drm) 申请在线许可。切换清晰度要更新轨道，切换 CDN 要保留原轨道的初始化信息。
-- 访客检查用 `./gradlew :bili-api:integrationTest --tests '*.OgvGuestPlaybackTest'`。真机先确认调试版有对应权益且设备空闲。安装调试版和测试 APK 后，单独运行 `OgvPlaybackDeviceTest`，传入 `ogvEpisode` 和期望的 `ogvMode`（`widevine`、`clear` 或 `preview`）。测试静音等待首帧，不上报进度。切勿导出原始请求头、播放地址或授权正文。
+- App 影视请求按设备实测能力填写 `security_level`。设备证书与影片许可分开处理，见[Android 影视实测记录](qa/2026-12-13-ogv-drm/README.md)。
+- 访客检查用 `./gradlew :bili-api:integrationTest --tests '*.OgvGuestPlaybackTest'`。真机先确认调试版有对应权益且设备空闲。安装调试版和测试 APK 后，单独运行 `OgvPlaybackDeviceTest`，通过 `ogvApi` 选择 `app`、`web`（默认）或 `auto`（App 首选，允许线路连接失败后改用 Web），传入 `ogvEpisode` 和期望的 `ogvMode`（`widevine`、`clear` 或 `preview`）。测试静音等待首帧，不上报进度。切勿导出原始请求头、播放地址或授权正文。
 
 设备认证失败时，先根据 `OgvPlaybackDeviceTest` 报告的 DNS、TCP、TLS 或 HTTP 阶段检查网络。系统设备认证成功后才会申请影片许可。仅取到正片轨道、播放试看或在浏览器播放成功，都不能替代电视端受保护正片的首帧验证。
 
