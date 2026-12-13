@@ -4,6 +4,7 @@ import dev.frost819.newbv.biliapi.entity.DashAudio
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
 import dev.frost819.newbv.biliapi.entity.WidevineInit
+import dev.frost819.newbv.biliapi.http.entity.RiskControlException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -11,6 +12,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 class OgvPlayView(
     val arc: Arc = Arc(),
+    @SerialName("v_voucher") private val challenge: String? = null,
     @SerialName("video_info") val video: Video? = null,
 ) {
     @Serializable
@@ -73,6 +75,7 @@ class OgvPlayView(
     }
 
     fun playData(): PlayData {
+        if (challenge != null) throw RiskControlException("影视播放需要在哔哩哔哩完成验证")
         val info = video ?: error("未取得影视播放信息，请检查登录状态和观看权益")
         val preview = info.preview == 1
         check(info.drmType.isBlank() || info.drmType.equals("widevine", ignoreCase = true)) { "暂不支持此版权保护格式" }

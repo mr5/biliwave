@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.video.HeartbeatVideoType
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
+import dev.frost819.newbv.biliapi.http.entity.AuthFailureException
 import dev.frost819.newbv.biliapi.http.entity.BiliResponse
 import dev.frost819.newbv.biliapi.http.entity.RiskControlException
 import dev.frost819.newbv.biliapi.http.entity.danmaku.DanmakuData
@@ -12,6 +13,7 @@ import dev.frost819.newbv.biliapi.http.entity.video.DashData
 import dev.frost819.newbv.biliapi.http.entity.video.DashDolby
 import dev.frost819.newbv.biliapi.http.entity.video.DashFlac
 import dev.frost819.newbv.biliapi.http.entity.video.Durl
+import dev.frost819.newbv.biliapi.http.entity.video.OgvPlayView
 import dev.frost819.newbv.biliapi.http.entity.video.PlayUrlData
 import dev.frost819.newbv.biliapi.http.entity.video.PlayUrlV2Data
 import dev.frost819.newbv.biliapi.http.entity.video.SegmentBase
@@ -189,6 +191,15 @@ class VideoPlayRepositoryUnitTest {
     @Test
     fun `auth and risk errors must not trigger legacy playback`() =
         runTest {
+            coEvery { BiliHttpApi.getOgvPlayView(EPID) } returns BiliResponse(-101, "login")
+            assertThrows<AuthFailureException> {
+                repository.getPgcPlayData(AID, CID, EPID, preferApiType = ApiType.Web)
+            }
+            coEvery { BiliHttpApi.getOgvPlayView(EPID) } returns
+                BiliResponse(0, "ok", data = OgvPlayView(challenge = "challenge"))
+            assertThrows<RiskControlException> {
+                repository.getPgcPlayData(AID, CID, EPID, preferApiType = ApiType.Web)
+            }
             coEvery { BiliHttpApi.getOgvPlayView(EPID) } returns BiliResponse(-352, "risk")
             assertThrows<RiskControlException> {
                 repository.getPgcPlayData(AID, CID, EPID, preferApiType = ApiType.Web)
