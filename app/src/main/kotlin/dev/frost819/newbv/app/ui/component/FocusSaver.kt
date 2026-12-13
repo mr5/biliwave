@@ -34,9 +34,9 @@ class FocusSaver(
     fun focusRequesterFor(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
 
     @Composable
-    internal fun bind(key: String): Modifier {
+    internal fun Modifier.bind(key: String): Modifier {
         val requester = focusRequesterFor(key)
-        DisposableEffect(this, key, requester) {
+        DisposableEffect(this@FocusSaver, key, requester) {
             requesters[key] = requester
             attachments[key] = (attachments[key] ?: 0) + 1
             onDispose {
@@ -49,7 +49,7 @@ class FocusSaver(
                 }
             }
         }
-        return Modifier
+        return this
             .focusRequester(requester)
             .onFocusChanged { if (it.hasFocus) saveFocusedKey(key) }
             .onPreviewKeyEvent {
@@ -135,4 +135,4 @@ fun rememberFocusSaver(): FocusSaver {
 fun Modifier.focusSaverItem(
     focusSaver: FocusSaver,
     key: String,
-): Modifier = then(focusSaver.bind(key))
+): Modifier = with(focusSaver) { bind(key) }
