@@ -583,7 +583,7 @@ class VideoPlayRepositoryUnitTest {
         }
 
     @Test
-    fun `getVideoShot Web returns null when image download fails`() =
+    fun `getVideoShot Web returns null when index download fails`() =
         runTest {
             val videoShot =
                 dev.frost819.newbv.biliapi.http.entity.video.VideoShot(
@@ -592,7 +592,7 @@ class VideoPlayRepositoryUnitTest {
                 )
             coEvery { BiliHttpApi.getWebVideoShot(any(), any(), any(), any()) } returns
                 BiliResponse(code = 0, message = "", data = videoShot)
-            coEvery { BiliHttpApi.download(any()) } throws RuntimeException("network error")
+            coEvery { BiliHttpApi.downloadPreview(any(), any()) } throws RuntimeException("network error")
 
             val result = repository.getVideoShot(aid = AID, cid = CID, preferApiType = ApiType.Web)
 

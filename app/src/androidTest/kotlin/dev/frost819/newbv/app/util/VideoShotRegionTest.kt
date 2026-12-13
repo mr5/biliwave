@@ -77,9 +77,13 @@ class VideoShotRegionTest {
             val shot = VideoShot(listOf(0u, 1u, 2u, 3u), listOf(sheet(Color.RED)), 2, 2, 32, 24)
             val cache = VideoShotImageCache()
             val frame = checkNotNull(shot.getSpriteFrame(3, cache))
-            val small = PlaybackMemoryBudget.current != null
-            assertThat(frame.spriteSheet.width).isEqualTo(if (small) 32 else 64)
-            assertThat(frame.srcRect.left).isEqualTo(if (small) 0 else 32)
+            assertThat(frame.spriteSheet.width).isEqualTo(32)
+            assertThat(frame.srcRect.left).isEqualTo(0)
+            for (invalid in listOf(byteArrayOf(), byteArrayOf(1, 2))) {
+                val broken = shot.copy(images = listOf(invalid))
+                assertThat(broken.getSpriteFrame(1, cache)).isNull()
+            }
+            assertThat(shot.getSpriteFrame(1, cache)).isNotNull()
             assertThat(shot.copy(imageCountX = 0).getSpriteFrame(1, cache)).isNull()
             assertThat(shot.copy(images = emptyList()).getSpriteFrame(1, cache)).isNull()
             assertThat(cache.decodeFrame(9, byteArrayOf(1, 2), 1, 2, 2)).isNull()

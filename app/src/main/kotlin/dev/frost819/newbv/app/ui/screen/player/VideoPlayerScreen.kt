@@ -90,7 +90,7 @@ fun VideoPlayerScreen(
     var resumeAfterComments by remember { mutableStateOf(false) }
     var resumeAfterInteraction by remember { mutableStateOf(false) }
 
-    val videoShotCache by remember(uiState.videoShot) { mutableStateOf(VideoShotImageCache()) }
+    val videoShotCache = remember(uiState.aid, uiState.cid, uiState.videoShot) { VideoShotImageCache() }
 
     // 合并 UI 状态（包含 videoList 和 relatedVideos）
     val mergedUiState =

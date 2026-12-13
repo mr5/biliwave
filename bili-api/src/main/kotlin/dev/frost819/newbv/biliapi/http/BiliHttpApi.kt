@@ -99,6 +99,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
@@ -109,6 +110,7 @@ import io.ktor.http.URLProtocol
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -117,6 +119,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import org.jsoup.nodes.Document
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -2380,6 +2383,24 @@ object BiliHttpApi {
     )
 
     suspend fun download(url: String): ByteArray = client.get(url).readRawBytes()
+
+    suspend fun downloadPreview(
+        url: String,
+        maxBytes: Int,
+    ): ByteArray? =
+        client.prepareGet(url).execute { response ->
+            if (response.status.value !in 200..299) return@execute null
+            val channel = response.bodyAsChannel()
+            val bytes = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = channel.readAvailable(buffer)
+                if (count < 0) break
+                if (count > maxBytes - bytes.size()) return@execute null
+                bytes.write(buffer, 0, count)
+            }
+            bytes.toByteArray()
+        }
 
     suspend fun downloadAsStream(url: String): InputStream = client.get(url).bodyAsChannel().toInputStream()
 

@@ -11,23 +11,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntRect
 import dev.frost819.newbv.biliapi.entity.video.VideoShot
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
-import dev.frost819.newbv.player.PlaybackMemoryBudget
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 从 VideoShot 的 sprite sheet 中提取指定时间点的缩略图帧。
  *
  * 通过二分查找定位最近的帧索引，计算该帧在 sprite sheet 网格中的位置，
- * 小堆设备只解码当前帧，其他设备复用整张拼图。缺失或不可用的预览返回 null。
+ * 仅解码当前帧，缺失或不可用的预览返回 null。
  *
  * @param time 目标时间（秒）
  * @param cache 图片解码 LRU 缓存
@@ -38,7 +32,7 @@ suspend fun VideoShot.getSpriteFrame(
     cache: VideoShotImageCache,
 ): SpriteFrame? {
     if (times.isEmpty() || imageCountX <= 0 || imageCountY <= 0) return null
-    val index = findClosestValueIndex(times, time.toUShort())
+    val index = findClosestValueIndex(times, time.coerceIn(0, 65535).toUShort())
     val singleImgCount = (imageCountX.toLong() * imageCountY).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     val imagesIndex = index / singleImgCount
     val imageIndex = index % singleImgCount
@@ -48,22 +42,7 @@ suspend fun VideoShot.getSpriteFrame(
         return cache.decodeFrame(index, null, imageIndex, imageCountX, imageCountY, url)
     }
     val image = images.getOrNull(imagesIndex) ?: return null
-    if (PlaybackMemoryBudget.current != null) {
-        return cache.decodeFrame(index, image, imageIndex, imageCountX, imageCountY)
-    }
-
-    val spriteSheet = cache.getOrDecodeImage(imagesIndex, image).asImageBitmap()
-
-    val cellWidth = spriteSheet.width / imageCountX
-    val cellHeight = spriteSheet.height / imageCountY
-
-    val left = (imageIndex % imageCountX) * cellWidth
-    val top = (imageIndex / imageCountX) * cellHeight
-
-    return SpriteFrame(
-        spriteSheet = spriteSheet,
-        srcRect = IntRect(left, top, left + cellWidth, top + cellHeight),
-    )
+    return cache.decodeFrame(index, image, imageIndex, imageCountX, imageCountY)
 }
 
 /**
@@ -89,14 +68,11 @@ private fun findClosestValueIndex(
 /**
  * VideoShot 图片解码 LRU 缓存。
  *
- * 缓存最近解码的 3 张位图（小堆设备为单帧），避免重复解码。
- * 使用 [ConcurrentHashMap] 去重并发解码任务。
- * 位图使用 RGB_565 配置以节省内存（2 字节/像素）。
+ * 最多缓存 3 帧及最后一张压缩拼图，每帧最长边不超过 512 像素。
  */
 class VideoShotImageCache {
     private val memoryCache = LruCache<Int, Bitmap>(3)
     private val regionLock = Mutex()
-    private val activeTasks = ConcurrentHashMap<Int, Deferred<Bitmap>>()
 
     @Volatile
     private var lastSheet: Pair<String, ByteArray>? = null
@@ -115,7 +91,7 @@ class VideoShotImageCache {
         lastSheet?.let { if (it.first == url) return it.second }
         lastSheet = null
         return try {
-            BiliHttpApi.download(url).also { lastSheet = url to it }
+            BiliHttpApi.downloadPreview(url, MAX_SHEET_BYTES)?.also { lastSheet = url to it }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -124,11 +100,7 @@ class VideoShotImageCache {
     }
 
     companion object {
-        val bitmapOptions =
-            BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.RGB_565
-                inScaled = false
-            }
+        private const val MAX_SHEET_BYTES = 4 * 1024 * 1024
     }
 
     // 连续拖动时串行解码，避免多个原生解码器同时持有压缩数据。缓存实例仅属于一个视频。
@@ -145,7 +117,9 @@ class VideoShotImageCache {
                 regionLock.withLock {
                     memoryCache.get(index)?.let { return@withLock it }
                     val bytes = data ?: url?.let { fetchSheet(it) } ?: return@withLock null
-                    decodeRegion(bytes, cell, columns, rows)?.also { memoryCache.put(index, it) }
+                    val bitmap = decodeRegion(bytes, cell, columns, rows)
+                    if (bitmap != null) memoryCache.put(index, bitmap) else lastSheet = null
+                    bitmap
                 } ?: return@withContext null
             SpriteFrame(frame.asImageBitmap(), IntRect(0, 0, frame.width, frame.height))
         }
@@ -158,7 +132,7 @@ class VideoShotImageCache {
         rows: Int,
     ): Bitmap? {
         try {
-            val decoder = BitmapRegionDecoder.newInstance(data, 0, data.size, false)
+            val decoder = BitmapRegionDecoder.newInstance(data, 0, data.size, false) ?: return null
             try {
                 val width = decoder.width / columns
                 val height = decoder.height / rows
@@ -177,56 +151,18 @@ class VideoShotImageCache {
             } finally {
                 decoder.recycle()
             }
-        } catch (_: IOException) {
-            return null
-        } catch (_: IllegalArgumentException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             return null
         }
     }
-
-    /**
-     * 获取或解码指定索引的 sprite sheet 位图。
-     *
-     * 如果缓存命中则直接返回，否则异步解码并缓存。
-     * 相同索引的并发请求会复用同一个解码任务。
-     *
-     * @param imagesIndex sprite sheet 索引
-     * @param imageData 图片二进制数据
-     * @return 解码后的位图
-     */
-    suspend fun getOrDecodeImage(
-        imagesIndex: Int,
-        imageData: ByteArray,
-    ): Bitmap =
-        coroutineScope {
-            memoryCache.get(imagesIndex)?.let { return@coroutineScope it }
-
-            val task =
-                activeTasks.getOrPut(imagesIndex) {
-                    async(Dispatchers.IO) {
-                        val decoded =
-                            BitmapFactory.decodeByteArray(
-                                imageData,
-                                0,
-                                imageData.size,
-                                bitmapOptions,
-                            )
-                        memoryCache.put(imagesIndex, decoded)
-                        decoded
-                    }
-                }
-            try {
-                return@coroutineScope task.await()
-            } finally {
-                activeTasks.remove(imagesIndex)
-            }
-        }
 }
 
 /**
  * 缩略图帧信息。
  *
- * @property spriteSheet 完整的 sprite sheet 位图
+ * @property spriteSheet 当前帧的位图
  * @property srcRect 目标帧在 sprite sheet 中的矩形区域
  */
 data class SpriteFrame(

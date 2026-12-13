@@ -1812,7 +1812,6 @@ class PlayerViewModel
             runCatching {
                 val shot =
                     videoPlayRepository.getVideoShot(
-                        deferImages = Build.VERSION.SDK_INT in 21..22,
                         aid = state.aid,
                         cid = state.cid,
                         preferApiType = getApiType(),

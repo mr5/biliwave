@@ -51,10 +51,10 @@ fun VideoShot(
     duration: Long,
     coercedOffset: Dp = 0.dp,
 ) {
-    var spriteFrame by remember { mutableStateOf<SpriteFrame?>(null) }
+    var spriteFrame by remember(videoShot, imageCache) { mutableStateOf<SpriteFrame?>(null) }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        LaunchedEffect(position) {
+        LaunchedEffect(videoShot, imageCache, position) {
             delay(16)
             spriteFrame = videoShot.getSpriteFrame(position.toInt() / 1000, imageCache)
         }

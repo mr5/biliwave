@@ -1,12 +1,10 @@
 package dev.frost819.newbv.biliapi.entity.video
 
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayInputStream
-import java.io.DataInputStream
+import java.nio.ByteBuffer
 
 data class VideoShot(
     val times: List<UShort>,
@@ -19,52 +17,36 @@ data class VideoShot(
     val imageUrls: List<String> = emptyList(),
 ) {
     companion object {
-        /** 根据时间索引创建预览，开启 [deferImages] 时跳过拼图预下载。 */
-        suspend fun fromVideoShot(
-            videoShot: dev.frost819.newbv.biliapi.http.entity.video.VideoShot,
-            deferImages: Boolean = false,
-        ): VideoShot? =
+        private const val MAX_INDEX_BYTES = 256 * 1024
+
+        /** 验证索引后仅保留拼图地址，实际拖动时再加载对应拼图。 */
+        suspend fun fromVideoShot(videoShot: dev.frost819.newbv.biliapi.http.entity.video.VideoShot): VideoShot? =
             withContext(Dispatchers.IO) {
-                val images =
-                    videoShot.image
-                        .takeUnless { deferImages }
-                        .orEmpty()
-                        .map { imageUrl ->
-                            async {
-                                runCatching {
-                                    BiliHttpApi.download(imageUrl)
-                                }.getOrNull()
-                            }
-                        }.awaitAll()
-                if (images.contains(null)) {
+                val url = videoShot.pvData ?: return@withContext null
+                if (videoShot.image.isEmpty() || videoShot.imgXLen <= 0 || videoShot.imgYLen <= 0) {
                     return@withContext null
                 }
-
-                val timeBinary =
-                    runCatching {
-                        BiliHttpApi.download(
-                            videoShot.pvData ?: throw IllegalStateException("pvData is null"),
-                        )
-                    }.onFailure {
+                val bytes =
+                    try {
+                        BiliHttpApi.downloadPreview(url, MAX_INDEX_BYTES) ?: return@withContext null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
                         return@withContext null
-                    }.getOrNull()
-
-                val times = mutableListOf<UShort>()
-                runCatching {
-                    DataInputStream(ByteArrayInputStream(timeBinary)).use {
-                        // if has next
-                        while (it.available() > 0) {
-                            times.add(it.readUnsignedShort().toUShort())
-                        }
                     }
-                }.onFailure {
-                    return@withContext null
+                if (bytes.size < 4 || bytes.size % 2 != 0) return@withContext null
+                val input = ByteBuffer.wrap(bytes)
+                input.short // 文件头
+                val times = ArrayList<UShort>(bytes.size / 2 - 1)
+                while (input.hasRemaining()) {
+                    val time = input.short.toUShort()
+                    if (times.isNotEmpty() && time < times.last()) return@withContext null
+                    times.add(time)
                 }
-
-                return@withContext VideoShot(
-                    times = times.drop(1),
-                    images = images,
-                    imageUrls = if (deferImages) videoShot.image else emptyList(),
+                VideoShot(
+                    times = times,
+                    images = emptyList(),
+                    imageUrls = videoShot.image,
                     imageCountX = videoShot.imgXLen,
                     imageCountY = videoShot.imgYLen,
                     imageWidth = videoShot.imgXSize,
