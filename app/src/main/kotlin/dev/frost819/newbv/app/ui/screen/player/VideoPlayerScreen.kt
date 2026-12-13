@@ -102,8 +102,7 @@ fun VideoPlayerScreen(
             subtitleId,
             subtitleData,
             subtitleList,
-            videoListState.videoList,
-            videoListState.relatedVideos,
+            videoListState,
         ) {
             uiState.copy(
                 danmakuState = danmakuState,
@@ -125,7 +124,7 @@ fun VideoPlayerScreen(
                     if (uiState.isCourse) {
                         emptyList()
                     } else {
-                        videoListState.relatedVideos.map { VideoCardData.fromRelatedVideo(it) }
+                        videoListState.relatedFor(uiState.aid).map { VideoCardData.fromRelatedVideo(it) }
                     },
             )
         }

@@ -246,6 +246,25 @@ class VideoInfoRepositoryTest {
     // ── updateUgcPages ───────────────────────────────────────────────
 
     @Test
+    fun `page completion deduplicates aids and rejects a delayed replacement`() =
+        runTest(testDispatcher) {
+            val delayed = CompletableDeferred<List<VideoPage>>()
+            val first = VideoPage(11, 1, "P1", 1, Dimension(16, 9))
+            val pages = listOf(first, first.copy(cid = 12, index = 2))
+            val item = VideoListItem(1, 11, title = "A")
+            val known = VideoListItem(2, 21, title = "B", ugcPages = pages)
+            repository.updateVideoList(listOf(item, item, known))
+            coEvery { videoDetailRepository.getUgcPages(1, ApiType.Web) } coAnswers { delayed.await() }
+            val pending = launch { repository.updateUgcPages(ApiType.Web) }
+            runCurrent()
+            repository.updateVideoList(listOf(known))
+            delayed.complete(pages)
+            pending.join()
+            coVerify(exactly = 1) { videoDetailRepository.getUgcPages(any(), any()) }
+            assertThat(repository.videoList.value).containsExactly(known)
+        }
+
+    @Test
     fun `updateUgcPages adds pages to videos with multiple pages`() =
         runTest(testDispatcher) {
             val items = listOf(VideoListItem(aid = 1, cid = 10, title = "视频1"))

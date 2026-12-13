@@ -167,7 +167,7 @@ class VideoDetailRepository(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (_: Exception) {
             emptyList()
         }
 

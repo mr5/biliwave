@@ -11,6 +11,16 @@ import org.junit.jupiter.api.Test
 /** 真实目录定位和三来源开关的纯业务回归，不依赖播放器 / Android。 */
 class ContinuousPlaybackPolicyTest {
     @Test
+    fun `empty queue unknown video and first item have no predecessor`() {
+        val state = PlayerUiState(aid = 1, cid = 11)
+        val queue = listOf(VideoListItem(1, 11, title = "A"), VideoListItem(2, 22, title = "B"))
+        assertThat(findNeighborPlayback(state, emptyList(), 1)).isNull()
+        assertThat(findNeighborPlayback(state, queue, -1)).isNull()
+        assertThat(findNeighborPlayback(state.copy(aid = 99, cid = 99), queue, 1)).isNull()
+        assertThat(findNeighborPlayback(state.copy(aid = 2, cid = 22), queue, -1)?.video?.aid).isEqualTo(1L)
+    }
+
+    @Test
     fun `all eight switch combinations independently allow exactly their own source`() {
         (0..7).forEach { mask ->
             val options = ContinuousPlaybackOptions(mask and 1 != 0, mask and 2 != 0, mask and 4 != 0)

@@ -4,10 +4,14 @@ import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
+import dev.frost819.newbv.biliapi.entity.video.VideoPage
 import dev.frost819.newbv.biliapi.repositories.VideoDetailRepository
 import dev.frost819.newbv.core.log.Loggers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +61,7 @@ class VideoInfoRepository
     ) {
         private val logger = Loggers.get("VideoInfoRepository")
 
+        private var listGeneration = 0L
         private val _videoList = MutableStateFlow<List<VideoListItem>>(emptyList())
         val videoList = _videoList.asStateFlow()
 
@@ -257,8 +262,10 @@ class VideoInfoRepository
          *
          * @param items 新的视频列表
          */
+        @Synchronized
         fun updateVideoList(items: List<VideoListItem>) {
-            _videoList.update { items }
+            listGeneration++
+            _videoList.value = items
         }
 
         /** 切换到课程目录时清除 UGC 专属详情、互动与相关推荐，不混用两种 EP ID。 */
@@ -268,27 +275,58 @@ class VideoInfoRepository
             _videoDetail.value = null
             _videoSharedState.value = null
             _relatedVideos.value = emptyList()
-            _videoList.value = items
+            updateVideoList(items)
         }
 
-        /**
-         * 为列表中的每个视频加载 UGC 分 P 信息。
-         *
-         * 仅对有多分 P 的视频生效。
-         *
-         * @param preferApiType 接口类型
-         */
+        /** 优先复用已加载的分 P，每批最多并发四个不同视频，列表变更后丢弃旧批次。 */
         suspend fun updateUgcPages(preferApiType: ApiType) {
-            _videoList.update { oldList ->
-                oldList.map { item ->
-                    if (item.courseSeasonId > 0L) return@map item
-                    runCatching {
-                        val pages = videoDetailRepository.getUgcPages(aid = item.aid, preferApiType = preferApiType)
-                        if (pages.size > 1) item.copy(ugcPages = pages) else item
-                    }.getOrElse { item }
+            val (generation, snapshot) = synchronized(this) { listGeneration to _videoList.value }
+            val entries = snapshot.filter { it.isUgc() }
+            val known = mutableMapOf<Long, List<VideoPage>>()
+            _videoDetail.value?.let { if (it.pages.isNotEmpty()) known[it.aid] = it.pages }
+            for (item in entries) {
+                if (!item.ugcPages.isNullOrEmpty()) known[item.aid] = item.ugcPages
+            }
+            val missing = entries.map { it.aid }.distinct().filterNot { it in known }
+            for (batch in missing.chunked(4)) {
+                if (synchronized(this) { generation != listGeneration }) return
+                val pages =
+                    coroutineScope {
+                        batch
+                            .map { aid -> async { aid to loadPages(aid, preferApiType) } }
+                            .awaitAll()
+                    }
+                known.putAll(pages)
+            }
+            currentCoroutineContext().ensureActive()
+            val updated =
+                snapshot.map { item ->
+                    val pages = known[item.aid]
+                    if (item.isUgc() && item.ugcPages.isNullOrEmpty() && pages != null && pages.size > 1) {
+                        item.copy(ugcPages = pages)
+                    } else {
+                        item
+                    }
                 }
+            synchronized(this) {
+                if (generation == listGeneration) updateVideoList(updated)
             }
         }
+
+        private fun VideoListItem.isUgc(): Boolean =
+            aid > 0L && courseSeasonId == 0L && courseEpisodeId == 0L && (epid ?: 0) == 0
+
+        private suspend fun loadPages(
+            aid: Long,
+            api: ApiType,
+        ): List<VideoPage> =
+            try {
+                videoDetailRepository.getUgcPages(aid, api)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
 
         /**
          * 更新播放历史（仅历史字段，不影响交互状态）。
@@ -343,7 +381,7 @@ class VideoInfoRepository
         @Synchronized
         fun reset() {
             detailGeneration++
-            _videoList.update { emptyList() }
+            updateVideoList(emptyList())
             _videoDetail.update { null }
             _relatedVideos.update { emptyList() }
             _videoSharedState.update { null }
