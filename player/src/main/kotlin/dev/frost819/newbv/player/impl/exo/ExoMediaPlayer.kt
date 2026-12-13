@@ -308,9 +308,8 @@ class ExoMediaPlayer(
         mPlayer?.stop()
     }
 
-    override fun reset() {
-        TODO("Not yet implemented")
-    }
+    override val playWhenReady: Boolean
+        get() = mPlayer?.playWhenReady == true
 
     override val isPlaying: Boolean
         get() = mPlayer?.isPlaying == true
@@ -374,17 +373,14 @@ class ExoMediaPlayer(
         if (!playWhenReady) {
             collectOutputFrames = false
             outputFrameRate.reset()
+            mPlayerEventListener?.onPause()
         }
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         // BUFFERING 同样会暂时变成 false；保留样本，恢复输出后的间隔才能反映卡顿。
         collectOutputFrames = isPlaying
-        if (isPlaying) {
-            mPlayerEventListener?.onPlay()
-        } else {
-            mPlayerEventListener?.onPause()
-        }
+        if (isPlaying) mPlayerEventListener?.onPlay()
     }
 
     override fun onSeekBackIncrementChanged(seekBackIncrementMs: Long) {
@@ -505,14 +501,12 @@ class ExoMediaPlayer(
             // 第 1 次：轻量恢复 — seekToDefaultPosition + prepare
             player.seekToDefaultPosition()
             player.prepare()
-            player.playWhenReady = true
         } else {
             // 第 2 次：重建 MediaSource — stop + setMediaSource + prepare
             mMediaSource?.let { source ->
                 player.stop()
                 player.setMediaSource(source)
                 player.prepare()
-                player.playWhenReady = true
             } ?: run {
                 // 无 MediaSource 可重建，直接上报
                 mPlayerEventListener?.onError(error)

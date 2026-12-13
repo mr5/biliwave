@@ -12,8 +12,8 @@ import com.kuaishou.akdanmaku.data.DanmakuItemData
 import com.kuaishou.akdanmaku.ui.DanmakuPlayer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.ui.component.livecard.formatOnlineCount
+import dev.frost819.newbv.app.viewmodel.player.PlaybackIntent
 import dev.frost819.newbv.biliapi.http.entity.live.DanmakuEvent
-import dev.frost819.newbv.biliapi.http.entity.live.LiveEvent
 import dev.frost819.newbv.biliapi.http.entity.live.OnlineRankCountEvent
 import dev.frost819.newbv.biliapi.repositories.LivePlayInfo
 import dev.frost819.newbv.biliapi.repositories.LivePlayLine
@@ -29,11 +29,13 @@ import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -92,11 +94,13 @@ class LivePlayerViewModel
         var videoPlayer: AbstractVideoPlayer? by mutableStateOf(null)
             private set
 
+        private val playback = PlaybackIntent()
         private var danmakuPlayer: DanmakuPlayer? = null
 
         private val _uiState = MutableStateFlow(LivePlayerUiState())
         val uiState: StateFlow<LivePlayerUiState> = _uiState.asStateFlow()
 
+        private var streamJob: Job? = null
         private var wsJob: Job? = null
         private var debugInfoJob: Job? = null
         private var danmakuIdCounter = 0L
@@ -114,14 +118,16 @@ class LivePlayerViewModel
             title: String,
             cover: String,
         ) {
-            _uiState.update {
-                it.copy(
+            streamJob?.cancel()
+            wsJob?.cancel()
+            stopDebugInfoUpdater()
+            _uiState.value =
+                LivePlayerUiState(
                     roomId = roomId,
                     title = title,
                     cover = cover,
                     playerState = LivePlayerState.Loading,
                 )
-            }
         }
 
         /**
@@ -153,16 +159,18 @@ class LivePlayerViewModel
 
                     override fun onReady() {
                         _uiState.update {
-                            it.copy(playerState = LivePlayerState.Playing, isBuffering = false)
+                            val playing = videoPlayer?.playWhenReady == true
+                            val state = if (playing) LivePlayerState.Playing else LivePlayerState.Paused
+                            it.copy(playerState = state, isBuffering = false)
                         }
                     }
 
                     override fun onPlay() {
-                        _uiState.update { it.copy(playerState = LivePlayerState.Playing) }
+                        _uiState.update { it.copy(playerState = LivePlayerState.Playing, isBuffering = false) }
                     }
 
                     override fun onPause() {
-                        _uiState.update { it.copy(playerState = LivePlayerState.Paused) }
+                        _uiState.update { it.copy(playerState = LivePlayerState.Paused, isBuffering = false) }
                     }
 
                     override fun onBuffering() {
@@ -179,7 +187,6 @@ class LivePlayerViewModel
                 },
             )
             videoPlayer?.initPlayer()
-            videoPlayer?.setOptions()
         }
 
         /**
@@ -193,111 +200,111 @@ class LivePlayerViewModel
             danmakuPlayer: DanmakuPlayer? = null,
         ) {
             this.danmakuPlayer = danmakuPlayer
-            loadLiveInternal(roomId)
+            requestStream(roomId)
         }
 
-        /**
-         * 刷新直播间。
-         *
-         * 重新拉取房间信息、直播流地址、重连 WebSocket。
-         */
         fun refresh() {
             val roomId = _uiState.value.roomId
-            if (roomId == 0L) return
-            wsJob?.cancel()
-            stopDebugInfoUpdater()
-            loadLiveInternal(roomId)
+            if (roomId != 0L) requestStream(roomId)
         }
 
-        private fun loadLiveInternal(roomId: Long) {
-            viewModelScope.launch {
-                _uiState.update { it.copy(playerState = LivePlayerState.Loading) }
-
-                runCatching {
-                    val roomInit = liveRepository.getRoomInit(roomId.toInt())
-                    val realRoomId = roomInit.roomId
-                    _uiState.update { it.copy(realRoomId = realRoomId, liveStatus = roomInit.liveStatus) }
-
-                    val roomInfo = liveRepository.getRoomInfo(realRoomId)
-                    _uiState.update {
-                        val newState =
+        /** 首次加载、刷新和切换线路共享一个任务，晚到的成功和失败都不能覆盖新选择。 */
+        private fun requestStream(refreshRoom: Long? = null) {
+            val selection = _uiState.value
+            if (refreshRoom == null && selection.realRoomId == 0) return
+            streamJob?.cancel()
+            if (refreshRoom != null) {
+                wsJob?.cancel()
+                stopDebugInfoUpdater()
+            }
+            _uiState.update { it.copy(playerState = LivePlayerState.Loading, errorMessage = null) }
+            streamJob =
+                viewModelScope.launch {
+                    try {
+                        val realRoomId = refreshRoom?.let { loadRoom(it) } ?: selection.realRoomId
+                        val playInfo = liveRepository.getLivePlayInfo(realRoomId, selection.currentQuality)
+                        ensureActive()
+                        val line = resolveLine(playInfo, selection.currentLine) ?: error("获取直播流地址失败")
+                        _uiState.update {
                             it.copy(
-                                title = roomInfo.title.ifBlank { _uiState.value.title },
-                                cover = roomInfo.cover.ifBlank { roomInfo.keyframe },
-                                areaName = roomInfo.areaV2Name,
-                                onlineCount = formatOnlineCount(roomInfo.online),
+                                availableQualities = playInfo.qualities.ifEmpty { it.availableQualities },
+                                currentQuality = playInfo.currentQn.takeIf { qn -> qn > 0 } ?: selection.currentQuality,
+                                availableLines = playInfo.lines,
+                                currentLine = line.order,
                             )
-                        newState
-                    }
-
-                    val requestedQn = _uiState.value.currentQuality.takeIf { it > 0 } ?: 0
-                    val playInfo = liveRepository.getLivePlayInfo(realRoomId, requestedQn)
-                    val line = resolveLine(playInfo, _uiState.value.currentLine)
-                    if (line == null) {
+                        }
+                        videoPlayer?.playUrl(line.url)
+                        videoPlayer?.prepare()
+                        playback.startWhenReady(videoPlayer)
+                        if (_uiState.value.roomId != 0L && wsJob?.isActive != true) {
+                            danmakuPlayer?.start(null)
+                            startDebugInfoUpdater()
+                            connectDanmaku(realRoomId)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        ensureActive()
                         _uiState.update {
                             it.copy(
                                 playerState = LivePlayerState.Error,
-                                errorMessage = "获取直播流地址失败",
+                                isBuffering = false,
+                                errorMessage = error.message,
                             )
                         }
-                        return@launch
-                    }
-
-                    _uiState.update {
-                        it.copy(
-                            availableQualities = playInfo.qualities,
-                            currentQuality = playInfo.currentQn.takeIf { qn -> qn > 0 } ?: requestedQn,
-                            availableLines = playInfo.lines,
-                            currentLine = line.order,
-                        )
-                    }
-
-                    videoPlayer?.playUrl(line.url)
-                    videoPlayer?.prepare()
-                    videoPlayer?.start()
-                    danmakuPlayer?.start(null)
-                    startDebugInfoUpdater()
-
-                    connectDanmaku(realRoomId)
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    logger.error(error) { "Failed to load live" }
-                    _uiState.update {
-                        it.copy(
-                            playerState = LivePlayerState.Error,
-                            errorMessage = error.message,
-                        )
                     }
                 }
+        }
+
+        private suspend fun loadRoom(roomId: Long): Int {
+            val room = liveRepository.getRoomInit(roomId.toInt())
+            currentCoroutineContext().ensureActive()
+            val info = liveRepository.getRoomInfo(room.roomId)
+            currentCoroutineContext().ensureActive()
+            _uiState.update {
+                it.copy(
+                    roomId = roomId,
+                    realRoomId = room.roomId,
+                    liveStatus = room.liveStatus,
+                    title = info.title.ifBlank { it.title },
+                    cover = info.cover.ifBlank { info.keyframe },
+                    areaName = info.areaV2Name,
+                    onlineCount = formatOnlineCount(info.online),
+                )
             }
+            return room.roomId
         }
 
         private fun connectDanmaku(realRoomId: Int) {
             wsJob?.cancel()
             wsJob =
-                viewModelScope.launch(Dispatchers.IO) {
-                    try {
-                        LiveDataWebSocket.connectLiveEvent(realRoomId).collect { event ->
-                            handleLiveEvent(event)
+                viewModelScope.launch {
+                    launch {
+                        try {
+                            val history =
+                                dev.frost819.newbv.biliapi.http.BiliLiveHttpApi
+                                    .getLiveDanmuHistory(realRoomId)
+                                    .data
+                            ensureActive()
+                            history?.room?.forEach { sendDanmaku(it.text, it.uid) }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            logger.warn { "Live danmaku history unavailable" }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        logger.error(e) { "WebSocket error" }
                     }
+                    LiveDataWebSocket
+                        .connectLiveEvent(realRoomId)
+                        .flowOn(Dispatchers.IO)
+                        .collect { event ->
+                            when (event) {
+                                is DanmakuEvent -> sendDanmaku(event.content, event.mid)
+                                is OnlineRankCountEvent ->
+                                    _uiState.update { it.copy(onlineCount = formatOnlineCount(event.count)) }
+                                else -> Unit
+                            }
+                        }
                 }
-
-            viewModelScope.launch {
-                runCatching {
-                    dev.frost819.newbv.biliapi.http.BiliLiveHttpApi
-                        .getLiveDanmuHistory(realRoomId)
-                        .data
-                }.onSuccess { history ->
-                    history?.room?.forEach { item ->
-                        sendDanmaku(item.text, item.uid)
-                    }
-                }
-            }
         }
 
         /**
@@ -344,27 +351,6 @@ class LivePlayerViewModel
             debugInfoJob = null
         }
 
-        /**
-         * 处理直播弹幕事件。
-         *
-         * WebSocket 回调运行在 IO 线程，需切换到主线程操作弹幕播放器。
-         */
-        private fun handleLiveEvent(event: LiveEvent) {
-            viewModelScope.launch(Dispatchers.Main.immediate) {
-                when (event) {
-                    is DanmakuEvent -> {
-                        sendDanmaku(event.content, event.mid)
-                    }
-                    is OnlineRankCountEvent -> {
-                        _uiState.update {
-                            it.copy(onlineCount = formatOnlineCount(event.count))
-                        }
-                    }
-                    else -> {}
-                }
-            }
-        }
-
         private fun sendDanmaku(
             content: String,
             mid: Long,
@@ -391,13 +377,12 @@ class LivePlayerViewModel
          * 播放/暂停切换。
          */
         fun togglePlayPause() {
-            val player = videoPlayer ?: return
-            if (player.isPlaying) {
-                player.pause()
-            } else {
-                player.start()
-            }
+            videoPlayer?.let(playback::toggle)
         }
+
+        fun onBackground() = playback.onBackground(videoPlayer)
+
+        fun onForeground() = playback.onForeground(videoPlayer)
 
         /**
          * 切换画质。
@@ -406,7 +391,7 @@ class LivePlayerViewModel
          */
         fun changeQuality(qn: Int) {
             _uiState.update { it.copy(currentQuality = qn, currentLine = 0) }
-            reloadAndPlay(qn)
+            requestStream()
         }
 
         /**
@@ -419,47 +404,7 @@ class LivePlayerViewModel
          */
         fun changeLine(order: Int) {
             _uiState.update { it.copy(currentLine = order) }
-            reloadAndPlay(_uiState.value.currentQuality)
-        }
-
-        /**
-         * 重新拉取直播流信息并播放当前选中的线路。
-         *
-         * @param qn 目标画质（0 = 自动）
-         */
-        private fun reloadAndPlay(qn: Int) {
-            val realRoomId = _uiState.value.realRoomId
-            if (realRoomId == 0) return
-
-            viewModelScope.launch {
-                runCatching {
-                    val playInfo = liveRepository.getLivePlayInfo(realRoomId, qn)
-                    val line =
-                        resolveLine(playInfo, _uiState.value.currentLine)
-                            ?: error("获取直播流地址失败")
-                    _uiState.update {
-                        it.copy(
-                            availableQualities = playInfo.qualities.ifEmpty { it.availableQualities },
-                            currentQuality = playInfo.currentQn.takeIf { current -> current > 0 } ?: qn,
-                            availableLines = playInfo.lines,
-                            currentLine = line.order,
-                        )
-                    }
-                    videoPlayer?.playUrl(line.url)
-                    videoPlayer?.prepare()
-                    videoPlayer?.start()
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    logger.error(error) { "Failed to reload live stream" }
-                    _uiState.update {
-                        it.copy(
-                            playerState = LivePlayerState.Error,
-                            isBuffering = false,
-                            errorMessage = error.message,
-                        )
-                    }
-                }
-            }
+            requestStream()
         }
 
         /**
@@ -484,6 +429,7 @@ class LivePlayerViewModel
          * 弹幕播放器由 [DanmakuViewModel] 管理释放，此处不释放。
          */
         fun detachPlayer() {
+            streamJob?.cancel()
             wsJob?.cancel()
             stopDebugInfoUpdater()
             videoPlayer?.release()

@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -165,7 +166,7 @@ fun NavGraphBuilder.livePlayerScreen(navController: NavController) {
  * 添加 [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON]，暂停/结束/出错后清除，
  * 使暂停后可正常进入系统屏保，且离开播放页时兜底清除避免常亮泄漏。
  *
- * 全屏与常亮拆成两个 [DisposableEffect]：全屏仅在进入/离开时切换，
+ * 全屏与常亮分开管理：全屏仅在进入/离开时切换，
  * 常亮随 [keepScreenOn] 变化，避免暂停时反复 show/hide 系统栏造成闪烁。
  *
  * @param keepScreenOn 是否需要保持屏幕常亮。
@@ -192,13 +193,13 @@ private fun PlayerWindowEffect(keepScreenOn: Boolean) {
     }
 
     // 播放/缓冲期间保持屏幕常亮
-    DisposableEffect(window, keepScreenOn) {
+    LifecycleResumeEffect(window, keepScreenOn) {
         if (keepScreenOn) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        onDispose {
+        onPauseOrDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }

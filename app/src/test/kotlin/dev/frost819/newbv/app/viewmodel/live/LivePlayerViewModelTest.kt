@@ -10,16 +10,21 @@ import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -54,6 +59,27 @@ class LivePlayerViewModelTest {
         runCatching { viewModel.viewModelScope.cancel() }
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun `background while buffering defers playback until resume`() {
+        every { mockPlayer.playWhenReady } returns true
+        viewModel.onBackground()
+        verify { mockPlayer.pause() }
+        verify(exactly = 0) { mockPlayer.start() }
+        viewModel.onForeground()
+        viewModel.onForeground()
+        verify(exactly = 1) { mockPlayer.start() }
+    }
+
+    @Test
+    fun `manual pause survives lifecycle`() =
+        runTest(testDispatcher) {
+            every { mockPlayer.playWhenReady } returns true
+            viewModel.togglePlayPause()
+            viewModel.onBackground()
+            viewModel.onForeground()
+            verify(exactly = 0) { mockPlayer.start() }
+        }
 
     @Test
     fun `changeLine reloads play info and plays target line`() =
@@ -144,6 +170,55 @@ class LivePlayerViewModelTest {
 
             // Then
             coVerify(exactly = 0) { liveRepository.getLivePlayInfo(any(), any()) }
+        }
+
+    @Test
+    fun `late quality responses and errors cannot replace the latest line`() =
+        runTest(testDispatcher) {
+            updateUiState { it.copy(realRoomId = 123) }
+            val stale = CompletableDeferred<LivePlayInfo>()
+            val failed = CompletableDeferred<LivePlayInfo>()
+            coEvery { liveRepository.getLivePlayInfo(123, 400) } coAnswers {
+                withContext(NonCancellable) { stale.await() }
+            }
+            coEvery { liveRepository.getLivePlayInfo(123, 800) } coAnswers {
+                withContext(NonCancellable) { failed.await() }
+            }
+            val selected = LivePlayInfo(1000, emptyList(), listOf(LivePlayLine(2, "selected")))
+            coEvery { liveRepository.getLivePlayInfo(123, 1000) } returns selected
+            viewModel.changeQuality(400)
+            runCurrent()
+            viewModel.changeQuality(800)
+            runCurrent()
+            viewModel.changeQuality(1000)
+            viewModel.changeLine(2)
+            runCurrent()
+
+            stale.complete(LivePlayInfo(400, emptyList(), listOf(LivePlayLine(1, "stale"))))
+            failed.completeExceptionally(IllegalStateException("old"))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.currentQuality).isEqualTo(1000)
+            assertThat(viewModel.uiState.value.currentLine).isEqualTo(2)
+            assertThat(viewModel.uiState.value.errorMessage).isNull()
+            verify(exactly = 1) { mockPlayer.playUrl("selected") }
+            verify(exactly = 0) { mockPlayer.playUrl("stale") }
+        }
+
+    @Test
+    fun `detach invalidates a pending refresh before it can change the stream or restart events`() =
+        runTest(testDispatcher) {
+            val stale = CompletableDeferred<LivePlayInfo>()
+            updateUiState { it.copy(roomId = 123L, realRoomId = 123) }
+            coEvery { liveRepository.getLivePlayInfo(any(), any()) } coAnswers {
+                withContext(NonCancellable) { stale.await() }
+            }
+            viewModel.refresh()
+            runCurrent()
+            viewModel.detachPlayer()
+            stale.complete(LivePlayInfo(400, emptyList(), listOf(LivePlayLine(1, "stale"))))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.availableLines).isEmpty()
+            verify(exactly = 0) { mockPlayer.start() }
         }
 
     // ── Helpers ──────────────────────────────────────────────

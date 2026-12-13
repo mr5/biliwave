@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,10 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.entity.player.VideoListItem
@@ -69,7 +66,6 @@ fun VideoPlayerScreen(
 ) {
     val logger = Loggers.get("VideoPlayerScreen")
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
 
     val videoPlayer = playerViewModel.videoPlayer
     val danmakuPlayer = danmakuViewModel.danmakuPlayer
@@ -226,28 +222,9 @@ fun VideoPlayerScreen(
         }
     }
 
-    // 生命周期管理：onResume 恢复播放，onPause 暂停
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> {
-                        if (playerViewModel.uiState.value.playerState == PlayerState.Paused) {
-                            playerViewModel.togglePlayPause()
-                        }
-                    }
-                    Lifecycle.Event.ON_PAUSE -> {
-                        if (playerViewModel.uiState.value.playerState == PlayerState.Playing) {
-                            playerViewModel.togglePlayPause()
-                        }
-                    }
-                    else -> {}
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+    LifecycleResumeEffect(playerViewModel) {
+        playerViewModel.onForeground()
+        onPauseOrDispose { playerViewModel.onBackground() }
     }
 
     // 双击退出：TV 遥控器（Controller onExit）和非 TV（BackHandler）共用同一计时器

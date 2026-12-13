@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.frost819.newbv.app.ui.component.player.LivePlayerController
@@ -51,6 +52,11 @@ fun LivePlayerScreen(
             message = "再按一次退出播放",
         )
     BackHandler { handleBack() }
+
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onForeground()
+        onPauseOrDispose { viewModel.onBackground() }
+    }
 
     LaunchedEffect(uiState.playerState) {
         when (uiState.playerState) {

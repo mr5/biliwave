@@ -132,6 +132,7 @@ class PlayerViewModel
         var videoPlayer: AbstractVideoPlayer? by mutableStateOf(null)
             private set
 
+        private val playback = PlaybackIntent()
         private var playData: PlayData? = null
         private var favoriteFoldersGeneration = 0
         private var favoriteFoldersAid: Long? = null
@@ -248,7 +249,10 @@ class PlayerViewModel
 
                 override fun onReady() {
                     logger.info { "onReady" }
-                    _uiState.update { it.copy(playerState = PlayerState.Ready) }
+                    _uiState.update {
+                        val state = if (videoPlayer?.playWhenReady == true) PlayerState.Ready else PlayerState.Paused
+                        it.copy(playerState = state, isBuffering = false)
+                    }
                     updatePlaySpeed(forceUpdate = true)
                     startSeekerUpdater()
                     startDebugInfoUpdater()
@@ -265,7 +269,7 @@ class PlayerViewModel
 
                 override fun onPause() {
                     logger.info { "onPause" }
-                    _uiState.update { it.copy(playerState = PlayerState.Paused) }
+                    _uiState.update { it.copy(playerState = PlayerState.Paused, isBuffering = false) }
                 }
 
                 override fun onBuffering() {
@@ -651,24 +655,23 @@ class PlayerViewModel
         /** 播放/暂停切换。 */
         fun togglePlayPause() {
             invalidateAutomaticPlayback()
-            val player = videoPlayer ?: return
-            if (player.isPlaying) {
-                player.pause()
-            } else {
-                player.start()
-            }
+            videoPlayer?.let(playback::toggle)
         }
+
+        fun onBackground() = playback.onBackground(videoPlayer)
+
+        fun onForeground() = playback.onForeground(videoPlayer)
 
         /** 暂停视频，不改变其它播放器设置。 */
         fun pausePlayback() {
             invalidateAutomaticPlayback()
-            if (videoPlayer?.isPlaying == true) videoPlayer?.pause()
+            playback.pause(videoPlayer)
         }
 
         /** 恢复视频播放。 */
         fun resumePlayback() {
             invalidateAutomaticPlayback()
-            if (videoPlayer?.isPlaying != true) videoPlayer?.start()
+            playback.play(videoPlayer)
         }
 
         /** 更新当前会话输出；关闭兼容时暂停并恢复到设备支持的轨道，保持当前位置。 */
@@ -1409,7 +1412,7 @@ class PlayerViewModel
                         mediaUrls.playOn(player)
                         player.prepare()
                         if (currentPosition > 0) player.seekTo(currentPosition)
-                        player.start()
+                        playback.startWhenReady(player)
                     }
                 }
             }
@@ -1471,7 +1474,7 @@ class PlayerViewModel
             urls.playOn(player)
             player.prepare()
             if (position > 0) player.seekTo(position)
-            player.start()
+            playback.startWhenReady(player)
         }
 
         /**
@@ -1781,7 +1784,7 @@ class PlayerViewModel
                 }
             mediaUrls.playOn(player)
             player.prepare()
-            player.start()
+            playback.startWhenReady(player)
             isResourceSwitchPending = false
         }
 
@@ -2004,7 +2007,7 @@ class PlayerViewModel
             player.playUrl(videoUrl, audioUrl)
             player.prepare()
             if (position > 0) player.seekTo(position)
-            player.start()
+            playback.startWhenReady(player)
             return true
         }
 

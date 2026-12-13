@@ -51,8 +51,8 @@ abstract class AbstractVideoPlayer {
     /** 停止播放 */
     abstract fun stop()
 
-    /** 重置播放器状态 */
-    abstract fun reset()
+    /** 包含缓冲期间等待开始的播放请求。 */
+    open val playWhenReady: Boolean get() = isPlaying
 
     /** 是否正在播放 */
     abstract val isPlaying: Boolean
