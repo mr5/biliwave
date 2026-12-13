@@ -1,7 +1,9 @@
 package dev.frost819.newbv.player
 
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.biliapi.entity.WidevineInit
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * [AbstractVideoPlayer] 的单元测试。
@@ -283,6 +285,17 @@ class AbstractVideoPlayerTest {
     // ------------------------------------------------------------------
     //  Listener binding tests
     // ------------------------------------------------------------------
+
+    @Test
+    fun unsupportedPlayerRejectsWidevineInsteadOfPlayingWithoutAuthorization() {
+        val player = TestVideoPlayer()
+        val tracks = WidevineTracks(WidevineInit.from("video"), null)
+        val failure =
+            assertThrows<WidevinePlaybackException> {
+                player.playWidevine(listOf("video"), emptyList(), tracks)
+            }
+        assertThat(failure.message).contains("Widevine")
+    }
 
     @Test
     fun `setPlayerEventListener stores listener`() {

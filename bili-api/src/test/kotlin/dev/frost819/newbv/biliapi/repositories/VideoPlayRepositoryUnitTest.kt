@@ -1,5 +1,8 @@
 package dev.frost819.newbv.biliapi.repositories
 
+import bilibili.pgc.gateway.player.v2.PlayURLGrpcKt.PlayURLCoroutineStub
+import bilibili.pgc.gateway.player.v2.PlayViewReq
+import bilibili.pgc.gateway.player.v2.playViewReply
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.video.HeartbeatVideoType
@@ -22,7 +25,11 @@ import dev.frost819.newbv.biliapi.http.entity.video.VideoMoreInfo
 import dev.frost819.newbv.biliapi.http.entity.video.VideoShot
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkConstructor
 import io.mockk.mockkObject
+import io.mockk.unmockkConstructor
 import io.mockk.unmockkObject
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
@@ -293,8 +300,39 @@ class VideoPlayRepositoryUnitTest {
         }
 
     // ------------------------------------------------------------------
-    // getPgcPlayData - App (channel is null, stub is null)
+    // getPgcPlayData - App
     // ------------------------------------------------------------------
+
+    @Test
+    fun `PGC requests reuse the actual DRM level and require HTTPS for every codec`() =
+        runTest {
+            val channels = mockk<ChannelRepository>()
+            every { channels.requireDefaultChannel() } returns mockk(relaxed = true)
+            var reads = 0
+            val repo =
+                VideoPlayRepository(authRepository, channels) {
+                    reads++
+                    3
+                }
+            val requests = java.util.concurrent.CopyOnWriteArrayList<PlayViewReq>()
+            mockkConstructor(PlayURLCoroutineStub::class)
+            try {
+                coEvery {
+                    anyConstructed<PlayURLCoroutineStub>().playView(capture(requests), any())
+                } returns playViewReply {}
+                repo.getPgcPlayData(AID, CID, EPID, preferApiType = ApiType.App)
+            } finally {
+                unmockkConstructor(PlayURLCoroutineStub::class)
+            }
+            assertThat(reads).isEqualTo(1)
+            assertThat(requests).hasSize(3)
+            requests.forEach {
+                assertThat(it.securityLevel).isEqualTo(3)
+                assertThat(it.forceHost).isEqualTo(2)
+                assertThat(it.epid).isEqualTo(EPID.toLong())
+                assertThat(it.cid).isEqualTo(CID)
+            }
+        }
 
     @Test
     fun `getPgcPlayData App throws when all codec types fail with null channel`() =

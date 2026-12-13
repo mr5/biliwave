@@ -23,10 +23,12 @@ class WidevinePlaybackException(
 ) : IllegalStateException(message)
 
 /** 仅在 App 影视取流的 IO 线程读取当前设备能力，不触发开会话或证书申请。 */
+fun deviceWidevineLevel(): Int = readWidevineLevel { MediaDrm(C.WIDEVINE_UUID) }
+
 @Suppress("DEPRECATION")
-fun deviceWidevineLevel(): Int =
+internal fun readWidevineLevel(create: () -> MediaDrm): Int =
     try {
-        val drm = MediaDrm(C.WIDEVINE_UUID)
+        val drm = create()
         try {
             when (drm.getPropertyString("securityLevel")) {
                 "L1" -> 1
