@@ -42,6 +42,7 @@ internal object PrefKeys {
     val apiType = intPreferencesKey("api_type")
     val crashReportEnabled = booleanPreferencesKey("crash_report_enabled")
     val widevineProvisioning = stringPreferencesKey("widevine_provisioning")
+    val lastWidevineProvision = stringPreferencesKey("last_widevine_provision")
     val autoSelectCdn = booleanPreferencesKey("auto_select_cdn")
 
     // ===== 播放器 - 视频 =====

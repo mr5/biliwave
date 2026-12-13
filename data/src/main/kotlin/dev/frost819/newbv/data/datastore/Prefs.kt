@@ -293,6 +293,8 @@ object Prefs {
     /** 内置优先级标识或用户明确指定的 HTTPS 地址，切换回内置选项时同时清除地址。 */
     var widevineProvisioning by pref(PrefKeys.widevineProvisioning, "auto")
 
+    var lastWidevineProvision by pref(PrefKeys.lastWidevineProvision, "")
+
     // --- 播放器 - 视频（PRD 7.1） ---
 
     /** 默认画质。 */

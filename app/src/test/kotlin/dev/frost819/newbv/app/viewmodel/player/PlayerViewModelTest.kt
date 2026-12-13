@@ -51,7 +51,9 @@ import dev.frost819.newbv.data.datastore.Resolution
 import dev.frost819.newbv.data.datastore.VideoCodec
 import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.CdnSelector
+import dev.frost819.newbv.player.ProvisionResult
 import dev.frost819.newbv.player.VideoPlayerListener
+import dev.frost819.newbv.player.VideoPlayerOptions
 import dev.frost819.newbv.player.WidevinePlaybackException
 import dev.frost819.newbv.player.WidevineTracks
 import dev.frost819.newbv.player.impl.exo.ExoMediaPlayer
@@ -62,6 +64,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
@@ -873,6 +876,24 @@ class PlayerViewModelTest {
         viewModel.initVideoPlayer(context)
         return player
     }
+
+    @Test
+    fun `debug player only records the service and outcome after actual provisioning`() =
+        runPlayerTest {
+            val options = slot<VideoPlayerOptions>()
+            val record = slot<String>()
+            every { Prefs.lastWidevineProvision = capture(record) } returns Unit
+            every { Prefs.widevineProvisioning } returns "https://custom.example/path?fixture=secret"
+            initializeSpeedPlayer()
+            verify { exoPlayerFactory.create(any(), capture(options)) }
+            assertThat(record.isCaptured).isFalse()
+            val report = requireNotNull(options.captured.onProvision)
+            report("自定义地址", ProvisionResult.Accepted)
+            assertThat(record.captured).endsWith(" · 自定义地址 · 认证通过")
+            assertThat(record.captured).doesNotContain("custom.example")
+            report("www.googleapis.cn", ProvisionResult.RequestFailed)
+            assertThat(record.captured).endsWith(" · www.googleapis.cn · 请求失败")
+        }
 
     @Test
     fun `new session ignores saved speed when memory is off and uses original default`() =

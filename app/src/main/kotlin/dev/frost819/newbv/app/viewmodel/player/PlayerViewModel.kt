@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.data.VideoInfoRepository
 import dev.frost819.newbv.app.data.favoriteSelection
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
@@ -60,6 +61,7 @@ import dev.frost819.newbv.data.datastore.Resolution
 import dev.frost819.newbv.data.datastore.VideoCodec
 import dev.frost819.newbv.player.AbstractVideoPlayer
 import dev.frost819.newbv.player.CdnSelector
+import dev.frost819.newbv.player.ProvisionResult
 import dev.frost819.newbv.player.VideoPlayerListener
 import dev.frost819.newbv.player.VideoPlayerOptions
 import dev.frost819.newbv.player.WidevineConfig
@@ -89,7 +91,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import dev.frost819.newbv.data.datastore.ApiType as DataApiType
 
@@ -693,6 +698,7 @@ class PlayerViewModel
                     enableFfmpegAudioRenderer = Prefs.enableFfmpegAudioRenderer,
                     enableSoftwareVideoDecoder = Prefs.enableSoftwareVideoDecoder,
                     widevine = WidevineConfig(Prefs.widevineProvisioning),
+                    onProvision = if (BuildConfig.DEBUG) ::recordProvision else null,
                 )
 
             val newPlayer = exoPlayerFactory.create(context.applicationContext, options)
@@ -2255,3 +2261,17 @@ class PlayerViewModel
             finalReports.complete()
         }
     }
+
+private fun recordProvision(
+    service: String,
+    result: ProvisionResult,
+) {
+    val outcome =
+        when (result) {
+            ProvisionResult.Accepted -> "认证通过"
+            ProvisionResult.Rejected -> "系统未接受响应"
+            ProvisionResult.RequestFailed -> "请求失败"
+        }
+    val time = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
+    Prefs.lastWidevineProvision = "$time · $service · $outcome"
+}
