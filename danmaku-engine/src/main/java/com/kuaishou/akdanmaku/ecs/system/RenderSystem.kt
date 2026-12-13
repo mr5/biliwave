@@ -23,7 +23,12 @@
 
 package com.kuaishou.akdanmaku.ecs.system
 
-import android.graphics.*
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Point
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -39,7 +44,12 @@ import com.kuaishou.akdanmaku.data.ItemState
 import com.kuaishou.akdanmaku.ecs.DanmakuContext
 import com.kuaishou.akdanmaku.ecs.DanmakuEngine
 import com.kuaishou.akdanmaku.ecs.base.DanmakuEntitySystem
-import com.kuaishou.akdanmaku.ext.*
+import com.kuaishou.akdanmaku.ext.action
+import com.kuaishou.akdanmaku.ext.danmakuDisplayer
+import com.kuaishou.akdanmaku.ext.dataComponent
+import com.kuaishou.akdanmaku.ext.filter
+import com.kuaishou.akdanmaku.ext.isPaused
+import com.kuaishou.akdanmaku.ext.withTrace
 import com.kuaishou.akdanmaku.inDebugMode
 import com.kuaishou.akdanmaku.render.RenderObject
 import com.kuaishou.akdanmaku.ui.DanmakuDisplayer
@@ -92,70 +102,70 @@ internal class RenderSystem(
         if (isPaused) {
             Log.d(DanmakuEngine.TAG, "[Render] update on pause")
         }
-        startTrace("RenderSystem_update")
-        lastAllGeneration = config.allGeneration
-        releaseDiscardResults()
+        withTrace("RenderSystem_update") {
+            lastAllGeneration = config.allGeneration
+            releaseDiscardResults()
 
-        val size = entities.size()
-        val newRenderObjects = ArrayList<RenderObject>(size)
+            val size = entities.size()
+            val newRenderObjects = ArrayList<RenderObject>(size)
 
-        for (i in 0 until size) {
-            val entity = entities[i]
-            val item = entity.dataComponent?.item ?: continue
-            val drawState = item.drawState
+            for (i in 0 until size) {
+                val entity = entities[i]
+                val item = entity.dataComponent?.item ?: continue
+                val drawState = item.drawState
 
-            // 将 filter 的逻辑移到这里：仅渲染通过过滤、完成测量、可见且代次匹配的实体
-            if (entity.filter?.filtered != false) continue
-            if (item.state < ItemState.Measured) continue
-            if (!drawState.visibility) continue
-            if (drawState.measureGeneration != config.measureGeneration) continue
-            if (drawState.layoutGeneration != config.layoutGeneration) continue
+                // 将 filter 的逻辑移到这里：仅渲染通过过滤、完成测量、可见且代次匹配的实体
+                if (entity.filter?.filtered != false) continue
+                if (item.state < ItemState.Measured) continue
+                if (!drawState.visibility) continue
+                if (drawState.measureGeneration != config.measureGeneration) continue
+                if (drawState.layoutGeneration != config.layoutGeneration) continue
 
-            // 将 mapNotNullTo 的逻辑移到这里
-            val cache = item.drawState.drawingCache
-            val action = entity.action
-            if (listener != null && item.shownGeneration != config.firstShownGeneration) {
-                item.shownGeneration = config.firstShownGeneration
-                callbackHandler.obtainMessage(MSG_DANMAKU_SHOWN, item).sendToTarget()
-            }
-
-            val renderObject =
-                renderObjectPool.obtain().apply {
-                    cache.increaseReference()
-                    this.item = item
-                    drawingCache = cache
-                    transform.reset()
-                    if (action != null) {
-                        position.set(action.position)
-                        rect.setEmpty()
-                        action.toTransformMatrix(transform)
-                        alpha = action.alpha
-                        transform.postConcat(drawState.transform)
-                    } else {
-                        transform.set(drawState.transform)
-                    }
-                    position.set(drawState.positionX, drawState.positionY)
-                    rect.set(drawState.rect)
-                    if (item.isHolding) {
-                        alpha = 1f
-                        holding = true
-                    }
+                // 将 mapNotNullTo 的逻辑移到这里
+                val cache = item.drawState.drawingCache
+                val action = entity.action
+                if (listener != null && item.shownGeneration != config.firstShownGeneration) {
+                    item.shownGeneration = config.firstShownGeneration
+                    callbackHandler.obtainMessage(MSG_DANMAKU_SHOWN, item).sendToTarget()
                 }
-            newRenderObjects.add(renderObject)
-        }
 
-        synchronized(this) {
-            renderResult?.let {
-                pendingDiscardResults.add(it)
+                val renderObject =
+                    renderObjectPool.obtain().apply {
+                        cache.increaseReference()
+                        this.item = item
+                        drawingCache = cache
+                        transform.reset()
+                        if (action != null) {
+                            position.set(action.position)
+                            rect.setEmpty()
+                            action.toTransformMatrix(transform)
+                            alpha = action.alpha
+                            transform.postConcat(drawState.transform)
+                        } else {
+                            transform.set(drawState.transform)
+                        }
+                        position.set(drawState.positionX, drawState.positionY)
+                        rect.set(drawState.rect)
+                        if (item.isHolding) {
+                            alpha = 1f
+                            holding = true
+                        }
+                    }
+                newRenderObjects.add(renderObject)
             }
-            renderResult =
-                RenderResult(
-                    newRenderObjects,
-                    resultGeneration++,
-                    config.visibilityGeneration,
-                )
+
+            synchronized(this) {
+                renderResult?.let {
+                    pendingDiscardResults.add(it)
+                }
+                renderResult =
+                    RenderResult(
+                        newRenderObjects,
+                        resultGeneration++,
+                        config.visibilityGeneration,
+                    )
+            }
         }
-        endTrace()
     }
 
     override fun release() {
@@ -205,9 +215,9 @@ internal class RenderSystem(
         // 调用 renderSystem 的 draw 方法完成 renderObjectList 遍历 draw
         val renderResult = renderResult
         // 准备好 draw 的物料后通知 unlock action task.
-        startTrace("notify_monitor")
-        onRenderReady()
-        endTrace()
+        withTrace("notify_monitor") {
+            onRenderReady()
+        }
         val config = danmakuContext.config
         // 不可见时直接不绘图
         if (!config.visibility) {
@@ -224,55 +234,55 @@ internal class RenderSystem(
             return
         }
 
-        startTrace("RenderSystem_draw")
-        val renderGeneration = renderResult.renderGeneration
-        // 继续 draw 流程
-        val skipped = renderGeneration - lastRenderGeneration - 1
-        if (!isPaused) {
-            when {
-                skipped > 0 -> {
-                    Log.w(DanmakuEngine.TAG, "[Engine] skipped $skipped frames results")
-                }
-                renderGeneration == lastRenderGeneration && !isPaused -> {
-                    Log.w(DanmakuEngine.TAG, "[Engine] render same frame")
-                }
-            }
-        }
-        lastRenderGeneration = renderGeneration
-        var cacheHitCount = 0
-        try {
-            var holdingObj: RenderObject? = null
-            val displayer = danmakuDisplayer
-            renderResult.renderObjects.forEach { renderObj ->
-                debugPaint?.let {
-                    canvas.drawRect(renderObj.rect, it)
-                }
-                if (renderObj.holding) {
-                    holdingObj = renderObj
-                    return@forEach
-                }
-                drawPaint.alpha = (config.alpha * renderObj.alpha * 255).toInt()
-                if (drawRenderObject(canvas, renderObj, displayer, config)) {
-                    cacheHitCount++
+        withTrace("RenderSystem_draw") {
+            val renderGeneration = renderResult.renderGeneration
+            // 继续 draw 流程
+            val skipped = renderGeneration - lastRenderGeneration - 1
+            if (!isPaused) {
+                when {
+                    skipped > 0 -> {
+                        Log.w(DanmakuEngine.TAG, "[Engine] skipped $skipped frames results")
+                    }
+                    renderGeneration == lastRenderGeneration && !isPaused -> {
+                        Log.w(DanmakuEngine.TAG, "[Engine] render same frame")
+                    }
                 }
             }
-            holdingObj?.let { obj ->
-                drawPaint.alpha = 255
-                if (drawRenderObject(canvas, obj, displayer, config)) {
-                    cacheHitCount++
+            lastRenderGeneration = renderGeneration
+            var cacheHitCount = 0
+            try {
+                var holdingObj: RenderObject? = null
+                val displayer = danmakuDisplayer
+                renderResult.renderObjects.forEach { renderObj ->
+                    debugPaint?.let {
+                        canvas.drawRect(renderObj.rect, it)
+                    }
+                    if (renderObj.holding) {
+                        holdingObj = renderObj
+                        return@forEach
+                    }
+                    drawPaint.alpha = (config.alpha * renderObj.alpha * 255).toInt()
+                    if (drawRenderObject(canvas, renderObj, displayer, config)) {
+                        cacheHitCount++
+                    }
                 }
+                holdingObj?.let { obj ->
+                    drawPaint.alpha = 255
+                    if (drawRenderObject(canvas, obj, displayer, config)) {
+                        cacheHitCount++
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(DanmakuEngine.TAG, "[Exception] onDraw", e)
             }
-        } catch (e: Exception) {
-            Log.e(DanmakuEngine.TAG, "[Exception] onDraw", e)
+            val cost = SystemClock.elapsedRealtime() - startTime
+            if (!isPaused && (cost > OVERLOAD_INTERVAL)) {
+                Log.w(DanmakuEngine.TAG, "[RenderSystem][DRAW] OVERLOAD! interval: $interval, cost: $cost")
+            }
+            lastDrawTime = startTime
+            cacheHit.num = cacheHitCount
+            cacheHit.den = renderResult.renderObjects.size
         }
-        val cost = SystemClock.elapsedRealtime() - startTime
-        if (!isPaused && (cost > OVERLOAD_INTERVAL)) {
-            Log.w(DanmakuEngine.TAG, "[RenderSystem][DRAW] OVERLOAD! interval: $interval, cost: $cost")
-        }
-        lastDrawTime = startTime
-        cacheHit.num = cacheHitCount
-        cacheHit.den = renderResult.renderObjects.size
-        endTrace()
     }
 
     fun getDanmakus(point: Point): List<DanmakuItem>? {

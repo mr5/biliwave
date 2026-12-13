@@ -33,7 +33,15 @@ import com.kuaishou.akdanmaku.ecs.DanmakuEngine
 import com.kuaishou.akdanmaku.ecs.base.DanmakuSortedSystem
 import com.kuaishou.akdanmaku.ecs.component.LayoutComponent
 import com.kuaishou.akdanmaku.ecs.component.filter.DanmakuLayoutFilter
-import com.kuaishou.akdanmaku.ext.*
+import com.kuaishou.akdanmaku.ext.createComponent
+import com.kuaishou.akdanmaku.ext.currentTimeMs
+import com.kuaishou.akdanmaku.ext.danmakuDisplayer
+import com.kuaishou.akdanmaku.ext.danmakuTimer
+import com.kuaishou.akdanmaku.ext.dataComponent
+import com.kuaishou.akdanmaku.ext.filter
+import com.kuaishou.akdanmaku.ext.isPaused
+import com.kuaishou.akdanmaku.ext.layout
+import com.kuaishou.akdanmaku.ext.withTrace
 import com.kuaishou.akdanmaku.layout.DanmakuLayouter
 import com.kuaishou.akdanmaku.layout.SimpleLayouter
 import com.kuaishou.akdanmaku.layout.retainer.DanmakuRetainer
@@ -67,81 +75,80 @@ internal class LayoutSystem(
         get() = danmakuDisplayer
 
     override fun update(deltaTime: Float) {
-        startTrace("LayoutSystem_update")
-        val config = danmakuContext.config
-        val forceUpdate =
-            retainerGeneration != config.retainerGeneration ||
-                layoutGeneration != config.layoutGeneration
-        if (isPaused && !forceUpdate) {
-            endTrace()
-            return
-        }
-        if (retainerGeneration != config.retainerGeneration) {
-            Log.v(DanmakuEngine.TAG, "[Layout] RetainerGeneration change, clear retainer.")
-            layouter.updateScreenPart(0, (displayer.height * config.screenPart).toInt())
-            layouter.clear()
-            retainerGeneration = config.retainerGeneration
-        }
-        if (verifier.filterGeneration != config.filterGeneration) {
-            verifier.filterGeneration = config.filterGeneration
-            verifier.layoutFilters = config.layoutFilter.toList()
-        }
-        val currentTimeMills = currentTimeMs
-        var needSync = false
+        withTrace("LayoutSystem_update") {
+            val config = danmakuContext.config
+            val forceUpdate =
+                retainerGeneration != config.retainerGeneration ||
+                    layoutGeneration != config.layoutGeneration
+            if (isPaused && !forceUpdate) {
+                return
+            }
+            if (retainerGeneration != config.retainerGeneration) {
+                Log.v(DanmakuEngine.TAG, "[Layout] RetainerGeneration change, clear retainer.")
+                layouter.updateScreenPart(0, (displayer.height * config.screenPart).toInt())
+                layouter.clear()
+                retainerGeneration = config.retainerGeneration
+            }
+            if (verifier.filterGeneration != config.filterGeneration) {
+                verifier.filterGeneration = config.filterGeneration
+                verifier.layoutFilters = config.layoutFilter.toList()
+            }
+            val currentTimeMills = currentTimeMs
+            var needSync = false
 
-        getEntities()
-            .filter { entity ->
-                val filter = entity.filter ?: return@filter false
-                !filter.filtered // 过滤
-            }.onEach { entity ->
-                val item = entity.dataComponent?.item ?: return@onEach
-                if (item.state == ItemState.Measuring) {
-                    return@onEach
-                }
-                val needRemeasure = !item.drawState.isMeasured(config.measureGeneration)
-                if (item.state < ItemState.Measuring || needRemeasure) {
-                    if (needRemeasure && item.state >= ItemState.Measuring) {
-                        Log.v(DanmakuEngine.TAG, "[Layout] re-measure ${item.data}")
+            getEntities()
+                .filter { entity ->
+                    val filter = entity.filter ?: return@filter false
+                    !filter.filtered // 过滤
+                }.onEach { entity ->
+                    val item = entity.dataComponent?.item ?: return@onEach
+                    if (item.state == ItemState.Measuring) {
+                        return@onEach
                     }
-                    item.state = ItemState.Measuring
-                    cacheManager.requestMeasure(item, displayer, config)
-                    needSync = true
-                }
-            }.filter { entity ->
-                val item = entity.dataComponent?.item ?: return@filter false
-                item.state >= ItemState.Measured
-            }.forEach { entity ->
-                val item = entity.dataComponent?.item ?: return@forEach
-                val drawState = item.drawState
-                val layout =
-                    entity.layout ?: createComponent(LayoutComponent::class.java, entity, item) ?: return@forEach
-                val needRelayout = drawState.layoutGeneration != config.layoutGeneration
-                if (needRelayout) {
-                    drawState.visibility = false
-                    layout.visibility = layouter.preLayout(item, currentTimeMills, displayer, config)
-                }
-                if (layout.visibility) {
-                    synchronized(item.state) {
-                        if (item.state < ItemState.Rendering) {
-                            needSync = true
-                            item.state = ItemState.Rendering
-                            cacheManager.requestBuildCache(item, displayer, config)
+                    val needRemeasure = !item.drawState.isMeasured(config.measureGeneration)
+                    if (item.state < ItemState.Measuring || needRemeasure) {
+                        if (needRemeasure && item.state >= ItemState.Measuring) {
+                            Log.v(DanmakuEngine.TAG, "[Layout] re-measure ${item.data}")
                         }
+                        item.state = ItemState.Measuring
+                        cacheManager.requestMeasure(item, displayer, config)
+                        needSync = true
                     }
-                    layouter.layout(item, currentTimeMills, displayer, config)
-                    drawState.layoutGeneration = config.layoutGeneration
+                }.filter { entity ->
+                    val item = entity.dataComponent?.item ?: return@filter false
+                    item.state >= ItemState.Measured
+                }.forEach { entity ->
+                    val item = entity.dataComponent?.item ?: return@forEach
+                    val drawState = item.drawState
+                    val layout =
+                        entity.layout ?: createComponent(LayoutComponent::class.java, entity, item) ?: return@forEach
+                    val needRelayout = drawState.layoutGeneration != config.layoutGeneration
+                    if (needRelayout) {
+                        drawState.visibility = false
+                        layout.visibility = layouter.preLayout(item, currentTimeMills, displayer, config)
+                    }
+                    if (layout.visibility) {
+                        synchronized(item.state) {
+                            if (item.state < ItemState.Rendering) {
+                                needSync = true
+                                item.state = ItemState.Rendering
+                                cacheManager.requestBuildCache(item, displayer, config)
+                            }
+                        }
+                        layouter.layout(item, currentTimeMills, displayer, config)
+                        drawState.layoutGeneration = config.layoutGeneration
+                    }
+                    layout.position.set(drawState.positionX, drawState.positionY)
                 }
-                layout.position.set(drawState.positionX, drawState.positionY)
-            }
-        if (isPaused) {
-            if (needSync) {
-                cacheManager.requestBuildSign()
-            } else {
-                config.updateRender()
-                layoutGeneration = config.layoutGeneration
+            if (isPaused) {
+                if (needSync) {
+                    cacheManager.requestBuildSign()
+                } else {
+                    config.updateRender()
+                    layoutGeneration = config.layoutGeneration
+                }
             }
         }
-        endTrace()
     }
 
     override fun processEntity(

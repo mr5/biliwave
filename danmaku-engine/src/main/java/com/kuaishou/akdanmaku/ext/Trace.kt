@@ -44,13 +44,3 @@ inline fun <T> withTrace(
         Trace.endSection()
     }
 }
-
-fun startTrace(name: String) {
-    if (!BuildConfig.DEBUG) return
-    Trace.beginSection(name)
-}
-
-fun endTrace() {
-    if (!BuildConfig.DEBUG) return
-    Trace.endSection()
-}

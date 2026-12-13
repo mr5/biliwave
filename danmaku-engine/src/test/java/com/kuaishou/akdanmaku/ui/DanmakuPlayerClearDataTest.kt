@@ -82,6 +82,10 @@ class DanmakuPlayerClearDataTest {
         try {
             player.engine.start()
             renderer.update(0f)
+            val initial = ShadowTrace.getCurrentSections().size
+            val failure = runCatching { renderer.draw(Canvas()) { error("interrupted") } }
+            assertThat(failure.isFailure).isTrue()
+            assertThat(ShadowTrace.getCurrentSections()).hasSize(initial)
             renderer.draw(Canvas()) { signals++ }
             assertThat(renderer.getDanmakus(Point())).isEmpty()
             player.engine.context.config.visibility = false

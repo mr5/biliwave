@@ -27,16 +27,25 @@ import android.graphics.Canvas
 import android.os.SystemClock
 import android.util.Log
 import com.badlogic.ashley.core.PooledEngine
-import com.kuaishou.akdanmaku.*
+import com.kuaishou.akdanmaku.COMPONENT_POOL_INITIAL_SIZE
+import com.kuaishou.akdanmaku.COMPONENT_POOL_MAX_SIZE
+import com.kuaishou.akdanmaku.DanmakuConfig
+import com.kuaishou.akdanmaku.ENTITY_POOL_INITIAL_SIZE
+import com.kuaishou.akdanmaku.ENTITY_POOL_MAX_SIZE
 import com.kuaishou.akdanmaku.data.DanmakuItemData
-import com.kuaishou.akdanmaku.ecs.system.*
+import com.kuaishou.akdanmaku.ecs.system.ActionSystem
+import com.kuaishou.akdanmaku.ecs.system.DanmakuSystem
+import com.kuaishou.akdanmaku.ecs.system.DataSystem
+import com.kuaishou.akdanmaku.ecs.system.RenderSystem
 import com.kuaishou.akdanmaku.ecs.system.layout.LayoutSystem
 import com.kuaishou.akdanmaku.ext.createSystem
-import com.kuaishou.akdanmaku.ext.endTrace
-import com.kuaishou.akdanmaku.ext.startTrace
-import com.kuaishou.akdanmaku.layout.*
+import com.kuaishou.akdanmaku.ext.withTrace
+import com.kuaishou.akdanmaku.layout.BottomCenterLayouter
+import com.kuaishou.akdanmaku.layout.DanmakuLayouter
+import com.kuaishou.akdanmaku.layout.SimpleLayouter
 import com.kuaishou.akdanmaku.layout.TopCenterLayouter
 import com.kuaishou.akdanmaku.layout.TopRollingLayouter
+import com.kuaishou.akdanmaku.layout.TypedDanmakuLayouter
 import com.kuaishou.akdanmaku.render.DanmakuRenderer
 import com.kuaishou.akdanmaku.utils.DanmakuTimer
 
@@ -121,9 +130,9 @@ class DanmakuEngine(
     }
 
     internal fun step(deltaTimeSeconds: Float? = null) {
-        startTrace("Engine_step")
-        timer.step(deltaTimeSeconds)
-        endTrace()
+        withTrace("Engine_step") {
+            timer.step(deltaTimeSeconds)
+        }
     }
 
     private var lastActTime = 0L
@@ -132,21 +141,21 @@ class DanmakuEngine(
      * 调用内置 System 进行运算处理
      */
     internal fun act() {
-        startTrace("act")
-        val startTime = SystemClock.elapsedRealtime()
-        timer.let {
-            val interval = it.currentTimeMs - lastActTime
-            update(it.deltaTimeSeconds)
-            val cost = SystemClock.elapsedRealtime() - startTime
-            if (cost >= 20) {
-                Log.w(
-                    TAG,
-                    "[Engine][ACT] overload act: interval: $interval, cost: $cost",
-                )
+        withTrace("act") {
+            val startTime = SystemClock.elapsedRealtime()
+            timer.let {
+                val interval = it.currentTimeMs - lastActTime
+                update(it.deltaTimeSeconds)
+                val cost = SystemClock.elapsedRealtime() - startTime
+                if (cost >= 20) {
+                    Log.w(
+                        TAG,
+                        "[Engine][ACT] overload act: interval: $interval, cost: $cost",
+                    )
+                }
+                lastActTime = it.currentTimeMs
             }
-            lastActTime = it.currentTimeMs
         }
-        endTrace()
     }
 
     internal fun preAct() {

@@ -23,7 +23,6 @@
 
 package com.kuaishou.akdanmaku.ecs.system
 
-import android.util.Log
 import androidx.annotation.WorkerThread
 import com.badlogic.ashley.core.Engine
 import com.badlogic.ashley.core.Entity
@@ -32,7 +31,6 @@ import com.kuaishou.akdanmaku.data.DanmakuItem
 import com.kuaishou.akdanmaku.data.DanmakuItemData
 import com.kuaishou.akdanmaku.data.DataSource
 import com.kuaishou.akdanmaku.ecs.DanmakuContext
-import com.kuaishou.akdanmaku.ecs.DanmakuEngine
 import com.kuaishou.akdanmaku.ecs.base.DanmakuSortedSystem
 import com.kuaishou.akdanmaku.ecs.component.FilterResultComponent
 import com.kuaishou.akdanmaku.ecs.component.ItemDataComponent
@@ -41,9 +39,20 @@ import com.kuaishou.akdanmaku.ecs.component.action.ActionComponent
 import com.kuaishou.akdanmaku.ecs.component.mode.fixed.BottomComponent
 import com.kuaishou.akdanmaku.ecs.component.mode.fixed.TopComponent
 import com.kuaishou.akdanmaku.ecs.component.mode.rolling.RollingComponent
-import com.kuaishou.akdanmaku.ext.*
+import com.kuaishou.akdanmaku.ext.binarySearchAtLeast
+import com.kuaishou.akdanmaku.ext.binarySearchAtMost
+import com.kuaishou.akdanmaku.ext.createComponent
+import com.kuaishou.akdanmaku.ext.currentTimeMs
+import com.kuaishou.akdanmaku.ext.danmakuTimer
+import com.kuaishou.akdanmaku.ext.dataComponent
+import com.kuaishou.akdanmaku.ext.filter
+import com.kuaishou.akdanmaku.ext.isLate
+import com.kuaishou.akdanmaku.ext.isPaused
+import com.kuaishou.akdanmaku.ext.isTimeout
+import com.kuaishou.akdanmaku.ext.toTreeList
+import com.kuaishou.akdanmaku.ext.withTrace
 import com.kuaishou.akdanmaku.utils.Families
-import java.util.*
+import java.util.Collections
 import kotlin.math.max
 
 /**
@@ -175,60 +184,21 @@ internal class DataSystem(
     private fun updateCurrentSlice() {
         if (sortedData.isEmpty()) return
         withTrace("DataSystem_updateCurrentSlice") {
-            startTrace("DataSystem_createNewSlice")
-            val startIndex: Int
-            val endIndex: Int
-            val newData: MutableList<DanmakuItem>
-            synchronized(this) {
-                startIndex = sortedData.binarySearchAtLeast(startTimeMills) { it.timePosition }
-                endIndex = sortedData.binarySearchAtMost(endTimeMills) { it.timePosition }
-                if (startIndex == -1 || endIndex == -1 || endIndex < startIndex) {
-                    Log.w(
-                        DanmakuEngine.TAG,
-                        "[Data] update current slice failed: invalid start or end index.",
-                    )
-                    endTrace()
-                    return@withTrace
+            val slice =
+                withTrace("DataSystem_createNewSlice") {
+                    synchronized(this) {
+                        val start = sortedData.binarySearchAtLeast(startTimeMills) { it.timePosition }
+                        val end = sortedData.binarySearchAtMost(endTimeMills) { it.timePosition }
+                        if (start < 0 || end < start) return
+                        val items = sortedData.subList(start, end + 1).toTreeList()
+                        Danmakus(Collections.synchronizedList(items), startTimeMills, endTimeMills, start, end)
+                    }
                 }
-                Log.w(
-                    DanmakuEngine.TAG,
-                    "[Data] update current slice [$startIndex, $endIndex] in time ($startTimeMills, $endTimeMills)",
-                )
-                newData = sortedData.subList(startIndex, endIndex + 1)
-                endTrace()
+            currentData = slice
+            withTrace("DataSystem_diffAndCreateEntity") {
+                pendingCreateItems.addAll(slice.data)
             }
-
-            startTrace("DataSystem_getCurrentEntity_${newData.size}")
-            val oldData = currentData
-            currentData =
-                Danmakus(
-                    Collections.synchronizedList(newData.toTreeList()),
-                    startTimeMills,
-                    endTimeMills,
-                    startIndex,
-                    endIndex,
-                )
-            endTrace()
-
-            startTrace("DataSystem_diffAndCreateEntity")
-            var addCount = 0
-            // 不重叠时直接添加所有 newData 至 entity
-            if (startIndex > oldData.endIndex || endIndex <= oldData.startIndex) {
-                addCount += newData.size
-                createEntityBeforeEntry(newData)
-                Log.d(DanmakuEngine.TAG, "[Data] Add all new data [$startIndex, $endIndex]")
-            } else {
-                createEntityBeforeEntry(newData)
-            }
-            endTrace()
-
-            Log.d(DanmakuEngine.TAG, "[Data] Add $addCount in [$startTimeMills, $endTimeMills]")
         }
-    }
-
-    private fun createEntityBeforeEntry(data: List<DanmakuItem>): Int {
-        pendingCreateItems.addAll(data)
-        return data.size
     }
 
     private fun createItemEntity(item: DanmakuItem) {
