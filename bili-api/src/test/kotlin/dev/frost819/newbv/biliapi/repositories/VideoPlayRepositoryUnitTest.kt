@@ -25,7 +25,6 @@ import io.mockk.unmockkObject
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
@@ -605,7 +604,6 @@ class VideoPlayRepositoryUnitTest {
     // ------------------------------------------------------------------
 
     @Test
-    @Disabled("Video shots are Web-only")
     fun `getVideoShot App returns null when pvData is null and images empty`() =
         runTest {
             val videoShot =
@@ -641,7 +639,6 @@ class VideoPlayRepositoryUnitTest {
         }
 
     @Test
-    @Disabled("Video shots are Web-only")
     fun `getVideoShot App calls getAppVideoShot with aid and cid`() =
         runTest {
             coEvery { BiliHttpApi.getAppVideoShot(any(), any()) } returns

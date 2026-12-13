@@ -15,7 +15,6 @@ import io.mockk.unmockkObject
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 
 /**
@@ -114,7 +113,6 @@ class SearchRepositoryUnitTest {
         }
 
     @Test
-    @Disabled("Search hotwords are Web-only")
     fun `getSearchHotwords App maps trending list to Hotword`() =
         runTest {
             val tendingData =
@@ -145,15 +143,14 @@ class SearchRepositoryUnitTest {
         }
 
     @Test
-    @Disabled("Search hotwords are Web-only")
-    fun `getSearchHotwords App always requests limit of 50`() =
+    fun `getSearchHotwords App forwards requested limit`() =
         runTest {
             coEvery { BiliHttpApi.getSearchTrendRank(any()) } returns
                 BiliResponse(code = 0, message = "", data = tendingDataEmpty())
 
             repository.getSearchHotwords(limit = 10, preferApiType = ApiType.App)
 
-            coVerify { BiliHttpApi.getSearchTrendRank(eq(50)) }
+            coVerify { BiliHttpApi.getSearchTrendRank(eq(10)) }
         }
 
     // ------------------------------------------------------------------
