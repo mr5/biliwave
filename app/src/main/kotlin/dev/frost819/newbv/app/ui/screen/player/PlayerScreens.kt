@@ -17,9 +17,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
-import dev.frost819.newbv.app.ui.component.PlaceholderScreen
 import dev.frost819.newbv.app.ui.navigation.LivePlayerRoute
-import dev.frost819.newbv.app.ui.navigation.SeasonPlayerRoute
 import dev.frost819.newbv.app.ui.navigation.VideoPlayerRoute
 import dev.frost819.newbv.app.ui.state.player.PlayerState
 import dev.frost819.newbv.app.viewmodel.live.LivePlayerState
@@ -108,13 +106,6 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
             subtitleViewModel = subtitleViewModel,
             videoListViewModel = videoListViewModel,
         )
-    }
-}
-
-fun NavGraphBuilder.seasonPlayerScreen(navController: NavController) {
-    composable<SeasonPlayerRoute> { backStackEntry ->
-        val route = backStackEntry.toRoute<SeasonPlayerRoute>()
-        PlaceholderScreen(title = "Season Player (epid=${route.epid}, sid=${route.sid})")
     }
 }
 

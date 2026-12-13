@@ -19,7 +19,6 @@ import dev.frost819.newbv.app.ui.screen.login.loginScreen
 import dev.frost819.newbv.app.ui.screen.pgc.pgcBrowseScreens
 import dev.frost819.newbv.app.ui.screen.pgc.pgcFeatureScreen
 import dev.frost819.newbv.app.ui.screen.player.livePlayerScreen
-import dev.frost819.newbv.app.ui.screen.player.seasonPlayerScreen
 import dev.frost819.newbv.app.ui.screen.player.videoPlayerScreen
 import dev.frost819.newbv.app.ui.screen.search.searchResultScreen
 import dev.frost819.newbv.app.ui.screen.settings.settingsScreen
@@ -79,7 +78,6 @@ fun AppNavHost(
 
         // ── 播放器 ───────────────────────────────────────────────────
         videoPlayerScreen(navController)
-        seasonPlayerScreen(navController)
         livePlayerScreen(navController)
 
         // ── 用户 ─────────────────────────────────────────────────────

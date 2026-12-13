@@ -82,11 +82,6 @@ sealed interface VideoDetailUiEffect {
     data class ShowToast(
         val message: String,
     ) : VideoDetailUiEffect
-
-    /** 跳转到 PGC 番剧详情页。 */
-    data class NavigateToSeason(
-        val epid: Int,
-    ) : VideoDetailUiEffect
 }
 
 /**

@@ -46,15 +46,6 @@ data class CourseDetailRoute(
     val seasonId: Long,
 )
 
-/** 番剧播放器页面。 */
-@Serializable
-data class SeasonPlayerRoute(
-    val epid: Long,
-    val sid: Long,
-    val title: String = "",
-    val cover: String = "",
-)
-
 // ── 搜索 ──────────────────────────────────────────────────────────────
 
 /** 搜索结果页。 */

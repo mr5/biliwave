@@ -194,9 +194,6 @@ private fun VideoDetailScreen(
                 is VideoDetailUiEffect.ShowToast -> {
                     ToastUtils.show(context, effect.message)
                 }
-                is VideoDetailUiEffect.NavigateToSeason -> {
-                    // TODO(实现 PGC 番剧详情页跳转)
-                }
             }
         }
     }
