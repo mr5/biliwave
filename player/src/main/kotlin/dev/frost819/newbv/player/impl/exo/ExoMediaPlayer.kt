@@ -299,7 +299,7 @@ class ExoMediaPlayer(
                 } else {
                     dataSourceFactory
                 }
-            if (init != null) return widevineSource(url, init, factory, httpClient)
+            if (init != null) return widevineSource(url, init, factory, httpClient, options.widevine)
             DefaultMediaSourceFactory(factory)
                 .createMediaSource(MediaItem.fromUri(url))
         }

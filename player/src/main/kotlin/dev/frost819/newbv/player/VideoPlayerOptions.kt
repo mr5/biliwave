@@ -13,4 +13,5 @@ data class VideoPlayerOptions(
     val referer: String? = null,
     val enableFfmpegAudioRenderer: Boolean = false,
     val enableSoftwareVideoDecoder: Boolean = false,
+    val widevine: WidevineConfig = WidevineConfig(),
 )

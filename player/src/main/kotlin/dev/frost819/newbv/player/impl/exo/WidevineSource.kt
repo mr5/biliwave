@@ -14,7 +14,6 @@ import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.HttpMediaDrmCallback
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
@@ -25,6 +24,7 @@ import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.PsshAtomUtil
 import dev.frost819.newbv.biliapi.entity.WidevineInit
+import dev.frost819.newbv.player.WidevineConfig
 import dev.frost819.newbv.player.WidevinePlaybackException
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -39,9 +39,10 @@ internal fun widevineSource(
     init: WidevineInit,
     factory: DataSource.Factory,
     client: OkHttpClient,
+    config: WidevineConfig,
 ): MediaSource {
     val pssh = decodeWidevinePssh(init)
-    // 设备认证与在线许可各最多重试一次，避免认证服务不可达时长时间黑屏。
+    // 每个认证地址独立限时，影片许可保留原有回调和请求头。
     val drmClient = client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
     val callback =
         HttpMediaDrmCallback(LICENSE_URL, true, OkHttpDataSource.Factory(drmClient)).apply {
@@ -52,8 +53,8 @@ internal fun widevineSource(
         DefaultDrmSessionManager
             .Builder()
             .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
-            .build(WidevineProvisioning(callback))
+            .setLoadErrorHandlingPolicy(WidevineRetryPolicy())
+            .build(WidevineProvisioning(callback, drmClient, config))
     return ProgressiveMediaSource
         .Factory(factory, ExtractorsFactory { arrayOf<Extractor>(WidevineExtractor(pssh)) })
         .setDrmSessionManagerProvider { sessions }
