@@ -5,13 +5,11 @@
     <ID>LateinitUsage:RemoteInputServer.kt$RemoteInputServer$lateinit var session: RemoteInputSession</ID>
     <ID>UnusedParameter:LivePlayerController.kt$clock: Pair&lt;Int, Int&gt;</ID>
     <ID>UnusedParameter:LivePlayerController.kt$onToggleDanmaku: () -&gt; Unit</ID>
-    <ID>UnusedParameter:LogViewerScreen.kt$onBack: () -&gt; Unit</ID>
     <ID>UnusedParameter:PlayerCustomShortcutsDialog.kt$keyCode: Int</ID>
     <ID>UnusedParameter:PlayerGestureHandler.kt$controllerVisible: () -&gt; Boolean</ID>
     <ID>UnusedParameter:PlayerScreens.kt$navController: NavController</ID>
     <ID>UnusedParameter:UserPanel.kt$onHide: () -&gt; Unit = {}</ID>
     <ID>UnusedParameter:VideoDetailScreen.kt$aid: Long</ID>
-    <ID>UnusedPrivateProperty:LogViewerViewModel.kt$LogViewerViewModel$private val logger = Loggers.get("LogViewerViewModel")</ID>
     <ID>UnusedPrivateProperty:PlayerGestureHandler.kt$val duration = System.currentTimeMillis() - startTime</ID>
     <ID>UnusedPrivateProperty:SearchResultViewModelTest.kt$SearchResultViewModelTest$val beforeCount = io.mockk.coVerify { searchRepo.searchType( keyword = any(), type = SearchType.MediaFt, tid = any(), order = any(), duration = any(), page = any(), preferApiType = any(), ) }</ID>
     <ID>UseCheckOrError:PlayerViewModel.kt$PlayerViewModel$throw IllegalStateException("视频源解析失败")</ID>
