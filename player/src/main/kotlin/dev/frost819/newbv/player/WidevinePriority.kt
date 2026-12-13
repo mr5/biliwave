@@ -3,6 +3,12 @@ package dev.frost819.newbv.player
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 
+enum class ProvisionResult {
+    Accepted,
+    Rejected,
+    RequestFailed,
+}
+
 enum class WidevineServer(
     internal val baseUrl: String,
 ) {
@@ -34,6 +40,13 @@ enum class WidevinePriority(
 data class WidevineConfig(
     private val value: String = WidevinePriority.Auto.id,
 ) {
+    internal fun serviceName(index: Int): String =
+        priority.order
+            .getOrNull(index)
+            ?.baseUrl
+            ?.removePrefix("https://")
+            ?.substringBefore('/') ?: "自定义地址"
+
     override fun toString(): String = "WidevineConfig($priority)"
 
     val customUrl: String? = value.takeIf(::validProvisionUrl)

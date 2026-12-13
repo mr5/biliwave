@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.drm.MediaDrmCallback
 import androidx.media3.exoplayer.drm.MediaDrmCallbackException
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import dev.frost819.newbv.player.ProvisionResult
 import dev.frost819.newbv.player.WidevineConfig
 import dev.frost819.newbv.player.WidevineServer
 import okhttp3.CookieJar
@@ -21,7 +22,7 @@ import java.io.IOException
 import java.util.UUID
 
 private const val MAX_CERT_RESPONSE_BYTES = 1024L * 1024
-private const val CERT_PATH = "/certificateprovisioning/v1/devicecertificates/create"
+internal const val CERT_PATH = "/certificateprovisioning/v1/devicecertificates/create"
 
 private class ProvisioningFailure : IOException("Widevine 设备认证失败")
 
@@ -37,6 +38,7 @@ internal class WidevineProvisioning(
     private val delegate: MediaDrmCallback,
     client: OkHttpClient,
     private val config: WidevineConfig,
+    private val report: ((String, ProvisionResult) -> Unit)? = null,
 ) : MediaDrmCallback by delegate {
     private val provisioningClient =
         client
@@ -46,13 +48,47 @@ internal class WidevineProvisioning(
             .followSslRedirects(false)
             .build()
 
+    // Media3 在网络线程取回响应，在播放线程交给系统校验。两步都成功才算认证通过。
+    @Volatile private var service = "厂商默认地址"
+
+    private fun record(result: ProvisionResult) {
+        runCatching { report?.invoke(service, result) }
+    }
+
+    fun observe(drm: ExoMediaDrm): ExoMediaDrm {
+        if (report == null) return drm
+        return object : ExoMediaDrm by drm {
+            override fun provideProvisionResponse(response: ByteArray) {
+                var outcome = ProvisionResult.Rejected
+                try {
+                    drm.provideProvisionResponse(response)
+                    outcome = ProvisionResult.Accepted
+                } finally {
+                    record(outcome)
+                }
+            }
+        }
+    }
+
     override fun executeProvisionRequest(
         uuid: UUID,
         request: ExoMediaDrm.ProvisionRequest,
     ): ByteArray {
         val urls = provisionUrls(request.defaultUrl, config)
-        if (uuid != C.WIDEVINE_UUID || urls.isEmpty()) return delegate.executeProvisionRequest(uuid, request)
-        return requestCertificate(provisioningClient, urls, request.data) ?: run {
+        if (uuid != C.WIDEVINE_UUID) return delegate.executeProvisionRequest(uuid, request)
+        if (urls.isEmpty()) {
+            service = "厂商默认地址"
+            try {
+                return delegate.executeProvisionRequest(uuid, request)
+            } catch (error: MediaDrmCallbackException) {
+                record(ProvisionResult.RequestFailed)
+                throw error
+            }
+        }
+        return requestCertificate(provisioningClient, urls, request.data) { index ->
+            if (report != null) service = config.serviceName(index)
+        } ?: run {
+            record(ProvisionResult.RequestFailed)
             // 交给 Media3 的异常不得携带设备签名、查询参数或响应内容。
             val uri = request.defaultUrl.substringBefore('?').toUri()
             throw MediaDrmCallbackException(DataSpec(uri), uri, emptyMap(), 0L, ProvisioningFailure())
@@ -79,10 +115,12 @@ internal fun requestCertificate(
     client: OkHttpClient,
     urls: List<String>,
     data: ByteArray,
+    onAttempt: (Int) -> Unit = {},
 ): ByteArray? {
     val signed = data.decodeToString()
-    for (url in urls) {
+    for ((index, url) in urls.withIndex()) {
         if (Thread.currentThread().isInterrupted) return null
+        onAttempt(index)
         val separator = if ('?' in url) '&' else '?'
         val request =
             Request

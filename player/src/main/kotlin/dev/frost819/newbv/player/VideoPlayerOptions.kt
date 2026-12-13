@@ -14,4 +14,5 @@ data class VideoPlayerOptions(
     val enableFfmpegAudioRenderer: Boolean = false,
     val enableSoftwareVideoDecoder: Boolean = false,
     val widevine: WidevineConfig = WidevineConfig(),
+    val onProvision: ((String, ProvisionResult) -> Unit)? = null,
 )

@@ -1,14 +1,17 @@
 package dev.frost819.newbv.player.impl.exo
 
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.exoplayer.drm.ExoMediaDrm
 import androidx.media3.exoplayer.drm.MediaDrmCallback
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.player.ProvisionResult
 import dev.frost819.newbv.player.WidevineConfig
 import dev.frost819.newbv.player.WidevinePriority
 import dev.frost819.newbv.player.validProvisionUrl
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -87,10 +90,48 @@ class WidevineProvisioningTest {
                         .body("certificate".toResponseBody())
                         .build()
                 }.build()
-        val callback = WidevineProvisioning(mockk(), client, WidevineConfig())
+        val events = mutableListOf<Pair<String, ProvisionResult>>()
+        val callback =
+            WidevineProvisioning(mockk(), client, WidevineConfig()) { host, result ->
+                events +=
+                    host to result
+            }
         val request = ExoMediaDrm.ProvisionRequest("fixture".encodeToByteArray(), google)
         assertThat(callback.executeProvisionRequest(C.WIDEVINE_UUID, request).decodeToString()).isEqualTo("certificate")
         assertThat(attempts).isEqualTo(listOf(cn, bili, google).map { "$it&signedRequest=fixture" })
+        assertThat(events).isEmpty()
+        val drm = mockk<ExoMediaDrm>(relaxed = true)
+        val observed = callback.observe(drm)
+        observed.provideProvisionResponse(byteArrayOf(1))
+        assertThat(events.single()).isEqualTo("www.googleapis.com" to ProvisionResult.Accepted)
+        val rejection = IllegalStateException()
+        every { drm.provideProvisionResponse(any()) } throws rejection
+        assertThat(
+            runCatching {
+                observed.provideProvisionResponse(byteArrayOf())
+            }.exceptionOrNull(),
+        ).isSameInstanceAs(rejection)
+        assertThat(events.last()).isEqualTo("www.googleapis.com" to ProvisionResult.Rejected)
+    }
+
+    @Test
+    fun failedCustomProvisionNeverReportsTheUrlOrMasksPlaybackFailure() {
+        val client = OkHttpClient.Builder().addInterceptor { throw SocketTimeoutException() }.build()
+        val config = WidevineConfig("https://custom.example/path?fixture=value")
+        val events = mutableListOf<Pair<String, ProvisionResult>>()
+        val callback =
+            WidevineProvisioning(mockk(), client, config) { host, result ->
+                events += host to result
+                error("observer unavailable")
+            }
+        val request = ExoMediaDrm.ProvisionRequest(byteArrayOf(), google)
+        mockkStatic(Uri::class) {
+            every { Uri.parse(any()) } returns mockk(relaxed = true)
+            val failure = runCatching { callback.executeProvisionRequest(C.WIDEVINE_UUID, request) }
+            assertThat(failure.exceptionOrNull())
+                .isInstanceOf(androidx.media3.exoplayer.drm.MediaDrmCallbackException::class.java)
+        }
+        assertThat(events.single()).isEqualTo("自定义地址" to ProvisionResult.RequestFailed)
     }
 
     @Test
