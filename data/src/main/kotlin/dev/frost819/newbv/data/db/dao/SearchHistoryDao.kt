@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import dev.frost819.newbv.data.db.entity.SearchHistoryEntity
 
@@ -24,7 +25,7 @@ interface SearchHistoryDao {
      *
      * @param count 返回的最大条数。
      */
-    @Query("SELECT * FROM search_history ORDER BY search_date DESC LIMIT :count")
+    @Query("SELECT * FROM search_history ORDER BY search_date DESC, id DESC LIMIT :count")
     suspend fun getHistories(count: Int): List<SearchHistoryEntity>
 
     /**
@@ -43,6 +44,22 @@ interface SearchHistoryDao {
     /** 删除一条或多条搜索历史。 */
     @Delete
     suspend fun delete(vararg searchHistory: SearchHistoryEntity)
+
+    @Query("DELETE FROM search_history WHERE keyword = :keyword")
+    suspend fun deleteKeyword(keyword: String)
+
+    @Query(
+        "DELETE FROM search_history WHERE id NOT IN " +
+            "(SELECT id FROM search_history ORDER BY search_date DESC, id DESC LIMIT 20)",
+    )
+    suspend fun trimHistory()
+
+    @Transaction
+    suspend fun record(keyword: String) {
+        deleteKeyword(keyword)
+        insert(SearchHistoryEntity(keyword = keyword))
+        trimHistory()
+    }
 
     /** 清空全部搜索历史。 */
     @Query("DELETE FROM search_history")

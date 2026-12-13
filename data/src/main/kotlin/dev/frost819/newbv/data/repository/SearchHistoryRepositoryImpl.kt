@@ -3,7 +3,6 @@ package dev.frost819.newbv.data.repository
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.db.dao.SearchHistoryDao
 import dev.frost819.newbv.data.db.entity.SearchHistoryEntity
-import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,18 +23,11 @@ class SearchHistoryRepositoryImpl
         override suspend fun getHistories(count: Int): List<SearchHistoryEntity> = searchHistoryDao.getHistories(count)
 
         override suspend fun addHistory(keyword: String) {
-            if (Prefs.incognitoMode) return
-            val existing = searchHistoryDao.findHistory(keyword)
-            if (existing != null) {
-                existing.searchDate = Date()
-                searchHistoryDao.update(existing)
-            } else {
-                searchHistoryDao.insert(SearchHistoryEntity(keyword = keyword))
-            }
+            if (!Prefs.incognitoMode && keyword.isNotBlank()) searchHistoryDao.record(keyword)
         }
 
         override suspend fun deleteHistory(keyword: String) {
-            searchHistoryDao.findHistory(keyword)?.let { searchHistoryDao.delete(it) }
+            searchHistoryDao.deleteKeyword(keyword)
         }
 
         override suspend fun clearAll() {

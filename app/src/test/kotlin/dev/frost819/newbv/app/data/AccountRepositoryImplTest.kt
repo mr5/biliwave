@@ -428,21 +428,9 @@ class AccountRepositoryImplTest {
         }
 
     @Test
-    fun `updateUserLock updates lock field in DB`() =
-        runTest {
-            val user = UserEntity(uid = 100L, username = "test", avatar = "", auth = "{}")
-            coEvery { userDao.findUserByUid(100L) } returns user
-
-            repository.updateUserLock(100L, "udlr")
-
-            coVerify { userDao.update(match { it.lock == "udlr" }) }
-        }
-
-    @Test
     fun `incognito survives account changes and agrees with history writes`() =
         runTest {
             val dao = mockk<SearchHistoryDao>(relaxed = true)
-            coEvery { dao.findHistory(any()) } returns null
             val history = SearchHistoryRepositoryImpl(dao)
             Prefs.incognitoMode = true
             Prefs.awaitPendingWrites()
@@ -460,13 +448,13 @@ class AccountRepositoryImplTest {
             restored.setCurrentUser(second)
             assertThat(restored.uiState.value.incognitoMode).isTrue()
             history.addHistory("private")
-            coVerify(exactly = 0) { dao.findHistory(any()) }
+            coVerify(exactly = 0) { dao.record(any()) }
 
             restored.toggleIncognitoMode()
             assertThat(restored.uiState.value.incognitoMode).isFalse()
             assertThat(Prefs.incognitoMode).isFalse()
             history.addHistory("visible")
-            coVerify(exactly = 1) { dao.insert(any()) }
+            coVerify(exactly = 1) { dao.record("visible") }
         }
 
     @Test
@@ -780,14 +768,4 @@ class AccountRepositoryImplTest {
         repository.toggleIncognitoMode()
         assertThat(repository.uiState.value.incognitoMode).isEqualTo(initial)
     }
-
-    @Test
-    fun `updateUserLock does nothing when user not found`() =
-        runTest {
-            coEvery { userDao.findUserByUid(999L) } returns null
-
-            repository.updateUserLock(999L, "udlr")
-
-            coVerify(exactly = 0) { userDao.update(any()) }
-        }
 }

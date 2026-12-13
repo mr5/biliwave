@@ -21,7 +21,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.File
-import java.util.Date
 
 /**
  * [SearchHistoryRepositoryImpl] 的单元测试。
@@ -104,98 +103,22 @@ class SearchHistoryRepositoryImplTest {
             assertThat(result).isEmpty()
         }
 
-    // ===== addHistory =====
-
     @Test
-    fun `addHistory inserts new keyword when not incognito`() =
+    fun `only records nonblank keywords outside incognito mode`() =
         runTest {
-            coEvery { searchHistoryDao.findHistory("new keyword") } returns null
-
             repository.addHistory("new keyword")
-
-            coVerify(exactly = 1) {
-                searchHistoryDao.insert(any<SearchHistoryEntity>())
-            }
-            coVerify(exactly = 0) { searchHistoryDao.update(any()) }
-        }
-
-    @Test
-    fun `addHistory updates existing keyword when not incognito`() =
-        runTest {
-            val existing = SearchHistoryEntity(id = 1, keyword = "existing", searchDate = Date(1000))
-            coEvery { searchHistoryDao.findHistory("existing") } returns existing
-
-            repository.addHistory("existing")
-
-            coVerify(exactly = 0) {
-                searchHistoryDao.insert(any<SearchHistoryEntity>())
-            }
-            coVerify(exactly = 1) { searchHistoryDao.update(any()) }
-        }
-
-    @Test
-    fun `addHistory updates searchDate of existing keyword`() =
-        runTest {
-            val oldDate = Date(1000)
-            val existing = SearchHistoryEntity(id = 1, keyword = "existing", searchDate = oldDate)
-            coEvery { searchHistoryDao.findHistory("existing") } returns existing
-
-            repository.addHistory("existing")
-
-            coVerify {
-                searchHistoryDao.update(match { it.searchDate.time > oldDate.time })
-            }
-        }
-
-    @Test
-    fun `addHistory does nothing when incognito mode is on`() =
-        runTest {
+            repository.addHistory(" ")
             Prefs.incognitoMode = true
-
-            repository.addHistory("any keyword")
-
-            coVerify(exactly = 0) { searchHistoryDao.findHistory(any()) }
-            coVerify(exactly = 0) {
-                searchHistoryDao.insert(any<SearchHistoryEntity>())
-            }
-            coVerify(exactly = 0) { searchHistoryDao.update(any()) }
+            repository.addHistory("private")
+            coVerify(exactly = 1) { searchHistoryDao.record("new keyword") }
+            coVerify(exactly = 1) { searchHistoryDao.record(any()) }
         }
 
     @Test
-    fun `addHistory with empty keyword when not incognito inserts`() =
+    fun `deleteHistory deletes by keyword`() =
         runTest {
-            coEvery { searchHistoryDao.findHistory("") } returns null
-
-            repository.addHistory("")
-
-            coVerify(exactly = 1) {
-                searchHistoryDao.insert(any<SearchHistoryEntity>())
-            }
-        }
-
-    // ===== deleteHistory =====
-
-    @Test
-    fun `deleteHistory deletes when keyword exists`() =
-        runTest {
-            val existing = SearchHistoryEntity(id = 1, keyword = "test")
-            coEvery { searchHistoryDao.findHistory("test") } returns existing
-
             repository.deleteHistory("test")
-
-            coVerify(exactly = 1) { searchHistoryDao.delete(existing) }
-        }
-
-    @Test
-    fun `deleteHistory does nothing when keyword not found`() =
-        runTest {
-            coEvery { searchHistoryDao.findHistory("notfound") } returns null
-
-            repository.deleteHistory("notfound")
-
-            coVerify(exactly = 0) {
-                searchHistoryDao.delete(any<SearchHistoryEntity>())
-            }
+            coVerify(exactly = 1) { searchHistoryDao.deleteKeyword("test") }
         }
 
     // ===== clearAll =====

@@ -54,3 +54,16 @@ interface UserDao {
     @Update
     suspend fun update(user: UserEntity)
 }
+
+/** 在同一 Room 事务中查找和保存，重新登录只替换凭据。 */
+suspend fun UserDao.saveAccount(user: UserEntity) {
+    changeAccount {
+        val current = findUserByUid(user.uid)
+        if (current == null) {
+            insert(user)
+        } else {
+            current.auth = user.auth
+            update(current)
+        }
+    }
+}

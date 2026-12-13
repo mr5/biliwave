@@ -1,6 +1,7 @@
 package dev.frost819.newbv.data.db.dao
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -191,20 +192,17 @@ class UserDaoTest {
         }
 
     @Test
-    fun `insert duplicate uid creates separate records`() =
+    fun `duplicate uid rolls back the entire insert`() =
         runTest {
-            dao.insert(
-                UserEntity(uid = 42L, username = "first", avatar = "a1", auth = "x1"),
-                UserEntity(uid = 42L, username = "second", avatar = "a2", auth = "x2"),
-            )
-
-            val all = dao.getAll()
-
-            assertThat(all).hasSize(2)
-            assertThat(all[0].uid).isEqualTo(42L)
-            assertThat(all[1].uid).isEqualTo(42L)
-            assertThat(all[0].id).isNotEqualTo(all[1].id)
-            assertThat(all.map { it.username }).containsExactly("first", "second")
+            val failure =
+                runCatching {
+                    dao.insert(
+                        UserEntity(uid = 42L, username = "first", avatar = "a1", auth = "x1"),
+                        UserEntity(uid = 42L, username = "second", avatar = "a2", auth = "x2"),
+                    )
+                }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(SQLiteConstraintException::class.java)
+            assertThat(dao.getAll()).isEmpty()
         }
 
     @Test

@@ -2,6 +2,7 @@ package dev.frost819.newbv.data.db.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
@@ -15,9 +16,9 @@ import androidx.room.PrimaryKey
  * @property username 用户名，登录后从接口获取并更新。
  * @property avatar 用户头像 URL，登录后从接口获取并更新。
  * @property auth 登录凭证 JSON（含 SESSDATA / bili_jct / access_token 等），由调用方序列化。
- * @property lock 用户锁密码（空字符串表示未启用），用于启动解锁校验。
+ * @property lock 历史用户锁字段，仅为兼容旧数据保留，当前版本不提供启动锁。
  */
-@Entity(tableName = "user")
+@Entity(tableName = "user", indices = [Index(value = ["uid"], unique = true)])
 data class UserEntity(
     @PrimaryKey(autoGenerate = true) val id: Int? = null,
     @ColumnInfo(name = "uid") val uid: Long,

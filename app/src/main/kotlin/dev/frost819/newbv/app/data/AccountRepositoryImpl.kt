@@ -8,6 +8,7 @@ import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.data.datastore.AuthData
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.db.dao.UserDao
+import dev.frost819.newbv.data.db.dao.saveAccount
 import dev.frost819.newbv.data.db.entity.UserEntity
 import dev.frost819.newbv.data.repository.AccountRepository
 import kotlinx.coroutines.CancellationException
@@ -97,20 +98,12 @@ class AccountRepositoryImpl
 
         override suspend fun findUserByUid(uid: Long): UserEntity? = userDao.findUserByUid(uid)
 
-        override suspend fun upsertUser(user: UserEntity) {
-            val existing = userDao.findUserByUid(user.uid)
-            if (existing != null) {
-                existing.auth = user.auth
-                userDao.update(existing)
-            } else {
-                userDao.insert(user)
-            }
-        }
+        override suspend fun upsertUser(user: UserEntity) = userDao.saveAccount(user)
 
         override suspend fun deleteUser(user: UserEntity) {
             sessionMutex.withLock {
                 if (Prefs.isLogin && Prefs.uid == user.uid) {
-                    // 不自动激活其他账号，尤其是受锁保护的账号。
+                    // 不自动激活其他账号。
                     commitSession(null, null) { userDao.delete(user) }
                 } else {
                     userDao.delete(user)
@@ -241,21 +234,6 @@ class AccountRepositoryImpl
                     if (Prefs.isLogin) userDao.findUserByUid(Prefs.uid)?.let { userDao.delete(it) }
                 }
             }
-        }
-
-        /**
-         * 更新用户锁密码。
-         *
-         * @param uid 用户 UID。
-         * @param lock 锁密码字符串（空字符串表示取消锁）。
-         */
-        suspend fun updateUserLock(
-            uid: Long,
-            lock: String,
-        ) {
-            val user = userDao.findUserByUid(uid) ?: return
-            user.lock = lock
-            userDao.update(user)
         }
 
         /**

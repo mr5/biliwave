@@ -4,9 +4,13 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.data.datastore.AuthData
+import dev.frost819.newbv.data.db.dao.saveAccount
 import dev.frost819.newbv.data.db.entity.SearchHistoryEntity
 import dev.frost819.newbv.data.db.entity.UserEntity
 import dev.frost819.newbv.data.di.DatabaseModule
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -75,7 +79,9 @@ class AppDatabasePersistenceTest {
                 checkNotNull(javaClass.classLoader?.getResourceAsStream(resource)).use {
                     JSONObject(it.bufferedReader().readText()).getJSONObject("database")
                 }
-            val auth = """{"sessdata":"baseline-session","bili_jct":"baseline-csrf"}"""
+            val session = AuthData(12345L, "", "", "test", "test-only", Long.MAX_VALUE)
+            val auth = session.toJson()
+            val unknownExpiry = session.copy(uid = 45678L, tokenExpiredDate = 0L)
             openRawDatabase().use { raw ->
                 val entities = schema.getJSONArray("entities")
                 for (index in 0 until entities.length()) {
@@ -89,7 +95,24 @@ class AppDatabasePersistenceTest {
                 raw.version = schema.getInt("version")
                 raw.execSQL(
                     "INSERT INTO user (id, uid, username, avatar, auth, lock) VALUES (?, ?, ?, ?, ?, ?)",
-                    arrayOf<Any>(21, 12345L, "基线账户", "avatar", auth, "5678"),
+                    arrayOf<Any>(21, 12345L, "基线账户", "", auth, "5678"),
+                )
+                raw.execSQL(
+                    "INSERT INTO user (id, uid, username, avatar, auth, lock) VALUES (?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any>(22, 12345L, "", "avatar", "{}", ""),
+                )
+                val insert = "INSERT INTO user (id, uid, username, avatar, auth, lock) VALUES (?, ?, '', '', ?, '')"
+                val expired = session.copy(tokenExpiredDate = 1000L)
+                raw.execSQL(insert, arrayOf<Any>(23, session.uid, expired.toJson()))
+                raw.execSQL(insert, arrayOf<Any>(24, unknownExpiry.uid, unknownExpiry.toJson()))
+                raw.execSQL(insert, arrayOf<Any>(25, unknownExpiry.uid, expired.copy(uid = unknownExpiry.uid).toJson()))
+                raw.execSQL(
+                    "INSERT INTO search_history (id, keyword, search_date) VALUES (?, ?, ?)",
+                    arrayOf<Any>(32, "基线中文搜索", 1600000000000L),
+                )
+                raw.execSQL(
+                    "INSERT INTO search_history (id, keyword, search_date) VALUES (?, ?, ?)",
+                    arrayOf<Any>(33, "独立记录", 1500000000000L),
                 )
                 raw.execSQL(
                     "INSERT INTO search_history (id, keyword, search_date) VALUES (?, ?, ?)",
@@ -106,7 +129,40 @@ class AppDatabasePersistenceTest {
             )
             reopenProductionDatabase()
             assertThat(checkNotNull(database).userDao().findUserByUid(12345L)?.auth).isEqualTo(auth)
-            assertThat(checkNotNull(database).searchHistoryDao().getAll()).hasSize(1)
+            val reopened = checkNotNull(database)
+            assertThat(reopened.userDao().getAll()).hasSize(2)
+            val undated = reopened.userDao().findUserByUid(unknownExpiry.uid)
+            assertThat(undated?.auth).isEqualTo(unknownExpiry.toJson())
+            assertThat(reopened.searchHistoryDao().getAll()).hasSize(2)
+            reopened.userDao().insert(UserEntity(uid = 2L, username = "", avatar = "", auth = ""))
+            val inserted = reopened.userDao().findUserByUid(2L)
+            assertThat(inserted?.id).isGreaterThan(25)
+            reopened.searchHistoryDao().record("新搜索")
+            val history = reopened.searchHistoryDao().findHistory("新搜索")
+            assertThat(history?.id).isGreaterThan(33)
+        }
+
+    @Test
+    fun concurrentWritesKeepOneRowPerBusinessKeyAndTwentyRecentSearches() =
+        runBlocking {
+            val db = openProductionDatabase()
+            val accounts = db.userDao()
+            val history = db.searchHistoryDao()
+            val user = UserEntity(uid = 33, username = "资料", avatar = "", auth = "", lock = "旧值")
+            repeat(24) { history.record("搜索$it") }
+            coroutineScope {
+                repeat(10) { index ->
+                    launch { history.record("重复") }
+                    launch { accounts.saveAccount(user.copy(auth = "sample-$index")) }
+                }
+            }
+            val saved = accounts.getAll().single()
+            assertThat(saved.username).isEqualTo(user.username)
+            assertThat(saved.lock).isEqualTo(user.lock)
+            val keywords = history.getHistories(30).map { it.keyword }
+            assertThat(keywords).containsExactlyElementsIn(listOf("重复") + (23 downTo 5).map { "搜索$it" }).inOrder()
+            history.deleteKeyword("重复")
+            assertThat(history.findHistory("重复")).isNull()
         }
 
     @Test
@@ -119,7 +175,7 @@ class AppDatabasePersistenceTest {
         }
         val failure = runCatching { openProductionDatabase().openHelper.writableDatabase }.exceptionOrNull()
         assertThat(failure).isInstanceOf(IllegalStateException::class.java)
-        assertThat(failure).hasMessageThat().contains("99 to 4")
+        assertThat(failure).hasMessageThat().contains("99 to 5")
         database?.close()
         database = null
 

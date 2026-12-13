@@ -8,7 +8,7 @@ APK、Room、设置和配对格式独立版本化。发版或新增可缺省设�
 
 | 数据 | 位置（相对应用私有目录） | 当前格式 |
 |---|---|---|
-| 多账户、凭据、搜索历史 | `databases/AppDatabase.db` | Room schema 4 |
+| 多账户、凭据、搜索历史 | `databases/AppDatabase.db` | Room schema 5 |
 | 当前登录状态、凭据副本、播放/外观/弹幕/导航等偏好 | `files/datastore/Settings.preferences_pb` | `settings_storage_version=1` |
 | 手机配对、令牌摘要、设备名、配对与使用时间 | `shared_prefs/phone_input_pairing.xml` 的 `devices` JSON | version 1 |
 
@@ -31,6 +31,8 @@ APK、Room、设置和配对格式独立版本化。发版或新增可缺省设�
 ## 数据库迁移
 
 以 [Room schema 快照](../data/schemas/)为升级基线。改表时提升版本、追加快照和迁移测试，在 `AppDatabaseMigrations` 注册真实迁移。遇到未知版本拒绝打开并保留原文件，不得启用破坏性回退。
+
+4→5 为 UID 和搜索词建立唯一索引。同一 UID 优先保留能解码、UID 匹配且包含会话凭据的整份登录记录，到期时间依次优先尚未到期、未知、明确过期，同级选 ID 最大的记录。用户名、头像和历史锁字段分别采用 ID 最大的非空值。当前版本不提供启动锁。重复搜索保留最新时间，同时间保留最大 ID。升级时不裁剪其他搜索词，此后每次写入只保留最近 20 条。
 
 用含虚构账号凭据、锁与中文搜索记录的磁盘库验证生产入口，检查重开后数据和自增序列是否保留。
 

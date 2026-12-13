@@ -1,6 +1,7 @@
 package dev.frost819.newbv.data.db.dao
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -206,19 +207,17 @@ class SearchHistoryDaoTest {
         }
 
     @Test
-    fun `insert duplicate keyword creates separate records`() =
+    fun `duplicate keyword rolls back the entire insert`() =
         runTest {
-            dao.insert(
-                SearchHistoryEntity(keyword = "dup", searchDate = Date(1000)),
-                SearchHistoryEntity(keyword = "dup", searchDate = Date(2000)),
-            )
-
-            val all = dao.getAll()
-
-            assertThat(all).hasSize(2)
-            assertThat(all[0].keyword).isEqualTo("dup")
-            assertThat(all[1].keyword).isEqualTo("dup")
-            assertThat(all[0].id).isNotEqualTo(all[1].id)
+            val failure =
+                runCatching {
+                    dao.insert(
+                        SearchHistoryEntity(keyword = "dup", searchDate = Date(1000)),
+                        SearchHistoryEntity(keyword = "dup", searchDate = Date(2000)),
+                    )
+                }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(SQLiteConstraintException::class.java)
+            assertThat(dao.getAll()).isEmpty()
         }
 
     // ===== delete =====
