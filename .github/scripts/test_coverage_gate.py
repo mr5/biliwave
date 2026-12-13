@@ -117,6 +117,12 @@ class TestResults(unittest.TestCase):
         self.assertNotIn("parameter", summary)
         self.assertNotIn("raw log", summary)
 
+    def test_missing_execution_data_is_reported_even_with_green_junit(self):
+        root = ET.fromstring("<report>" + "<sessioninfo/>" * (len(gate.TEST_TASKS) - 1) + "</report>")
+        errors = []
+        gate.verify_sessions(root, "legacy", errors)
+        self.assertIn("legacy JaCoCo is incomplete", errors[0])
+
     def test_incomplete_xml_never_counts_as_success(self):
         errors = []
         gate.test_summary({"unit": [io.StringIO("<testsuite>")]}, errors)

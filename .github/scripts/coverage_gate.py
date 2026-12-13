@@ -176,6 +176,12 @@ def test_summary(results, errors):
     return [" · ".join(f"{k}: {counts[k]}" for k in ("tests", "failures", "errors", "skipped")), *details[:20]]
 
 
+def verify_sessions(report, variant, errors):
+    sessions = len(report.findall("sessioninfo"))
+    if sessions < len(TEST_TASKS):
+        errors.append(f"{variant} JaCoCo is incomplete: {sessions} sessions for {len(TEST_TASKS)} modules")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", help="Base commit to compare to the checkout (including tracked working tree changes)")
@@ -199,12 +205,18 @@ def main():
         for variant, task in REPORTS.items():
             report = Path("build/reports/jacoco") / task / f"{task}.xml"
             try:
-                lines.extend(coverage_summary(ET.parse(report).getroot(), changed, variant, allowed, errors))
+                root = ET.parse(report).getroot()
+                verify_sessions(root, variant, errors)
+                lines.extend(coverage_summary(root, changed, variant, allowed, errors))
             except (OSError, ET.ParseError, ValueError) as error:
                 errors.append(f"{variant} coverage unavailable: {error}")
     lines.extend(["", *[f"- FAIL · {error}" for error in errors]] if errors else ["", "Passed"])
     summary = "\n".join(lines) + "\n"
     print(summary)
+    if not args.policy_only:
+        path = Path("build/reports/quality.md")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(summary, encoding="utf-8")
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
             stream.write(summary)
