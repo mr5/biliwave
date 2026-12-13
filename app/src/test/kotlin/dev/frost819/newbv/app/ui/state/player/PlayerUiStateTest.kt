@@ -3,12 +3,6 @@ package dev.frost819.newbv.app.ui.state.player
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
-/**
- * [PlayerUiState.isPgc] 的单元测试。
- *
- * 验证番剧（PGC）判定仅取决于 [PlayerUiState.epid]，
- * 与播放侧 [PlayerUiState.fromSeason] 解耦。
- */
 class PlayerUiStateTest {
     @Test
     fun `isPgc is false when epid is null`() {
@@ -26,8 +20,8 @@ class PlayerUiStateTest {
     }
 
     @Test
-    fun `isPgc is independent of fromSeason`() {
-        assertThat(PlayerUiState(epid = null, fromSeason = true).isPgc).isFalse()
-        assertThat(PlayerUiState(epid = 1, fromSeason = false).isPgc).isTrue()
+    fun `invalid episode and course ids do not route to PGC`() {
+        assertThat(PlayerUiState(epid = -1).isPgc).isFalse()
+        assertThat(PlayerUiState(epid = 1, playbackSource = PlaybackSource.Course).isPgc).isFalse()
     }
 }

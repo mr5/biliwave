@@ -59,7 +59,6 @@ data class PlayerUiState(
     val videoWidth: Int = 0,
     val videoPixelWidthHeightRatio: Float = 1f,
     val lastPlayed: Int = 0,
-    val fromSeason: Boolean = false,
     val subType: Int = 0,
     // 播放状态
     val playerState: PlayerState = PlayerState.Ready,
@@ -103,9 +102,8 @@ data class PlayerUiState(
      *
      * 由 [epid] 推导：有有效 EP ID 即视为番剧。UI 层据此隐藏
      * “视频信息 / up主页 / 相关视频”等仅 UGC 适用的入口。
-     * 与播放侧 [fromSeason]（走 PGC 播放接口/心跳）相互独立。
      */
-    val isPgc: Boolean get() = !isCourse && (playbackSource == PlaybackSource.Pgc || (epid ?: 0) != 0)
+    val isPgc: Boolean get() = !isCourse && (playbackSource == PlaybackSource.Pgc || (epid ?: 0) > 0)
 
     /** 课程使用独立的 EP ID 与取流 API，不属于番剧。 */
     val isCourse: Boolean get() = playbackSource == PlaybackSource.Course

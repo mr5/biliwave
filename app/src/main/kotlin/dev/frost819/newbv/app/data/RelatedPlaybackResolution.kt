@@ -6,5 +6,4 @@ import dev.frost819.newbv.app.entity.player.VideoListItem
 internal data class RelatedPlaybackResolution(
     val target: VideoListItem,
     val queue: List<VideoListItem>,
-    val pgcSubType: Int? = null,
 )

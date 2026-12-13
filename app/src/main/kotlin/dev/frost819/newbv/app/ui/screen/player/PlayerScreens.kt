@@ -42,7 +42,7 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
         val videoListViewModel: VideoListViewModel = hiltViewModel()
 
         // 初始化播放器状态 + 加载视频资源（顺序执行，避免竞态）
-        LaunchedEffect(route.aid, route.cid, route.courseSeasonId, route.courseEpisodeId) {
+        LaunchedEffect(route.aid, route.cid, route.epid, route.courseSeasonId, route.courseEpisodeId) {
             // 1. 设置播放状态（aid/cid/title 等）
             playerViewModel.init(
                 aid = route.aid,
@@ -50,7 +50,6 @@ fun NavGraphBuilder.videoPlayerScreen(navController: NavController) {
                 epid = route.epid?.toInt(),
                 title = route.title,
                 lastPlayed = 0,
-                fromSeason = false,
                 subType = 0,
                 seasonId = 0,
                 authorName = "",

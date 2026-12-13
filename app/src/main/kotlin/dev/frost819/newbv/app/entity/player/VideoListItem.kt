@@ -28,4 +28,5 @@ data class VideoListItem(
     val courseSeasonId: Long = 0L,
     val courseEpisodeId: Long = 0L,
     val cover: String = "",
+    val pgcSubType: Int = 0,
 )

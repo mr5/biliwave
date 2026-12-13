@@ -544,7 +544,6 @@ class PlayerViewModelTest {
             epid = 300,
             title = "Test Video",
             lastPlayed = 60,
-            fromSeason = false,
             subType = 0,
             seasonId = 0,
             authorMid = 999L,
@@ -557,7 +556,7 @@ class PlayerViewModelTest {
         assertThat(state.epid).isEqualTo(300)
         assertThat(state.title).isEqualTo("Test Video")
         assertThat(state.lastPlayed).isEqualTo(60)
-        assertThat(state.fromSeason).isFalse()
+        assertThat(state.isPgc).isTrue()
         assertThat(state.authorMid).isEqualTo(999L)
         assertThat(state.authorName).isEqualTo("TestUP")
         assertThat(state.videoHeight).isEqualTo(0)
@@ -572,7 +571,6 @@ class PlayerViewModelTest {
             epid = 0,
             title = "Test",
             lastPlayed = 0,
-            fromSeason = false,
             subType = 0,
             seasonId = 0,
             authorName = "UP",
@@ -589,7 +587,6 @@ class PlayerViewModelTest {
             epid = null,
             title = "Test",
             lastPlayed = 0,
-            fromSeason = false,
             subType = 0,
             seasonId = 0,
             authorName = "UP",
@@ -727,7 +724,6 @@ class PlayerViewModelTest {
             epid = null,
             title = "Video",
             lastPlayed = 0,
-            fromSeason = false,
             subType = 0,
             seasonId = 0,
             authorMid = 1L,
@@ -901,7 +897,7 @@ class PlayerViewModelTest {
             initializeSpeedPlayer()
             viewModel.updatePlaySpeed(0.75f)
             verify(exactly = 1) { Prefs.lastPlaySpeed = 0.75f }
-            viewModel.init(10, 111, null, "另一个资源", 0, false, 0, 0, authorName = "")
+            viewModel.init(10, 111, null, "另一个资源", 0, 0, 0, authorName = "")
             val replacement = initializeSpeedPlayer()
             assertThat(viewModel.uiState.value.playSpeed).isEqualTo(0.75f)
             verify { replacement.speed = 0.75f }
@@ -1740,7 +1736,6 @@ class PlayerViewModelTest {
             epid = null,
             title = "t",
             lastPlayed = 0,
-            fromSeason = false,
             subType = 0,
             seasonId = 0,
             authorName = "",
@@ -2009,6 +2004,24 @@ class PlayerViewModelTest {
         val flow = field.get(viewModel) as MutableStateFlow<SeekerState>
         flow.value = state
     }
+
+    @Test
+    fun `first movie play and retry both use episode endpoint and retain season metadata`() =
+        runPlayerTest {
+            val episode = VideoListItem(10, 111, epid = 51, seasonId = 91, title = "原版", pgcSubType = 2)
+            every { videoInfoRepository.videoList } returns MutableStateFlow(listOf(episode))
+            coEvery { videoPlayRepository.getPgcPlayData(10, 111, 51, any(), any()) } returns retryPlayData()
+            viewModel.init(10, 111, 51, "电影", 0, 0, 0, authorName = "")
+            setVideoPlayer(mockPlayer)
+            viewModel.loadVideoWithResources()
+            awaitResourceLoad()
+            assertThat(viewModel.uiState.value.seasonId).isEqualTo(91)
+            assertThat(viewModel.uiState.value.subType).isEqualTo(2)
+            viewModel.retryPlayback()
+            awaitResourceLoad()
+            coVerify(exactly = 2) { videoPlayRepository.getPgcPlayData(10, 111, 51, any(), any()) }
+            coVerify(exactly = 0) { videoPlayRepository.getPlayData(any(), any(), any()) }
+        }
 
     private fun retryPlayData(): PlayData =
         PlayData(
@@ -2687,7 +2700,6 @@ class PlayerViewModelTest {
                 epid = null,
                 title = "最高可用",
                 lastPlayed = 0,
-                fromSeason = false,
                 subType = 0,
                 seasonId = 0,
                 authorName = "",
@@ -3072,13 +3084,13 @@ class PlayerViewModelTest {
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(111))
             val related = RelatedVideo(20, 0, "", "PGC推荐", 1, null, true, 52, 0, 0)
             every { videoInfoRepository.relatedVideos } returns MutableStateFlow(listOf(related))
-            val target = VideoListItem(20, 222, epid = 52, seasonId = 91, title = "第二集", cover = "ep-cover")
+            val target = VideoListItem(20, 222, epid = 52, seasonId = 91, title = "第二集", cover = "ep-cover", pgcSubType = 2)
             val resolvedQueue = listOf(VideoListItem(19, 221, epid = 51, seasonId = 91, title = "第一集"), target)
             val queue = MutableStateFlow<List<VideoListItem>>(emptyList())
             every { videoInfoRepository.videoList } returns queue
             every { videoInfoRepository.updateVideoList(any()) } answers { queue.value = firstArg() }
             coEvery { videoInfoRepository.resolveRelatedPlayback(related, any()) } returns
-                RelatedPlaybackResolution(target, resolvedQueue, 2)
+                RelatedPlaybackResolution(target, resolvedQueue)
             coEvery { videoPlayRepository.getPgcPlayData(any(), any(), any(), any(), any()) } returns retryPlayData()
             updateUiState { it.copy(aid = 10, cid = 111) }
             viewModel.onPlaybackEnded()
@@ -3088,7 +3100,6 @@ class PlayerViewModelTest {
             awaitResourceLoad()
             val state = viewModel.uiState.value
             assertThat(state.isPgc).isTrue()
-            assertThat(state.fromSeason).isTrue()
             assertThat(state.epid).isEqualTo(52)
             assertThat(state.seasonId).isEqualTo(91)
             assertThat(state.subType).isEqualTo(2)

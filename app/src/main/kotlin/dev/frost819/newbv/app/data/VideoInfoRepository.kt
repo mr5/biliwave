@@ -220,14 +220,15 @@ class VideoInfoRepository
                         VideoListItem(
                             aid = episode.aid,
                             cid = episode.cid,
-                            epid = episode.epid ?: episode.id,
+                            epid = episode.epid?.takeIf { it > 0 } ?: episode.id,
+                            pgcSubType = detail.subType,
                             seasonId = detail.seasonId,
                             title = episode.longTitle.ifBlank { episode.title },
                             cover = episode.cover.ifBlank { detail.cover },
                         )
                     }.distinctBy { it.epid }
             val target = requireNotNull(queue.firstOrNull { it.epid == epid }) { "推荐 EP 不在返回的季目录中" }
-            return RelatedPlaybackResolution(target, queue, detail.subType)
+            return RelatedPlaybackResolution(target, queue)
         }
 
         /**

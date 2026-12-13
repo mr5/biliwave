@@ -343,7 +343,8 @@ class SeasonDetailViewModel
                             VideoListItem(
                                 aid = ep.aid,
                                 cid = ep.cid,
-                                epid = ep.epid,
+                                epid = ep.epid?.takeIf { it > 0 } ?: ep.id,
+                                pgcSubType = detail.subType,
                                 seasonId = detail.seasonId,
                                 title = ep.title,
                             )
@@ -358,7 +359,7 @@ class SeasonDetailViewModel
                         cid = episode.cid,
                         title = episode.title,
                         cover = episode.cover,
-                        epid = episode.epid,
+                        epid = episode.epid?.takeIf { it > 0 } ?: episode.id,
                     ),
                 )
             }

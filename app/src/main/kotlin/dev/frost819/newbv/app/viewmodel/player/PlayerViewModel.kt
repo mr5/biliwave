@@ -312,7 +312,6 @@ class PlayerViewModel
          * @param epid 番剧分集 ID（UGC 为 null）
          * @param title 视频标题
          * @param lastPlayed 上次播放位置（秒）
-         * @param fromSeason 是否为番剧播放
          * @param subType 番剧子类型
          * @param seasonId 番剧 season ID
          * @param authorMid UP 主 mid
@@ -324,7 +323,6 @@ class PlayerViewModel
             epid: Int?,
             title: String,
             lastPlayed: Int,
-            fromSeason: Boolean,
             subType: Int,
             seasonId: Int,
             authorMid: Long = 0,
@@ -350,6 +348,10 @@ class PlayerViewModel
             } else if (videoInfoRepository.videoList.value.any { it.courseSeasonId > 0L }) {
                 videoInfoRepository.updateVideoList(emptyList())
             }
+            val episode =
+                epid?.takeIf { it > 0 }?.let { id ->
+                    videoInfoRepository.videoList.value.firstOrNull { it.epid == id && it.aid == aid && it.cid == cid }
+                }
             isResourceSwitchPending = videoPlayer != null
             stopDebugInfoUpdater()
             _seekerState.update { it.copy(debugInfo = "") }
@@ -361,12 +363,12 @@ class PlayerViewModel
                     favoriteFoldersLoading = false,
                     favoriteFoldersError = null,
                     cid = cid,
-                    epid = epid.takeIf { it != null && it != 0 },
-                    seasonId = seasonId,
+                    epid = epid?.takeIf { it > 0 },
+                    seasonId = episode?.seasonId ?: seasonId,
                     playbackSource =
                         when {
                             courseSeasonId > 0L || courseEpisodeId > 0L -> PlaybackSource.Course
-                            fromSeason || (epid ?: 0) > 0 -> PlaybackSource.Pgc
+                            (epid ?: 0) > 0 -> PlaybackSource.Pgc
                             else -> PlaybackSource.Ugc
                         },
                     courseSeasonId = courseSeasonId,
@@ -380,8 +382,7 @@ class PlayerViewModel
                     compatibleVideoOutput = false,
                     title = title,
                     lastPlayed = lastPlayed,
-                    fromSeason = fromSeason,
-                    subType = subType,
+                    subType = episode?.pgcSubType ?: subType,
                     authorMid = authorMid,
                     authorName = authorName,
                     authorAvatar = "",
@@ -1183,6 +1184,7 @@ class PlayerViewModel
                     cid = newVideo.cid,
                     epid = newVideo.epid,
                     seasonId = newVideo.seasonId ?: 0,
+                    subType = newVideo.pgcSubType,
                     title = newVideo.title,
                     playbackSource =
                         when {
@@ -1192,7 +1194,6 @@ class PlayerViewModel
                         },
                     courseSeasonId = newVideo.courseSeasonId,
                     courseEpisodeId = newVideo.courseEpisodeId,
-                    fromSeason = !isCourse && (newVideo.epid ?: 0) > 0,
                     description = if (shouldUpdateDetail) "" else it.description,
                     cover = if (shouldUpdateDetail) newVideo.cover else it.cover,
                     durationMillis = if (shouldUpdateDetail) 0L else it.durationMillis,
@@ -1719,7 +1720,7 @@ class PlayerViewModel
         ): PlayData =
             if (_uiState.value.isCourse) {
                 courseRepository.getPlayData(aid, cid, _uiState.value.courseEpisodeId)
-            } else if (_uiState.value.fromSeason) {
+            } else if (_uiState.value.isPgc) {
                 videoPlayRepository.getPgcPlayData(
                     aid = aid,
                     cid = cid,
@@ -1930,7 +1931,7 @@ class PlayerViewModel
                         state.courseSeasonId,
                         time,
                     )
-                } else if (!state.fromSeason) {
+                } else if (!state.isPgc) {
                     videoPlayRepository.sendHeartbeat(
                         aid = state.aid,
                         cid = state.cid,
@@ -1943,9 +1944,9 @@ class PlayerViewModel
                         cid = state.cid,
                         time = time,
                         type = HeartbeatVideoType.Season,
-                        subType = state.subType,
+                        subType = state.subType.takeIf { it > 0 },
                         epid = state.epid,
-                        seasonId = state.seasonId,
+                        seasonId = state.seasonId.takeIf { it > 0 },
                         preferApiType = apiType,
                     )
                 }
@@ -2206,7 +2207,6 @@ class PlayerViewModel
                         _uiState.update { it.copy(showSkipToNextEp = false, playNextCountdownSeconds = null) }
                         if (resolution != null) {
                             videoInfoRepository.updateVideoList(resolution.queue)
-                            resolution.pgcSubType?.let { subType -> _uiState.update { it.copy(subType = subType) } }
                             playNewVideo(resolution.target)
                         } else if (candidate is AutomaticCandidate.Sequence) {
                             playNextTarget(candidate.target)
