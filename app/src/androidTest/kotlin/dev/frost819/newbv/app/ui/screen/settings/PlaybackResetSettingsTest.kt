@@ -293,6 +293,18 @@ class PlaybackResetSettingsTest {
     }
 
     @Test
+    fun diagnosticExplainsWhyThereMayBeNoProvisioningHistory() {
+        openBottom(NavigationStyle.Top) { error("unexpected reset") }
+        press("恢复播放默认设置", Key.DirectionUp)
+        focus("设备认证诊断")
+        press("设备认证诊断", Key.DirectionCenter)
+        focus("检测连接")
+        rule.onNodeWithText("暂无记录。已有证书时可能无需再次认证。").assertIsDisplayed()
+        pressBack()
+        focus("设备认证诊断")
+    }
+
+    @Test
     fun diagnosticOnlyProbesOnDemandAndReturnsFocusWithoutChangingSettingsOrHistory() {
         val history = "12-13 10:00 · www.googleapis.cn · 认证通过"
         Prefs.lastWidevineProvision = history

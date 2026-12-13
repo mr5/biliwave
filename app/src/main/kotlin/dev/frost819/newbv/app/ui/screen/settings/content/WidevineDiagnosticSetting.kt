@@ -71,7 +71,7 @@ private fun WidevineDiagnosticDialog(
             Text("安全等级  $level     ·     ${status?.session ?: "正在检查会话…"}")
             Text("这里只检查本机会话，影片播放许可需单独申请。", style = MaterialTheme.typography.bodySmall)
             Text("最近一次实际认证", style = MaterialTheme.typography.titleSmall)
-            Text(Prefs.lastWidevineProvision.ifBlank { "此调试版暂无认证记录" })
+            Text(Prefs.lastWidevineProvision.ifBlank { "暂无记录。已有证书时可能无需再次认证。" })
             Text("认证服务连接", style = MaterialTheme.typography.titleSmall)
             for ((name, result) in results) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

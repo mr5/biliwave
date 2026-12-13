@@ -878,7 +878,7 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `debug player only records the service and outcome after actual provisioning`() =
+    fun `player only records the service and outcome after actual provisioning`() =
         runPlayerTest {
             val options = slot<VideoPlayerOptions>()
             val record = slot<String>()
@@ -891,6 +891,8 @@ class PlayerViewModelTest {
             report("自定义地址", ProvisionResult.Accepted)
             assertThat(record.captured).endsWith(" · 自定义地址 · 认证通过")
             assertThat(record.captured).doesNotContain("custom.example")
+            report("www.googleapis.cn", ProvisionResult.Rejected)
+            assertThat(record.captured).endsWith(" · www.googleapis.cn · 系统未接受响应")
             report("www.googleapis.cn", ProvisionResult.RequestFailed)
             assertThat(record.captured).endsWith(" · www.googleapis.cn · 请求失败")
         }

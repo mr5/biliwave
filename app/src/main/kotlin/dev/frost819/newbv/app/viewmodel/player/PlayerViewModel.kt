@@ -12,7 +12,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.data.VideoInfoRepository
 import dev.frost819.newbv.app.data.favoriteSelection
 import dev.frost819.newbv.app.entity.player.VideoAspectRatio
@@ -698,7 +697,7 @@ class PlayerViewModel
                     enableFfmpegAudioRenderer = Prefs.enableFfmpegAudioRenderer,
                     enableSoftwareVideoDecoder = Prefs.enableSoftwareVideoDecoder,
                     widevine = WidevineConfig(Prefs.widevineProvisioning),
-                    onProvision = if (BuildConfig.DEBUG) ::recordProvision else null,
+                    onProvision = ::recordProvision,
                 )
 
             val newPlayer = exoPlayerFactory.create(context.applicationContext, options)

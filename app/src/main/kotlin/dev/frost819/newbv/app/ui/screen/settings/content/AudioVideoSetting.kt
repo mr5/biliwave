@@ -17,7 +17,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutsCodec
 import dev.frost819.newbv.app.ui.component.settings.CommonPlaySpeedsDialog
 import dev.frost819.newbv.app.ui.component.settings.OptionDialog
@@ -187,9 +186,7 @@ internal fun AudioVideoSettingsContent(
             Prefs.widevineProvisioning = it
             playback = Prefs.playbackSettingsSnapshot()
         }
-        if (BuildConfig.DEBUG) {
-            WidevineDiagnosticSetting(playback.widevineProvisioning, probe)
-        }
+        WidevineDiagnosticSetting(playback.widevineProvisioning, probe)
         SettingListItem(
             modifier =
                 Modifier
