@@ -2,11 +2,13 @@ package dev.frost819.newbv.app.viewmodel.player
 
 import android.content.Context
 import android.os.Build
+import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.frost819.newbv.app.data.VideoInfoRepository
@@ -2058,6 +2060,7 @@ class PlayerViewModel
          * 仅在开启自动选源且仍有未尝试的候选时生效。保留当前播放位置，
          * 切换成功返回 `true`，无候选可用返回 `false`（由调用方上报错误）。
          */
+        @OptIn(UnstableApi::class)
         private fun tryNextCdnFallback(error: Exception): Boolean {
             if (Build.VERSION.SDK_INT in 21..22) return false
             val player = videoPlayer ?: return false

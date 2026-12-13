@@ -61,6 +61,22 @@ class AppRemoteController
         internal val uiState = mutableUiState.asStateFlow()
         private var session: RemoteInputSession? = null
         private var listeningJob: Job? = null
+        private val volumeCommands = setOf("volumeUp", "volumeDown", "mute")
+
+        private fun adjustVolume(command: String) {
+            val direction =
+                when (command) {
+                    "volumeUp" -> AudioManager.ADJUST_RAISE
+                    "volumeDown" -> AudioManager.ADJUST_LOWER
+                    else -> {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) error("Mute is unavailable")
+                        AudioManager.ADJUST_TOGGLE_MUTE
+                    }
+                }
+            val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        }
+
         private var networkJob: Job? = null
         private var foreground = false
         private var searchSelected = false
@@ -219,25 +235,8 @@ class AppRemoteController
                                                     requireNotNull(inputCancel).invoke()
                                                     inputFocused = false
                                                     current.setInputAvailable(false)
-                                                } else if (command in setOf("volumeUp", "volumeDown", "mute")) {
-                                                    val audio =
-                                                        context.getSystemService(
-                                                            Context.AUDIO_SERVICE,
-                                                        ) as AudioManager
-                                                    val direction =
-                                                        when (command) {
-                                                            "volumeUp" -> AudioManager.ADJUST_RAISE
-                                                            "volumeDown" -> AudioManager.ADJUST_LOWER
-                                                            else -> {
-                                                                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-                                                                AudioManager.ADJUST_TOGGLE_MUTE
-                                                            }
-                                                        }
-                                                    audio.adjustStreamVolume(
-                                                        AudioManager.STREAM_MUSIC,
-                                                        direction,
-                                                        AudioManager.FLAG_SHOW_UI,
-                                                    )
+                                                } else if (command in volumeCommands) {
+                                                    adjustVolume(command)
                                                 } else {
                                                     check(keyDispatcher.dispatch(command))
                                                 }
