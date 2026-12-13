@@ -4,11 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.os.Build
-import java.io.BufferedReader
 import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,10 +13,9 @@ import java.util.Locale
  * 全局崩溃处理器。
  *
  * 通过 [Thread.setDefaultUncaughtExceptionHandler] 捕获未处理异常，
- * 将崩溃日志（含设备信息、应用日志和 logcat 输出）写入文件，
+ * 将崩溃日志（仅含设备信息、异常类型和调用栈）写入文件，
  * 然后转发给原始 handler 执行默认行为（如退出）。
  *
- * 文件命名：`logs_crash_YYYY-MM-dd_HH:mm:ss.log`
  * 日志目录：`filesDir/crash_logs`
  *
  * @param context 应用 Context（用于获取文件目录和包信息）。
@@ -34,8 +29,8 @@ class CrashHandler(
 
     companion object {
         const val LOG_DIR = "crash_logs"
-        const val CRASH_LOG_PREFIX = "logs_crash"
-        const val MANUAL_LOG_PREFIX = "logs_manual"
+        const val CRASH_LOG_PREFIX = "logs_crash_v2"
+        const val MANUAL_LOG_PREFIX = "logs_manual_v2"
     }
 
     private var originalHandler: Thread.UncaughtExceptionHandler? = null
@@ -48,22 +43,10 @@ class CrashHandler(
      */
     var crashUploader: CrashUploader? = null
 
-    /**
-     * 安装崩溃处理器。
-     *
-     * 清空 logcat 缓冲，设置全局异常处理器。
-     * 仅应调用一次。
-     */
     fun install() {
-        runCatching {
-            Runtime.getRuntime().exec("logcat -c")
-            logger.info { "Cleared logcat buffer" }
-        }
-
         originalHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, exception ->
-            logger.error(exception) { "======== UncaughtException on ${thread.name} ========" }
-            handleCrash(thread, exception)
+            handleCrash(exception)
             originalHandler?.uncaughtException(thread, exception)
         }
 
@@ -77,44 +60,18 @@ class CrashHandler(
         Thread.setDefaultUncaughtExceptionHandler(originalHandler)
     }
 
-    /**
-     * 手动生成日志文件（含 logcat 输出）。
-     *
-     * @return 生成的日志文件，失败返回 null。
-     */
+    /** 仅保存结构化字段。旧版日志可能包含原始 logcat，不能加入可分享列表。 */
     fun createManualLog(): File? =
-        runCatching {
-            val process = Runtime.getRuntime().exec("logcat -t 10000 -v threadtime")
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-
-            val logDir = File(context.filesDir, LOG_DIR)
-            if (!logDir.exists()) logDir.mkdirs()
-
-            val logFile = File(logDir, createFilename(manual = true))
-            logFile.createNewFile()
-
-            with(logFile.writer()) {
-                writeDeviceInfo(this)
-                appendLine("======== Logs ========")
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    appendLine(line)
-                }
-                flush()
-                close()
-                reader.close()
-            }
-            logFile
-        }.onFailure {
-            logger.error(it) { "Failed to create manual log" }
-        }.getOrNull()
+        runCatching { saveLog(collectDeviceInfo()) }
+            .onFailure { logger.error(it) { "Failed to create manual log" } }
+            .getOrNull()
 
     /**
      * 列出所有崩溃日志文件。
      */
     fun listCrashLogs(): List<File> =
         File(context.filesDir, LOG_DIR)
-            .listFiles { it.name.startsWith(CRASH_LOG_PREFIX) }
+            .listFiles { it.isFile && it.name.startsWith("${CRASH_LOG_PREFIX}_") && it.extension == "log" }
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
 
@@ -123,7 +80,7 @@ class CrashHandler(
      */
     fun listManualLogs(): List<File> =
         File(context.filesDir, LOG_DIR)
-            .listFiles { it.name.startsWith(MANUAL_LOG_PREFIX) }
+            .listFiles { it.isFile && it.name.startsWith("${MANUAL_LOG_PREFIX}_") && it.extension == "log" }
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
 
@@ -141,99 +98,41 @@ class CrashHandler(
         }
     }
 
-    private fun handleCrash(
-        thread: Thread,
-        exception: Throwable,
-    ) {
+    internal fun handleCrash(exception: Throwable) {
         runCatching {
-            val logDir = File(context.filesDir, LOG_DIR)
-            if (!logDir.exists()) logDir.mkdirs()
-
-            val crashFile = File(logDir, createFilename(manual = false))
-            crashFile.createNewFile()
-
-            val deviceInfo = collectDeviceInfo()
-
-            // 先写入设备信息和异常，再追加 Logcat，确保应用 Logger 输出也被保留。
-            writeCrashContext(crashFile, deviceInfo, thread, exception)
-
-            // 收集 logcat 文本（用于文本日志和 JSON 上传）
-            val logcatText = collectLogcatText()
-
-            // 追加 logcat 输出到文本日志
-            appendLogcatText(crashFile, logcatText)
-
-            // best-effort 同步上传崩溃日志
-            crashUploader?.uploadCrash(deviceInfo, thread, exception, logcatText)
+            val info = collectDeviceInfo()
+            saveLog(info, exception)
+            crashUploader?.uploadCrash(info, exception)
         }.onFailure { error ->
             logger.error(error) { "Failed to write crash log" }
         }
     }
 
-    /**
-     * 收集 logcat 输出为文本。
-     *
-     * 读取最近 10000 行 logcat（threadtime 格式）。
-     *
-     * @return logcat 文本，失败返回空字符串。
-     */
-    private fun collectLogcatText(): String =
-        runCatching {
-            val process = Runtime.getRuntime().exec("logcat -t 10000 -v threadtime")
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val sb = StringBuilder()
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                sb.appendLine(line)
-            }
-            reader.close()
-            sb.toString()
-        }.onFailure {
-            logger.error(it) { "Failed to collect logcat" }
-        }.getOrDefault("")
-
-    /**
-     * 将 logcat 文本追加到文件。
-     */
-    private fun appendLogcatText(
-        file: File,
-        logcatText: String,
-    ) {
-        OutputStreamWriter(FileOutputStream(file, true)).use { writer ->
-            writer.appendLine("======== Logcat ========")
-            writer.append(logcatText)
-            writer.flush()
-        }
-    }
-
-    private fun writeCrashContext(
-        file: File,
-        deviceInfo: DeviceInfo,
-        thread: Thread,
-        throwable: Throwable,
-    ) {
-        OutputStreamWriter(FileOutputStream(file, true)).use { writer ->
+    private fun saveLog(
+        info: DeviceInfo,
+        exception: Throwable? = null,
+    ): File {
+        val dir = File(context.filesDir, LOG_DIR)
+        dir.mkdirs()
+        val prefix = if (exception == null) MANUAL_LOG_PREFIX else CRASH_LOG_PREFIX
+        val date = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss.SSS", Locale.US).format(Date())
+        val file = File(dir, "${prefix}_$date.log")
+        val header = if (exception == null) LogFormat::header else LogFormat::crashHeader
+        file.writer().use { writer ->
             writer.append(
-                LogFormat.crashHeader(
-                    appVersion = deviceInfo.appVersion,
-                    appVersionCode = deviceInfo.appVersionCode,
-                    androidVersion = deviceInfo.androidVersion,
-                    androidSdk = deviceInfo.androidSdk,
-                    device = deviceInfo.device,
-                    model = deviceInfo.model,
-                    manufacturer = deviceInfo.manufacturer,
+                header(
+                    info.appVersion,
+                    info.appVersionCode,
+                    info.androidVersion,
+                    info.androidSdk,
+                    info.device,
+                    info.model,
+                    info.manufacturer,
                 ),
             )
-            writer.appendLine("======== Exception ========")
-            writer.appendLine("Thread: ${thread.name}")
-            writer.appendLine("Exception: ${throwable.javaClass.name}: ${throwable.message}")
-            throwable.stackTrace.forEach { writer.appendLine("    at $it") }
-            throwable.cause?.let { cause ->
-                writer.appendLine("Caused by: ${cause.javaClass.name}: ${cause.message}")
-                cause.stackTrace.forEach { writer.appendLine("    at $it") }
-            }
-            writer.appendLine("================================")
+            if (exception != null) writer.appendLine(LogFormat.exceptionSummary(exception))
         }
+        return file
     }
 
     private fun collectDeviceInfo(): DeviceInfo {
@@ -247,26 +146,6 @@ class CrashHandler(
             model = Build.MODEL ?: "unknown",
             manufacturer = Build.MANUFACTURER ?: "unknown",
         )
-    }
-
-    private fun writeDeviceInfo(writer: OutputStreamWriter) {
-        val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        writer.apply {
-            appendLine("======== Device info ========")
-            appendLine("App Version: ${info.versionName} (${info.versionCodeCompat()})")
-            appendLine("Android Version: ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT})")
-            appendLine("Device: ${Build.DEVICE}")
-            appendLine("Model: ${Build.MODEL}")
-            appendLine("Manufacturer: ${Build.MANUFACTURER}")
-            appendLine("Brand: ${Build.BRAND}")
-            appendLine("Product: ${Build.PRODUCT}")
-        }
-    }
-
-    private fun createFilename(manual: Boolean): String {
-        val prefix = if (manual) MANUAL_LOG_PREFIX else CRASH_LOG_PREFIX
-        val date = SimpleDateFormat("yyyy-MM-dd_HH:mm:ss", Locale.getDefault()).format(Date())
-        return "${prefix}_$date.log"
     }
 }
 

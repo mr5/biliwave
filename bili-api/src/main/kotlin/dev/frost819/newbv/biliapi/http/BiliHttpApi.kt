@@ -2048,8 +2048,6 @@ object BiliHttpApi {
         val initinalData =
             runCatching {
                 json.decodeFromString<PgcWebInitialStateData>(dataJson)
-            }.onFailure {
-                println("parse initial state data failed: ${it.stackTraceToString()}")
             }.getOrNull() ?: throw IllegalStateException("parse initial state data failed")
         return initinalData
     }
@@ -2151,19 +2149,13 @@ object BiliHttpApi {
                 wbiSubKey == null ||
                 (now - wbiLastRefreshDate > 2 * 60 * 60 * 1000L)
 
-        if (!needToUpdate) {
-            println("Skip update wbi keys")
-            return
-        }
+        if (!needToUpdate) return
 
         runCatching {
             val wbiData = getWebInterfaceNav().data!!.wbiImg
             wbiImgKey = wbiData.getImgKey()
             wbiSubKey = wbiData.getSubKey()
-            println("Update wbi keys: $wbiImgKey, $wbiSubKey")
             wbiLastRefreshDate = now
-        }.onFailure {
-            println("Update wbi data failed: ${it.stackTraceToString()}")
         }
     }
 

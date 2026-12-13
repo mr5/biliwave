@@ -56,6 +56,17 @@ object LogFormat {
             appendLine("Model: $model")
             appendLine("Manufacturer: $manufacturer")
             appendLine("================================")
-            appendLine("Recent application logs are included below from Logcat:")
         }
+
+    /** 异常消息、线程名和文件路径可能含有用户输入或完整 URL。 */
+    internal fun exceptionSummary(error: Throwable): String =
+        buildString {
+            generateSequence(error) { it.cause }.take(4).forEachIndexed { index, cause ->
+                if (index > 0) append("Caused by: ")
+                appendLine(cause.javaClass.name)
+                cause.stackTrace.take(64).forEach { frame ->
+                    appendLine("    at ${frame.className}.${frame.methodName}:${frame.lineNumber}")
+                }
+            }
+        }.trimEnd()
 }

@@ -19,7 +19,7 @@ class CrashUploaderConsentTest {
         consent = false
         assertThat(uploader.canUpload()).isFalse()
         uploader.uploadPendingCrashLogs()
-        uploader.uploadCrash(mockk(), Thread.currentThread(), IllegalStateException("local test"), "")
+        uploader.uploadCrash(mockk(), IllegalStateException("local test"))
         verify { context wasNot Called }
         consent = true
         assertThat(uploader.canUpload()).isTrue()

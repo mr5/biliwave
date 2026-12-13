@@ -89,8 +89,6 @@ class UserRepository(
                 RelationType.FollowedQuietly,
                 RelationType.BothFollowed,
             ).contains(response.relation.attribute)
-        }.onFailure {
-            it.printStackTrace()
         }.getOrNull()
     }
 
@@ -111,8 +109,6 @@ class UserRepository(
                         )
                 }.getResponseData()
             response.following
-        }.onFailure {
-            it.printStackTrace()
         }.getOrNull() ?: 0
     }
 

@@ -30,7 +30,7 @@ class LogFormatTest {
     }
 
     @Test
-    fun `crashHeader describes included logcat output`() {
+    fun `crashHeader omits logcat`() {
         val header =
             LogFormat.crashHeader(
                 appVersion = "1.0.0",
@@ -42,6 +42,17 @@ class LogFormatTest {
                 manufacturer = "Google",
             )
         assertThat(header).contains("BiliWave Crash")
-        assertThat(header).contains("Recent application logs are included below from Logcat:")
+        assertThat(header).doesNotContain("Logcat")
+    }
+
+    @Test
+    fun `exception summary excludes free text even in nested causes`() {
+        val cause = IllegalArgumentException("access_key=SECRET")
+        val error = IllegalStateException("cookie=SECRET", cause)
+        error.stackTrace = arrayOf(StackTraceElement("Example", "send", "SECRET", 42))
+        val summary = LogFormat.exceptionSummary(error)
+        assertThat(summary).contains("Example.send:42")
+        assertThat(summary).contains("Caused by: java.lang.IllegalArgumentException")
+        assertThat(summary).doesNotContain("SECRET")
     }
 }

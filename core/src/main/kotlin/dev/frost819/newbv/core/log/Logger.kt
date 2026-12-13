@@ -1,6 +1,7 @@
 package dev.frost819.newbv.core.log
 
 import android.util.Log
+import dev.frost819.newbv.core.BuildConfig
 
 /**
  * 应用诊断日志接口。
@@ -36,7 +37,7 @@ interface Logger {
 /**
  * Android Logcat Logger 实现。
  *
- * Android 单条 Log 消息存在长度限制，因此过长消息会拆分后输出。
+ * 发布版只记录异常类型，避免输出自由文本。
  *
  * @param tag Logcat 标签。
  */
@@ -79,6 +80,10 @@ private class AndroidLogger(
         throwable: Throwable? = null,
     ) {
         runCatching {
+            if (!BuildConfig.DEBUG) {
+                if (throwable != null) Log.println(priority, tag, throwable.javaClass.name)
+                return
+            }
             val text = message()
             val detail = throwable?.let { "\n${Log.getStackTraceString(it)}" }.orEmpty()
             Log.println(priority, tag, text + detail)

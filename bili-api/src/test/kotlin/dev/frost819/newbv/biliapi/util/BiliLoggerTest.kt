@@ -39,12 +39,13 @@ class BiliLoggerTest {
     }
 
     @Test
-    fun `warn with throwable includes stack trace`() {
+    fun `warn with throwable omits exception details`() {
         BiliLogger.warn(IllegalStateException("warn-broken")) { "warn with exception" }
 
         val text = output.toString()
         assertThat(text).contains("[bili-api][WARN] warn with exception")
-        assertThat(text).contains("IllegalStateException: warn-broken")
+        assertThat(text).contains("IllegalStateException")
+        assertThat(text).doesNotContain("warn-broken")
     }
 
     @Test
@@ -56,11 +57,12 @@ class BiliLoggerTest {
     }
 
     @Test
-    fun `error with throwable includes stack trace`() {
+    fun `error with throwable omits exception details`() {
         BiliLogger.error(IllegalStateException("broken")) { "request failed" }
 
         val text = output.toString()
         assertThat(text).contains("[bili-api][ERROR] request failed")
-        assertThat(text).contains("IllegalStateException: broken")
+        assertThat(text).contains("IllegalStateException")
+        assertThat(text).doesNotContain("broken")
     }
 }

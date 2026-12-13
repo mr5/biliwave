@@ -2,7 +2,6 @@ package dev.frost819.newbv.biliapi.entity.user
 
 import bilibili.app.dynamic.v2.DynModuleType
 import bilibili.app.dynamic.v2.ModuleDynamic
-import dev.frost819.newbv.biliapi.util.BiliLogger
 
 /** 关注作者的真实动态更新状态，直接来自 Web portal 或 App 顶部作者列表。 */
 data class DynamicUpdatedAuthor(
@@ -28,18 +27,13 @@ data class DynamicVideoData(
     val authorsError: Boolean = false,
 ) {
     companion object {
-        private val logger = BiliLogger
-
         fun fromDynamicData(data: dev.frost819.newbv.biliapi.http.entity.dynamic.DynamicData) =
             DynamicVideoData(
                 videos = data.items.map { DynamicVideo.fromDynamicVideoItem(it) },
                 hasMore = data.hasMore,
                 historyOffset = data.offset,
                 updateBaseline = data.updateBaseline,
-            ).also {
-                logger.info { "updateBaseline: ${data.updateBaseline}" }
-                logger.info { "offset: ${data.offset}" }
-            }
+            )
 
         fun fromDynamicData(data: bilibili.app.dynamic.v2.DynVideoReply) =
             DynamicVideoData(
@@ -51,10 +45,7 @@ data class DynamicVideoData(
                     data.videoUpList.listList.map {
                         DynamicUpdatedAuthor(mid = it.uid, name = it.name, face = it.face, hasUpdate = it.hasUpdate)
                     },
-            ).also {
-                logger.info { "updateBaseline: ${data.dynamicList.updateBaseline}" }
-                logger.info { "historyOffset: ${data.dynamicList.historyOffset}" }
-            }
+            )
     }
 }
 
@@ -196,8 +187,6 @@ private fun convertStringPlayCountToNumberPlayCount(play: String): Int {
                 .substringBefore("万")
                 .toFloat()
         return (if (play.contains("万")) number * 10000 else number).toInt()
-    }.onFailure {
-        println("convert play count [$play] failed: ${it.stackTraceToString()}")
     }
     return -1
 }

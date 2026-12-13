@@ -47,7 +47,7 @@ class CrashUploader(
         private const val WORKER_URL = "https://crash-log.frost819.site"
         private const val UPLOAD_PATH = "/api/crash/upload"
         private const val UPLOAD_TIMEOUT_MS = 5_000
-        private const val CRASH_JSON_PREFIX = "logs_crash"
+        private const val CRASH_JSON_PREFIX = "${CrashHandler.CRASH_LOG_PREFIX}_"
         private const val CRASH_JSON_SUFFIX = ".json"
     }
 
@@ -58,19 +58,15 @@ class CrashUploader(
      * 如果上传失败，JSON 文件保留在磁盘上，下次启动时重试。
      *
      * @param deviceInfo 设备信息
-     * @param thread 崩溃线程
      * @param throwable 异常
-     * @param logcatText 崩溃前的 logcat 输出
      */
     fun uploadCrash(
         deviceInfo: DeviceInfo,
-        thread: Thread,
         throwable: Throwable,
-        logcatText: String,
     ) {
         if (!canUpload()) return
 
-        val json = buildCrashJson(deviceInfo, thread, throwable, logcatText)
+        val json = buildCrashJson(deviceInfo, throwable)
         val jsonFile = saveJsonFile(json)
 
         if (uploadJson(json)) {
@@ -126,11 +122,9 @@ class CrashUploader(
     /**
      * 将崩溃数据构建为结构化 JSON 字符串。
      */
-    private fun buildCrashJson(
+    internal fun buildCrashJson(
         deviceInfo: DeviceInfo,
-        thread: Thread,
         throwable: Throwable,
-        logcatText: String,
     ): String {
         val json = JSONObject()
 
@@ -138,7 +132,7 @@ class CrashUploader(
         json.put("versionCode", deviceInfo.appVersionCode)
         json.put("versionName", deviceInfo.appVersion)
         // X 模式需要 API 24+；用 Z（+0800）再插入冒号，所有版本都能得到 +08:00
-        val rawCrashTime = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.getDefault()).format(Date())
+        val rawCrashTime = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date())
         json.put("crashTime", rawCrashTime.dropLast(2) + ":" + rawCrashTime.takeLast(2))
 
         val device = JSONObject()
@@ -150,26 +144,9 @@ class CrashUploader(
         json.put("deviceInfo", device)
 
         val exception = JSONObject()
-        exception.put("thread", thread.name)
         exception.put("type", throwable.javaClass.name)
-        exception.put("message", throwable.message ?: "")
-
-        val stackTrace = StringBuilder()
-        stackTrace.append("${throwable.javaClass.name}: ${throwable.message}")
-        stackTrace.append("\n")
-        throwable.stackTrace.forEach {
-            stackTrace.append("    at $it\n")
-        }
-        throwable.cause?.let { cause ->
-            stackTrace.append("Caused by: ${cause.javaClass.name}: ${cause.message}\n")
-            cause.stackTrace.forEach {
-                stackTrace.append("    at $it\n")
-            }
-        }
-        exception.put("stackTrace", stackTrace.toString().trimEnd())
+        exception.put("stackTrace", LogFormat.exceptionSummary(throwable))
         json.put("exception", exception)
-
-        json.put("logcat", logcatText)
 
         return json.toString()
     }
@@ -183,7 +160,7 @@ class CrashUploader(
         val logDir = File(context.filesDir, CrashHandler.LOG_DIR)
         if (!logDir.exists()) logDir.mkdirs()
 
-        val timestamp = SimpleDateFormat("yyyy-MM-dd_HH:mm:ss", Locale.getDefault()).format(Date())
+        val timestamp = SimpleDateFormat("yyyy-MM-dd_HH:mm:ss", Locale.US).format(Date())
         val jsonFile = File(logDir, "${CrashHandler.CRASH_LOG_PREFIX}_$timestamp$CRASH_JSON_SUFFIX")
         jsonFile.writeText(json)
         return jsonFile
@@ -207,6 +184,7 @@ class CrashUploader(
             val url = URL("$WORKER_URL$UPLOAD_PATH")
             connection =
                 (url.openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
                     requestMethod = "POST"
                     connectTimeout = UPLOAD_TIMEOUT_MS
                     readTimeout = UPLOAD_TIMEOUT_MS
@@ -225,7 +203,7 @@ class CrashUploader(
                 false
             }
         } catch (e: Exception) {
-            logger.warn { "Upload exception: ${e.message}" }
+            logger.warn { "Upload exception: ${e.javaClass.name}" }
             false
         } finally {
             connection?.disconnect()

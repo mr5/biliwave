@@ -37,7 +37,6 @@ data class VideoShot(
                             }
                         }.awaitAll()
                 if (images.contains(null)) {
-                    println("download video shot images failed")
                     return@withContext null
                 }
 
@@ -47,7 +46,6 @@ data class VideoShot(
                             videoShot.pvData ?: throw IllegalStateException("pvData is null"),
                         )
                     }.onFailure {
-                        println("download video shot times binary failed: ${it.stackTraceToString()}")
                         return@withContext null
                     }.getOrNull()
 
@@ -60,7 +58,6 @@ data class VideoShot(
                         }
                     }
                 }.onFailure {
-                    println("parse video shot times binary failed: ${it.stackTraceToString()}")
                     return@withContext null
                 }
 

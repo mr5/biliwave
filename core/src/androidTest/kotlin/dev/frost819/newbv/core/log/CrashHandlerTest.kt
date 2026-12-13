@@ -40,7 +40,6 @@ class CrashHandlerTest {
 
     @After
     fun teardown() {
-        crashHandler.uninstall()
         logDir.deleteRecursively()
     }
 
@@ -52,11 +51,11 @@ class CrashHandlerTest {
         assertThat(logFile!!.exists()).isTrue()
 
         val content = logFile.readText()
-        assertThat(content).contains("======== Device info ========")
+        assertThat(content).contains("======== BiliWave Log ========")
         assertThat(content).contains("App Version:")
         assertThat(content).contains("Android Version:")
         assertThat(content).contains("Device:")
-        assertThat(content).contains("======== Logs ========")
+        assertThat(content).doesNotContain("Logcat")
     }
 
     @Test
@@ -124,32 +123,25 @@ class CrashHandlerTest {
 
     @Test
     fun handleCrash_creates_crash_log_file() {
-        crashHandler.install()
-
-        // 模拟崩溃
-        val exception = RuntimeException("Test crash for instrumentation test")
-        val thread = Thread.currentThread()
-        // 直接调用 uncaughtExceptionHandler 触发处理（不真正崩溃进程）
-        Thread.getDefaultUncaughtExceptionHandler()?.uncaughtException(thread, exception)
+        File(logDir, "logs_crash_old.log").writeText("SECRET")
+        File(logDir, "logs_crash_v2_pending.json").writeText("SECRET")
+        crashHandler.handleCrash(RuntimeException("SECRET"))
 
         val crashLogs = crashHandler.listCrashLogs()
-        assertThat(crashLogs).isNotEmpty()
+        assertThat(crashLogs).hasSize(1)
 
         val content = crashLogs.first().readText()
-        assertThat(content).contains("Test crash for instrumentation test")
+        assertThat(content).doesNotContain("SECRET")
         assertThat(content).contains("Exception")
-        assertThat(content).contains("======== Logcat ========")
+        assertThat(content).doesNotContain("Logcat")
     }
 
     @Test
     fun handleCrash_writes_device_info_section() {
-        crashHandler.install()
-
-        val exception = RuntimeException("Device info test")
-        Thread.getDefaultUncaughtExceptionHandler()?.uncaughtException(Thread.currentThread(), exception)
+        crashHandler.handleCrash(RuntimeException("Device info test"))
 
         val crashLogs = crashHandler.listCrashLogs()
-        assertThat(crashLogs).isNotEmpty()
+        assertThat(crashLogs).hasSize(1)
         val content = crashLogs.first().readText()
         assertThat(content).contains("App Version")
         assertThat(content).contains("Android Version")

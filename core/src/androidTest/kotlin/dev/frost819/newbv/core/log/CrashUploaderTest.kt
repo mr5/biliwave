@@ -71,14 +71,14 @@ class CrashUploaderTest {
                 manufacturer = "TestManufacturer",
             )
 
-        uploader.uploadCrash(deviceInfo, Thread.currentThread(), RuntimeException("test"), "logcat")
+        uploader.uploadCrash(deviceInfo, RuntimeException("test"))
 
         val jsonFiles = logDir.listFiles { it.name.endsWith(".json") }
         assertThat(jsonFiles.isNullOrEmpty()).isTrue()
     }
 
     @Test
-    fun uploadCrash_saves_json_file_when_enabled() {
+    fun crash_json_excludes_untrusted_text() {
         uploader.enabled = true
         val deviceInfo =
             DeviceInfo(
@@ -91,24 +91,13 @@ class CrashUploaderTest {
                 manufacturer = "TestManufacturer",
             )
 
-        uploader.uploadCrash(
-            deviceInfo,
-            Thread.currentThread(),
-            RuntimeException("test crash"),
-            "fake logcat output",
-        )
-
-        val jsonFiles = logDir.listFiles { it.name.endsWith(".json") }
-        assertThat(jsonFiles).isNotNull()
-        assertThat(jsonFiles!!.size).isAtLeast(1)
-
-        val jsonContent = jsonFiles.first().readText()
+        val jsonContent = uploader.buildCrashJson(deviceInfo, RuntimeException("SECRET"))
+        assertThat(jsonContent).doesNotContain("SECRET")
+        assertThat(jsonContent).doesNotContain("logcat")
         assertThat(jsonContent).contains("\"versionName\":\"1.0\"")
         assertThat(jsonContent).contains("\"manufacturer\":\"TestManufacturer\"")
         assertThat(jsonContent).contains("\"model\":\"TestModel\"")
         assertThat(jsonContent).contains("\"type\":\"java.lang.RuntimeException\"")
-        assertThat(jsonContent).contains("\"message\":\"test crash\"")
-        assertThat(jsonContent).contains("fake logcat output")
         // 所有 API 级别都应输出带冒号偏移的 RFC 3339 时间（Android 7.0 以下无 X 模式）
         assertThat(jsonContent).containsMatch("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}")
     }
@@ -126,7 +115,7 @@ class CrashUploaderTest {
     }
 
     @Test
-    fun uploadPendingCrashLogs_finds_json_files_with_correct_prefix() {
+    fun uploadPendingCrashLogs_ignores_legacy_files() {
         uploader.enabled = true
 
         val crashJson = File(logDir, "logs_crash_2024-01-01_00:00:00.json")
@@ -137,8 +126,6 @@ class CrashUploaderTest {
 
         uploader.uploadPendingCrashLogs()
 
-        // Upload will fail (no real server), but the method should not crash
-        // and the crash JSON file should still be present for retry
         assertThat(crashJson.exists()).isTrue()
         assertThat(nonCrashJson.exists()).isTrue()
     }
