@@ -1,0 +1,3 @@
+debug	UseTomlInstead	build.gradle.kts	testImplementation("androidx.test:core:1.6.1")
+debug	UseTomlInstead	build.gradle.kts	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+debug	UseTomlInstead	build.gradle.kts	testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.10.2")

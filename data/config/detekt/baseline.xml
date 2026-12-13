@@ -2,6 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
+    <ID>TooGenericExceptionCaught:Prefs.kt$Prefs$error: Exception</ID>
     <ID>UnusedPrivateProperty:BuvidGenerator.kt$BuvidGenerator$i</ID>
   </CurrentIssues>
 </SmellBaseline>

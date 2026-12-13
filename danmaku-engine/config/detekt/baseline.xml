@@ -2,6 +2,18 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
+    <ID>CyclomaticComplexMethod:BottomRetainer.kt$BottomRetainer.BilibiliRetainer$override fun layout( drawItem: DanmakuItem, currentTimeMills: Long, displayer: DanmakuDisplayer, config: DanmakuConfig, ): Float</ID>
+    <ID>CyclomaticComplexMethod:CacheManager.kt$CacheManager.CacheHandler$override fun handleMessage(msg: Message)</ID>
+    <ID>CyclomaticComplexMethod:LayoutSystem.kt$LayoutSystem$override fun update(deltaTime: Float)</ID>
+    <ID>CyclomaticComplexMethod:RenderSystem.kt$RenderSystem$override fun update(deltaTime: Float)</ID>
+    <ID>SwallowedException:DanmakuConfig.kt$DanmakuConfig.Companion$e: Exception</ID>
+    <ID>SwallowedException:DrawingCacheHolder.kt$DrawingCacheHolder$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CacheManager.kt$CacheManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CacheManager.kt$CacheManager.CacheHandler$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DanmakuConfig.kt$DanmakuConfig.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DrawingCacheHolder.kt$DrawingCacheHolder$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RenderSystem.kt$RenderSystem$e: Exception</ID>
+    <ID>TooManyFunctions:DanmakuPlayer.kt$DanmakuPlayer</ID>
     <ID>UnusedPrivateProperty:SimpleRenderer.kt$SimpleRenderer$private val debugPaint by lazy { Paint().apply { color = Color.RED style = Paint.Style.STROKE isAntiAlias = true strokeWidth = 6f } }</ID>
   </CurrentIssues>
 </SmellBaseline>

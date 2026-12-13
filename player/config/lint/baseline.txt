@@ -1,0 +1,10 @@
+legacyDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/player/Extends.kt	String.format(
+legacyDebug	InflateParams	src/main/kotlin/dev/frost819/newbv/player/BvVideoPlayer.kt	LayoutInflater.from(ctx).inflate(R.layout.bv_player_texture_view, null, false) as PlayerView
+legacyDebug	UseTomlInstead	build.gradle.kts	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+standardDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/player/Extends.kt	String.format(
+standardDebug	InflateParams	src/main/kotlin/dev/frost819/newbv/player/BvVideoPlayer.kt	LayoutInflater.from(ctx).inflate(R.layout.bv_player_texture_view, null, false) as PlayerView
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/player/OkHttpUtil.kt	val android5 = Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/player/OkHttpUtil.kt	} else if (Build.VERSION.SDK_INT >= 23) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/player/impl/exo/ExoMediaPlayer.kt	if (android.os.Build.VERSION.SDK_INT < 23) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/player/impl/exo/ExoMediaPlayer.kt	if (candidates.size > 1 && Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+standardDebug	UseTomlInstead	build.gradle.kts	testRuntimeOnly("org.junit.platform:junit-platform-launcher")

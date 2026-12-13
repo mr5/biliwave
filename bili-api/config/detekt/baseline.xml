@@ -19,30 +19,37 @@
     <ID>ConstructorParameterNaming:WebSeasonData.kt$NewEP$@SerialName("is_new") private val _isNew: Int = 0</ID>
     <ID>ConstructorParameterNaming:WebSeasonData.kt$Publish$@SerialName("is_finish") private val _isFinish: Int</ID>
     <ID>ConstructorParameterNaming:WebSeasonData.kt$Publish$@SerialName("is_started") private val _isStarted: Int</ID>
-    <ID>ForEachOnRange:UserRepository.kt$UserRepository$(2..pageCount) .map { pageNumber -&gt; async { BiliHttpApi .getUserFollow( mid = mid, pageNumber = pageNumber, ).getResponseData() } }.awaitAll()</ID>
-    <ID>ForEachOnRange:UserRepository.kt$UserRepository$(2..pageCount) .map { pageNumber -&gt; async { BiliHttpApi .getUserFollow( mid = mid, pageNumber = pageNumber, accessKey = authRepository.accessToken, ).getResponseData() } }.awaitAll()</ID>
+    <ID>CyclomaticComplexMethod:BiliHttpApi.kt$BiliHttpApi$suspend fun getAppSeasonInfo( seasonId: Int? = null, epId: Int? = null, mobiApp: String, adExtra: String? = null, autoPlay: Int? = null, build: Int? = null, cLocale: String? = null, channel: String? = null, disableRcmd: Int? = null, fromAv: String? = null, fromSpmid: String? = null, isShowAllSeries: Int? = null, platform: String? = null, sLocale: String? = null, spmid: String? = null, statistics: String? = null, trackPath: String? = null, trackid: String? = null, ts: Int? = null, accessKey: String? = "", ): BiliResponse&lt;AppSeasonData&gt;</ID>
+    <ID>LargeClass:BiliHttpApi.kt$BiliHttpApi</ID>
     <ID>LateinitUsage:BiliLiveHttpApi.kt$BiliLiveHttpApi$private lateinit var client: HttpClient</ID>
     <ID>LateinitUsage:BiliPassportHttpApi.kt$BiliPassportHttpApi$private lateinit var client: HttpClient</ID>
+    <ID>LongMethod:IndexParams.kt$Style.Companion$fun getList(pgcType: PgcType)</ID>
+    <ID>LongParameterList:PgcRepository.kt$PgcRepository$( pgcType: PgcType, indexOrder: IndexOrder, indexOrderType: IndexOrderType, seasonVersion: SeasonVersion, spokenLanguage: SpokenLanguage, area: Area, isFinish: IsFinish, copyright: Copyright, seasonStatus: SeasonStatus, seasonMonth: SeasonMonth, producer: Producer, year: Year, releaseDate: ReleaseDate, style: Style, page: PgcIndexData.PgcIndexPage, )</ID>
+    <ID>SwallowedException:BooleanAsIntSerializer.kt$BooleanAsIntSerializer$e: Exception</ID>
+    <ID>SwallowedException:DateUtil.kt$e: Exception</ID>
+    <ID>SwallowedException:UgcItem.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:BooleanAsIntSerializer.kt$BooleanAsIntSerializer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CodecRequests.kt$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:DateUtil.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UgcItem.kt$e: Exception</ID>
+    <ID>TooGenericExceptionThrown:CoinRepository.kt$CoinRepository$throw Exception(message)</ID>
+    <ID>TooGenericExceptionThrown:LikeRepository.kt$LikeRepository$throw Exception(message)</ID>
+    <ID>TooGenericExceptionThrown:OneClickTripleActionRepository.kt$OneClickTripleActionRepository$throw Exception(message)</ID>
+    <ID>TooGenericExceptionThrown:ToViewRepository.kt$ToViewRepository$throw Exception("删除稍后再看失败：$message")</ID>
+    <ID>TooGenericExceptionThrown:ToViewRepository.kt$ToViewRepository$throw Exception("添加到稍后再看失败：$message")</ID>
+    <ID>TooManyFunctions:BiliHttpApi.kt$BiliHttpApi</ID>
     <ID>UnusedPrivateProperty:BiliLiveHttpApi.kt$BiliLiveHttpApi$private val logger = BiliLogger</ID>
     <ID>UnusedPrivateProperty:BiliLiveHttpApi.kt$BiliLiveHttpApi$private var endPoint: String = ""</ID>
     <ID>UnusedPrivateProperty:Buvid.kt$i</ID>
-    <ID>UnusedPrivateProperty:DanmakuMask.kt$DanmakuMask.Companion$val version = source.readInt()</ID>
-    <ID>UnusedPrivateProperty:HistoryRepository.kt$HistoryRepository$private val authRepository: AuthRepository</ID>
     <ID>UseCheckOrError:BiliHttpApi.kt$BiliHttpApi$throw IllegalStateException("initial state data cannot be null")</ID>
     <ID>UseCheckOrError:BiliHttpApi.kt$BiliHttpApi$throw IllegalStateException("parse initial state data failed")</ID>
     <ID>UseCheckOrError:ChannelRepository.kt$ChannelRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
     <ID>UseCheckOrError:CommentRepository.kt$CommentRepository$throw IllegalStateException("App gRPC reply stub is not initialized")</ID>
-    <ID>UseCheckOrError:LiveDataWebSocket.kt$LiveDataWebSocket$throw IllegalStateException( "getLiveDanmuInfo returned null (code=${danmuResponse.code}, msg=${danmuResponse.message})", )</ID>
-    <ID>UseCheckOrError:LiveDataWebSocket.kt$LiveDataWebSocket$throw IllegalStateException("No valid WebSocket host in host_list")</ID>
     <ID>UseCheckOrError:RecommendVideoRepository.kt$RecommendVideoRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
     <ID>UseCheckOrError:SearchRepository.kt$SearchRepository$throw IllegalStateException("App gRPC search stub is not initialized")</ID>
     <ID>UseCheckOrError:SearchRepository.kt$SearchRepository$throw IllegalStateException("Search result stub is not initialized")</ID>
     <ID>UseCheckOrError:UserRepository.kt$UserRepository$throw IllegalStateException("App gRPC channel is not initialized")</ID>
     <ID>UseCheckOrError:VideoDetailRepository.kt$VideoDetailRepository$throw IllegalStateException("Player stub is not initialized")</ID>
-    <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("All codec types are failed to get play data")</ID>
     <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("Danmaku stub is not initialized")</ID>
-    <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("Pgc play url stub is not initialized")</ID>
-    <ID>UseCheckOrError:VideoPlayRepository.kt$VideoPlayRepository$throw IllegalStateException("Player stub is not initialized")</ID>
-    <ID>UseCheckOrError:VideoShot.kt$VideoShot.Companion$throw IllegalStateException("pvData is null")</ID>
   </CurrentIssues>
 </SmellBaseline>

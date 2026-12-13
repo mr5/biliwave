@@ -2,18 +2,78 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
+    <ID>CyclomaticComplexMethod:CommentsDialog.kt$@Composable internal fun CommentsContent( state: CommentUiState, mode: CommentDialogMode, onRefresh: () -&gt; Unit, onSortChange: (CommentSort) -&gt; Unit, onLoadMoreComments: () -&gt; Unit, onToggleReplies: (Long) -&gt; Unit, onRetryReplies: (Long) -&gt; Unit, onLoadMoreReplies: (Long) -&gt; Unit, onToggleLike: (Long) -&gt; Unit, onImageClick: (List&lt;String&gt;, Int) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:ControllerVideoInfo.kt$@Composable fun ControllerVideoInfoBottom( modifier: Modifier = Modifier, isSeeking: Boolean, goTime: Long, seekerState: SeekerState, videoShot: VideoShot?, videoShotCache: VideoShotImageCache, isPgc: Boolean, danmakuEnabled: Boolean, isLooping: Boolean, onDirectionLeft: () -&gt; Unit, onDirectionRight: () -&gt; Unit, onSeekGoTime: () -&gt; Unit, onSeekToPosition: (Long) -&gt; Unit, onPlayPause: () -&gt; Unit, onDanmakuSwitchChange: () -&gt; Unit, onShowSettings: () -&gt; Unit, onShowRelatedVideos: () -&gt; Unit, onGoToVideoInfo: () -&gt; Unit, onToggleLoop: () -&gt; Unit, onGoToUpPage: () -&gt; Unit, onShowInteraction: () -&gt; Unit, onShowComments: () -&gt; Unit, onShowVideoList: (() -&gt; Unit)? = null, title: String = "", clock: Pair&lt;Int, Int&gt; = 0 to 0, authorName: String = "", authorAvatar: String = "", playCount: String = "", commentCount: String = "", publishDate: String = "", isPlaying: Boolean = false, onShowPlayerMenu: ((VideoPlayerMenuNavItem) -&gt; Unit)? = null, onShowPictureSetting: ((VideoPlayerPictureMenuItem) -&gt; Unit)? = null, onShowDebugSettings: (() -&gt; Unit)? = null, onOverlayVisibilityChange: (Boolean) -&gt; Unit = {}, onPlaybackKeyEvent: (KeyEvent) -&gt; Boolean = { false }, isCourse: Boolean = false, )</ID>
+    <ID>CyclomaticComplexMethod:DanmakuViewModel.kt$DanmakuViewModel$fun updateDanmakuState(action: DanmakuSettingAction)</ID>
+    <ID>CyclomaticComplexMethod:DynamicsScreen.kt$@Composable internal fun DynamicsContent( state: HomeUiState, focusSaver: FocusSaver, onLoadMore: () -&gt; Unit, onRetryAuthors: () -&gt; Unit, onAuthorClick: (DynamicUpdatedAuthor) -&gt; Unit, onVideoClick: (VideoCardData) -&gt; Unit, onVideoDetail: (VideoCardData) -&gt; Unit, onVideoAuthor: (Long, String) -&gt; Unit, onWatchLater: (Long) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>CyclomaticComplexMethod:FollowScreen.kt$@Composable internal fun FollowContent( state: FollowUiState, focusSaver: FocusSaver, onBack: () -&gt; Unit, onRetry: () -&gt; Unit, onUserClick: (FollowedUser) -&gt; Unit, onLoadMore: () -&gt; Unit = {}, )</ID>
+    <ID>CyclomaticComplexMethod:HomeViewModel.kt$HomeViewModel$private fun requestDynamic(reset: Boolean): Deferred&lt;Boolean&gt;?</ID>
+    <ID>CyclomaticComplexMethod:MainNavigationLayout.kt$@Composable internal fun MainNavigationLayout( style: NavigationStyle, onReturnToNavigation: () -&gt; Boolean, navigation: @Composable () -&gt; Unit, modifier: Modifier = Modifier, sideExpanded: Boolean = false, contentEntryBlocked: Boolean = false, contentFocusRequester: FocusRequester = remember { FocusRequester() }, content: @Composable () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:MainScreen.kt$@Composable fun MainScreen( modifier: Modifier = Modifier, navController: NavController, userViewModel: UserViewModel = hiltViewModel(), )</ID>
+    <ID>CyclomaticComplexMethod:PlayerGestureHandler.kt$@Composable fun Modifier.playerGestures( totalDuration: () -&gt; Long, callbacks: PlayerGestureCallbacks, gestureTipState: MutableState&lt;GestureTipState&gt;, ): Modifier</ID>
+    <ID>CyclomaticComplexMethod:PlayerViewModel.kt$PlayerViewModel$fun playNewVideo(newVideo: VideoListItem)</ID>
+    <ID>CyclomaticComplexMethod:PlayerViewModel.kt$PlayerViewModel$fun updateVideoFavoriteFolders(folderIds: List&lt;Long&gt;)</ID>
+    <ID>CyclomaticComplexMethod:PlayerViewModel.kt$PlayerViewModel$suspend fun loadVideoDetail( aid: Long, bvid: String = "", ): Boolean</ID>
+    <ID>CyclomaticComplexMethod:PopularCategorySidebar.kt$@Composable internal fun PopularCategorySidebar( items: List&lt;PopularCategoryItem&gt;, selectedId: String, onSelect: (String) -&gt; Unit, onEnterContent: () -&gt; Boolean, modifier: Modifier = Modifier, navFocusRequester: FocusRequester? = null, onFocusNavigation: (() -&gt; Boolean)? = null, entryFocusRequester: FocusRequester? = null, focusSaver: FocusSaver? = null, )</ID>
+    <ID>CyclomaticComplexMethod:RemoteInputServer.kt$RemoteInputServer$private fun Application.configureRemoteInput( state: InputState, host: String, )</ID>
+    <ID>CyclomaticComplexMethod:SearchInputContent.kt$@Composable internal fun SearchInputColumn( focusRequester: FocusRequester, inputModifier: Modifier = Modifier, searchButtonModifier: Modifier, imeVisible: Boolean, keyword: String, keywordRevision: Long = 0, onKeywordChange: (String) -&gt; Long, onSearch: (String) -&gt; Unit, initialEditingValue: TextFieldValue? = null, phoneButtonModifier: Modifier = Modifier, onPhoneInput: (() -&gt; Unit)? = null, onInputFocusChanged: (Boolean) -&gt; Unit = {}, cancelInputSignal: Long = 0, )</ID>
+    <ID>CyclomaticComplexMethod:SearchResultContent.kt$@Composable fun SearchResultContent( modifier: Modifier = Modifier, viewModel: SearchResultViewModel, keyword: String, navController: NavController, )</ID>
+    <ID>CyclomaticComplexMethod:SettingsScreen.kt$@Composable internal fun SettingsBrowser( modifier: Modifier = Modifier, onBack: () -&gt; Unit = {}, navigationStyle: NavigationStyle = NavigationStyle.Top, pageContent: @Composable (SettingsMenuNavItem) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:SideMainNavigation.kt$@Composable internal fun SideMainNavigation( selectedSection: MainSection, sections: List&lt;MainSection&gt;, avatar: String, accountName: String, isLogin: Boolean, expanded: Boolean, focusSaver: FocusSaver, selectedFocusRequester: FocusRequester, onExpand: () -&gt; Unit, onDismiss: () -&gt; Unit, onSelect: (MainSection) -&gt; Unit, onEnterContent: () -&gt; Boolean, onAccount: () -&gt; Unit, onSettings: () -&gt; Unit, showTabIcons: Boolean, modifier: Modifier = Modifier, )</ID>
+    <ID>CyclomaticComplexMethod:SmallVideoCard.kt$@Composable fun SmallVideoCard( modifier: Modifier = Modifier, data: VideoCardData, onClick: () -&gt; Unit, onAddWatchLater: (() -&gt; Unit)? = null, onGoToDetailPage: (() -&gt; Unit)? = null, onGoToUpPage: (() -&gt; Unit)? = null, onRemoveWatchLater: (() -&gt; Unit)? = null, showCreatorAvatar: Boolean = true, showDanmakuCount: Boolean = true, )</ID>
+    <ID>CyclomaticComplexMethod:TabConfigurationScreen.kt$@Composable internal fun TabConfigurationContent( configuration: TabConfiguration, legacyOrder: List&lt;String&gt;, onConfigurationChange: (TabConfiguration) -&gt; Unit, onReset: () -&gt; Unit, onBack: () -&gt; Unit, modifier: Modifier = Modifier, readConfiguration: () -&gt; TabConfiguration = { configuration }, )</ID>
+    <ID>CyclomaticComplexMethod:UserSpaceScreen.kt$@Composable @OptIn(ExperimentalFoundationApi::class) internal fun UserSpaceContent( state: UserSpaceUiState, focusSaver: FocusSaver, onRefresh: () -&gt; Unit, onRetryProfile: () -&gt; Unit, onLoadMore: () -&gt; Unit, onSelectOrder: (SpaceVideoOrder) -&gt; Unit, onSelectCategory: (Int) -&gt; Unit, onLoadCollections: () -&gt; Unit, onLoadMoreCollections: () -&gt; Unit, onSelectCollection: (SpaceCollection) -&gt; Unit, onShowAllVideos: () -&gt; Unit, onFollowingClick: () -&gt; Unit, onVideoClick: (VideoCardData) -&gt; Unit, onVideoDetail: (VideoCardData) -&gt; Unit, onAddWatchLater: (Long) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:VideoDetailScreen.kt$@OptIn(ExperimentalTvMaterial3Api::class) @Composable internal fun VideoInfoHeader( detail: VideoDetail, isLiked: Boolean, isCoined: Boolean, isFavorite: Boolean, isFollowing: Boolean, onToggleLike: () -&gt; Unit, onSendCoin: () -&gt; Unit, onOneClickTriple: () -&gt; Unit, onToggleFavorite: () -&gt; Unit, onToggleFollow: () -&gt; Unit, onShowComments: () -&gt; Unit, onAddWatchLater: () -&gt; Unit, onClickTag: (Tag) -&gt; Unit, onPlayVideo: () -&gt; Unit, onClickUp: () -&gt; Unit, focusSaver: FocusSaver, lastPlayedCid: Long = 0L, lastPlayedTime: Int = 0, pendingAction: VideoInteractionAction? = null, isWatchLater: Boolean = false, pendingWatchLater: Boolean = false, )</ID>
+    <ID>CyclomaticComplexMethod:VideoDetailViewModel.kt$VideoDetailViewModel$fun updateFavorite(folderIds: List&lt;Long&gt;)</ID>
+    <ID>CyclomaticComplexMethod:VideoListController.kt$@Composable fun VideoListController( modifier: Modifier = Modifier, show: Boolean, currentCid: Long, videoList: List&lt;VideoListItem&gt;, onPlayNewVideo: (VideoListItem) -&gt; Unit, fallbackCover: String = "", onShowInfo: (() -&gt; Unit)? = null, onDismiss: (() -&gt; Unit)? = null, onPlaybackKeyEvent: ((KeyEvent) -&gt; Boolean)? = null, focusTabOnOpen: Boolean = false, relatedVideos: List&lt;VideoCardData&gt; = emptyList(), onRelatedVideoClicked: ((VideoCardData) -&gt; Unit)? = null, )</ID>
+    <ID>CyclomaticComplexMethod:VideoPlayerScreen.kt$@Composable fun VideoPlayerScreen( navController: NavController, playerViewModel: PlayerViewModel = hiltViewModel(), danmakuViewModel: DanmakuViewModel = hiltViewModel(), subtitleViewModel: SubtitleViewModel = hiltViewModel(), videoListViewModel: VideoListViewModel = hiltViewModel(), commentViewModel: CommentViewModel = hiltViewModel(), )</ID>
+    <ID>LargeClass:PlayerViewModel.kt$PlayerViewModel : ViewModel</ID>
+    <ID>LargeClass:TvIcons.kt$TvIcons</ID>
     <ID>LateinitUsage:RemoteInputServer.kt$RemoteInputServer$lateinit var session: RemoteInputSession</ID>
-    <ID>UnusedParameter:LivePlayerController.kt$clock: Pair&lt;Int, Int&gt;</ID>
-    <ID>UnusedParameter:LivePlayerController.kt$onToggleDanmaku: () -&gt; Unit</ID>
+    <ID>LongMethod:HomeViewModel.kt$HomeViewModel$private fun requestDynamic(reset: Boolean): Deferred&lt;Boolean&gt;?</ID>
+    <ID>LongMethod:PlayerViewModel.kt$PlayerViewModel$fun playNewVideo(newVideo: VideoListItem)</ID>
+    <ID>LongMethod:RemoteInputServer.kt$RemoteInputServer$private fun Application.configureRemoteInput( state: InputState, host: String, )</ID>
+    <ID>LongParameterList:PlayerViewModel.kt$PlayerViewModel$( aid: Long, cid: Long, epid: Int?, title: String, lastPlayed: Int, fromSeason: Boolean, subType: Int, seasonId: Int, authorMid: Long = 0, authorName: String, courseSeasonId: Long = 0L, courseEpisodeId: Long = 0L, cover: String = "", )</ID>
+    <ID>SwallowedException:DanmakuViewModel.kt$DanmakuViewModel$e: TimeoutCancellationException</ID>
+    <ID>SwallowedException:MyCoursesViewModel.kt$MyCoursesViewModel$error: AuthFailureException</ID>
+    <ID>SwallowedException:PgcTimelineViewModel.kt$PgcTimelineViewModel$error: AuthFailureException</ID>
+    <ID>SwallowedException:SubtitleViewModel.kt$SubtitleViewModel$error: Exception</ID>
+    <ID>SwallowedException:SubtitleViewModel.kt$SubtitleViewModel$error: TimeoutCancellationException</ID>
+    <ID>SwallowedException:TabRefresh.kt$TabRefreshRegistry$error: TimeoutCancellationException</ID>
+    <ID>SwallowedException:VideoDetailViewModel.kt$VideoDetailViewModel$error: TimeoutCancellationException</ID>
+    <ID>TooGenericExceptionCaught:CommentViewModel.kt$CommentViewModel$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:CourseDetailViewModel.kt$CourseDetailViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:DanmakuViewModel.kt$DanmakuViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DanmakuViewModel.kt$DanmakuViewModel$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:HomeViewModel.kt$HomeViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:LivePlayerViewModel.kt$LivePlayerViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:MyCoursesViewModel.kt$MyCoursesViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PersonalViewModel.kt$PersonalViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PgcIndexViewModel.kt$PgcIndexViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PgcTimelineViewModel.kt$PgcTimelineViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PgcViewModel.kt$PgcViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlayerViewModel.kt$PlayerViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlayerViewModel.kt$PlayerViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:RemoteInputServer.kt$RemoteInputRequest$failure: Throwable</ID>
+    <ID>TooGenericExceptionCaught:RemoteInputServer.kt$RemoteInputServer$failure: Exception</ID>
+    <ID>TooGenericExceptionCaught:RemoteInputServer.kt$RemoteInputServer$failure: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SearchInputViewModel.kt$SearchInputViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:SeasonDetailViewModel.kt$SeasonDetailViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:SubtitleViewModel.kt$SubtitleViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:UgcViewModel.kt$UgcViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:UpdateDialog.kt$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:UpdatePackage.kt$UpdatePackage$failure: Exception</ID>
+    <ID>TooGenericExceptionCaught:UserSpaceViewModel.kt$UserSpaceViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:VideoDetailViewModel.kt$VideoDetailViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:VideoInfoRepository.kt$VideoInfoRepository$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:WatchLaterViewModel.kt$WatchLaterViewModel$error: Exception</ID>
+    <ID>TooGenericExceptionThrown:OtherSetting.kt$throw RuntimeException("Test crash for upload verification")</ID>
+    <ID>TooManyFunctions:NetworkModule.kt$NetworkModule</ID>
+    <ID>TooManyFunctions:PlayerViewModel.kt$PlayerViewModel : ViewModel</ID>
     <ID>UnusedParameter:PlayerCustomShortcutsDialog.kt$keyCode: Int</ID>
-    <ID>UnusedParameter:PlayerGestureHandler.kt$controllerVisible: () -&gt; Boolean</ID>
-    <ID>UnusedParameter:PlayerScreens.kt$navController: NavController</ID>
     <ID>UnusedParameter:UserPanel.kt$onHide: () -&gt; Unit = {}</ID>
     <ID>UnusedParameter:VideoDetailScreen.kt$aid: Long</ID>
-    <ID>UnusedPrivateProperty:PlayerGestureHandler.kt$val duration = System.currentTimeMillis() - startTime</ID>
-    <ID>UnusedPrivateProperty:SearchResultViewModelTest.kt$SearchResultViewModelTest$val beforeCount = io.mockk.coVerify { searchRepo.searchType( keyword = any(), type = SearchType.MediaFt, tid = any(), order = any(), duration = any(), page = any(), preferApiType = any(), ) }</ID>
     <ID>UseCheckOrError:PlayerViewModel.kt$PlayerViewModel$throw IllegalStateException("视频源解析失败")</ID>
     <ID>UseCheckOrError:PlayerViewModel.kt$PlayerViewModel$throw IllegalStateException("课程中找不到当前分集")</ID>
-    <ID>UseCheckOrError:RemoteInputServer.kt$RemoteInputServer$throw IllegalStateException("手机输入服务启动超时，请检查端口 8278")</ID>
   </CurrentIssues>
 </SmellBaseline>

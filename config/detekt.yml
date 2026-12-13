@@ -1,19 +1,45 @@
 complexity:
+  # 不把测试夹具和声明式布局的大小当成业务逻辑复杂度。
   LongParameterList:
-    active: false
+    active: true
+    excludes: &testSources ['**/test/**', '**/testLegacy/**', '**/androidTest/**', '**/integrationTest/**']
+    ignoreAnnotated: ['Composable', 'Inject']
+    ignoreDefaultParameters: true
+    functionThreshold: 8
+    constructorThreshold: 10
   LongMethod:
-    active: false
+    active: true
+    excludes: *testSources
+    ignoreAnnotated: ['Composable']
+    threshold: 100
   ComplexCondition:
     active: true
     threshold: 5
   CyclomaticComplexMethod:
-    active: false
+    active: true
+    excludes: *testSources
+    threshold: 20
+    ignoreSimpleWhenEntries: true
   LargeClass:
-    active: false
+    active: true
+    excludes: *testSources
+    threshold: 600
   TooManyFunctions:
-    active: false
+    active: true
+    excludes: *testSources
+    thresholdInFiles: 25
+    thresholdInClasses: 25
+    thresholdInInterfaces: 25
+    thresholdInObjects: 25
+    thresholdInEnums: 25
+    ignorePrivate: true
+    ignoreOverridden: true
+    ignoreAnnotatedFunctions: ['Composable']
   NestedBlockDepth:
-    active: false
+    active: true
+    excludes: *testSources
+    ignoreAnnotated: ['Composable']
+    threshold: 5
 
 style:
   ReturnCount:
@@ -39,7 +65,7 @@ naming:
   FunctionNaming:
     active: true
     ignoreAnnotated: ['Composable']
-    excludes: &testSources ['**/test/**', '**/testLegacy/**', '**/androidTest/**', '**/integrationTest/**']
+    excludes: *testSources
   VariableNaming:
     active: true
     variablePattern: '[a-z][A-Za-z0-9]*'
@@ -55,11 +81,14 @@ empty-blocks:
 
 exceptions:
   SwallowedException:
-    active: false
+    active: true
+    excludes: *testSources
   TooGenericExceptionCaught:
-    active: false
+    active: true
+    excludes: *testSources
   TooGenericExceptionThrown:
-    active: false
+    active: true
+    excludes: *testSources
 
 potential-bugs:
   LateinitUsage:

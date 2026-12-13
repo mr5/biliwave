@@ -1,0 +1,3 @@
+debug	UseKtx	src/main/java/com/kuaishou/akdanmaku/cache/DrawingCacheHolder.kt	Bitmap.createBitmap(width, height, config).also {
+debug	UseKtx	src/main/java/com/kuaishou/akdanmaku/ext/DanmakuExt.kt	val EMPTY_BITMAP: Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+debug	UseTomlInstead	build.gradle.kts	testImplementation("junit:junit:4.13.2")

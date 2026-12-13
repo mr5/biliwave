@@ -1,0 +1,74 @@
+legacyDebug	CompositionLocalNaming	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	internal val detailAmbientPaletteLocal = staticCompositionLocalOf { detailAmbientPalette(intArrayOf()) }
+legacyDebug	CompositionLocalNaming	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	private val detailScrollStateLocal = staticCompositionLocalOf<ScrollState?> { null }
+legacyDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/component/livecard/LiveRoomCardData.kt	online >= 10_000 -> String.format("%.1f万", online / 10_000.0)
+legacyDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/component/livecard/LiveRoomCardData.kt	online >= 10_000_000 -> String.format("%.1f亿", online / 10_000_000.0)
+legacyDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchResultContent.kt	rating = if (p.star > 0) String.format("%.1f", p.star) else null,
+legacyDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/InfoSetting.kt	screenInfo?.let { "${it.first}x${it.second} @ ${String.format("%.1f", it.third)}fps" } ?: "无法读取"
+legacyDebug	DiscouragedApi	src/main/AndroidManifest.xml	android:screenOrientation="landscape"
+legacyDebug	IconDuplicates	src/main/res/mipmap-hdpi/ic_launcher.webp, src/main/res/mipmap-hdpi/ic_launcher_round.webp
+legacyDebug	IconDuplicates	src/main/res/mipmap-mdpi/ic_launcher.webp, src/main/res/mipmap-mdpi/ic_launcher_round.webp
+legacyDebug	IconDuplicates	src/main/res/mipmap-xhdpi/ic_launcher.webp, src/main/res/mipmap-xhdpi/ic_launcher_round.webp
+legacyDebug	IconDuplicates	src/main/res/mipmap-xxhdpi/ic_launcher.webp, src/main/res/mipmap-xxhdpi/ic_launcher_round.webp
+legacyDebug	IconDuplicates	src/main/res/mipmap-xxxhdpi/ic_launcher.webp, src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp
+legacyDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/component/search/SoftKeyboard.kt	searchModifier: Modifier = Modifier,
+legacyDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	modifier: Modifier = Modifier,
+legacyDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	modifier: Modifier = Modifier,
+legacyDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveContent.kt	modifier: Modifier = Modifier,
+legacyDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt	inputModifier: Modifier = Modifier,
+legacyDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_choose_user">选择用户</string>
+legacyDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_confirm_new">确认新密码</string>
+legacyDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_hint_blank_remove">留空并按确认键可取消用户锁</string>
+legacyDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_input_old">输入旧密码</string>
+legacyDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_input_password">请输入密码</string>
+legacyDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_set_new">设置新密码</string>
+legacyDebug	UseKtx	src/main/kotlin/dev/frost819/newbv/app/di/NetworkModule.kt	check(preferences.edit().putString("devices", state).commit()) { "Unable to persist pairings" }
+legacyDebug	UseKtx	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	Bitmap.createScaledBitmap(
+legacyDebug	UseOfNonLambdaOffsetOverload	src/main/kotlin/dev/frost819/newbv/app/ui/component/videocard/SmallVideoCard.kt	modifier = Modifier.fillMaxWidth().offset(y = if (coverHasFocus && !isTouchMode) 10.dp else 0.dp),
+legacyDebug	UseTomlInstead	build.gradle.kts	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+legacyDebug	VectorRaster	src/main/res/drawable/ic_splash_icon.xml	<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="1280" android:viewportHeight="1280">
+standardDebug	CompositionLocalNaming	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	internal val detailAmbientPaletteLocal = staticCompositionLocalOf { detailAmbientPalette(intArrayOf()) }
+standardDebug	CompositionLocalNaming	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	private val detailScrollStateLocal = staticCompositionLocalOf<ScrollState?> { null }
+standardDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/component/livecard/LiveRoomCardData.kt	online >= 10_000 -> String.format("%.1f万", online / 10_000.0)
+standardDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/component/livecard/LiveRoomCardData.kt	online >= 10_000_000 -> String.format("%.1f亿", online / 10_000_000.0)
+standardDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchResultContent.kt	rating = if (p.star > 0) String.format("%.1f", p.star) else null,
+standardDebug	DefaultLocale	src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/InfoSetting.kt	screenInfo?.let { "${it.first}x${it.second} @ ${String.format("%.1f", it.third)}fps" } ?: "无法读取"
+standardDebug	DiscouragedApi	src/main/AndroidManifest.xml	android:screenOrientation="landscape"
+standardDebug	IconDuplicates	src/main/res/mipmap-hdpi/ic_launcher.webp, src/main/res/mipmap-hdpi/ic_launcher_round.webp
+standardDebug	IconDuplicates	src/main/res/mipmap-mdpi/ic_launcher.webp, src/main/res/mipmap-mdpi/ic_launcher_round.webp
+standardDebug	IconDuplicates	src/main/res/mipmap-xhdpi/ic_launcher.webp, src/main/res/mipmap-xhdpi/ic_launcher_round.webp
+standardDebug	IconDuplicates	src/main/res/mipmap-xxhdpi/ic_launcher.webp, src/main/res/mipmap-xxhdpi/ic_launcher_round.webp
+standardDebug	IconDuplicates	src/main/res/mipmap-xxxhdpi/ic_launcher.webp, src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp
+standardDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/component/search/SoftKeyboard.kt	searchModifier: Modifier = Modifier,
+standardDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	modifier: Modifier = Modifier,
+standardDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	modifier: Modifier = Modifier,
+standardDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/live/LiveContent.kt	modifier: Modifier = Modifier,
+standardDebug	ModifierParameter	src/main/kotlin/dev/frost819/newbv/app/ui/screen/search/SearchInputContent.kt	inputModifier: Modifier = Modifier,
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/BVApplication.kt	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/BVApplication.kt	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) LegacyPlaybackCaches.covers = it.memoryCache
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/BVApplication.kt	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) LegacyPlaybackCaches.trim()
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/BVApplication.kt	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/di/NetworkModule.kt	muteSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M,
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/remote/AppRemoteController.kt	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) error("Mute is unavailable")
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/remote/AppRemoteController.kt	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) return activeNetwork
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/ui/component/settings/UpdateDialog.kt	val platform = if (Build.VERSION.SDK_INT < 23) "Android 5 兼容版" else "Android 6+ 主版"
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/MediaCodecScreen.kt	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/ui/screen/settings/content/InfoSetting.kt	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/update/UpdateCheck.kt	val asset = release.selectUpdateAsset(debug = BuildConfig.DEBUG, android5 = Build.VERSION.SDK_INT < 23)
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/util/CodecUtil.kt	@RequiresApi(Build.VERSION_CODES.M)
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/util/CodecUtil.kt	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/util/CodecUtil.kt	if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/util/VideoShotExtends.kt	if (Build.VERSION.SDK_INT in 21..22) LegacyPlaybackCaches.track(this)
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/viewmodel/player/DanmakuViewModel.kt	if (android.os.Build.VERSION.SDK_INT in 21..22) LegacyPlaybackCaches.track(it)
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/viewmodel/player/PlayerViewModel.kt	if (Build.VERSION.SDK_INT in 21..22) return false
+standardDebug	ObsoleteSdkInt	src/main/kotlin/dev/frost819/newbv/app/viewmodel/player/PlayerViewModel.kt	if (Build.VERSION.SDK_INT in Build.VERSION_CODES.LOLLIPOP until Build.VERSION_CODES.M) {
+standardDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_choose_user">选择用户</string>
+standardDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_confirm_new">确认新密码</string>
+standardDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_hint_blank_remove">留空并按确认键可取消用户锁</string>
+standardDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_input_old">输入旧密码</string>
+standardDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_input_password">请输入密码</string>
+standardDebug	UnusedResources	src/main/res/values/strings.xml	<string name="lock_set_new">设置新密码</string>
+standardDebug	UseKtx	src/main/kotlin/dev/frost819/newbv/app/di/NetworkModule.kt	check(preferences.edit().putString("devices", state).commit()) { "Unable to persist pairings" }
+standardDebug	UseKtx	src/main/kotlin/dev/frost819/newbv/app/ui/screen/detail/VideoDetailScreen.kt	Bitmap.createScaledBitmap(
+standardDebug	UseOfNonLambdaOffsetOverload	src/main/kotlin/dev/frost819/newbv/app/ui/component/videocard/SmallVideoCard.kt	modifier = Modifier.fillMaxWidth().offset(y = if (coverHasFocus && !isTouchMode) 10.dp else 0.dp),
+standardDebug	UseTomlInstead	build.gradle.kts	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+standardDebug	VectorRaster	src/main/res/drawable/ic_splash_icon.xml	<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="1280" android:viewportHeight="1280">
