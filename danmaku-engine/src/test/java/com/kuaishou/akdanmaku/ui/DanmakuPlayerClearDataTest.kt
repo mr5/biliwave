@@ -1,13 +1,19 @@
 package com.kuaishou.akdanmaku.ui
 
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Point
 import com.google.common.truth.Truth.assertThat
 import com.kuaishou.akdanmaku.data.DanmakuItemData
+import com.kuaishou.akdanmaku.ecs.system.DataSystem
+import com.kuaishou.akdanmaku.ecs.system.RenderSystem
+import com.kuaishou.akdanmaku.ext.withTrace
 import com.kuaishou.akdanmaku.render.SimpleRenderer
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowTrace
 
 /**
  * [DanmakuPlayer.clearData] 的 Robolectric 测试。
@@ -30,6 +36,102 @@ class DanmakuPlayerClearDataTest {
         textSize = 25,
         textColor = Color.WHITE,
     )
+
+    @Test
+    fun `nested traces close on missing holder and rendering failure`() {
+        fun draw(holder: Any?) {
+            withTrace("build") {
+                withTrace("draw") {
+                    if (holder == null) return
+                    error("invalid frame")
+                }
+            }
+        }
+
+        val initial = ShadowTrace.getCurrentSections().size
+        draw(null)
+        assertThat(ShadowTrace.getCurrentSections()).hasSize(initial)
+        assertThat(runCatching { draw(Any()) }.isFailure).isTrue()
+        assertThat(ShadowTrace.getCurrentSections()).hasSize(initial)
+    }
+
+    @Test
+    fun `two hours of live bursts retain only the active time window`() {
+        val player = DanmakuPlayer(SimpleRenderer())
+        val data = requireNotNull(player.engine.getSystem(DataSystem::class.java))
+        val sizes = mutableListOf<Int>()
+        try {
+            for (minute in 1..120) {
+                val now = minute * 60_000L
+                player.seekTo(now)
+                repeat(64) { player.sendLive(item(minute * 100L + it, now)) }
+                player.engine.preAct()
+                if (minute == 30 || minute == 60 || minute == 120) sizes.add(data.historySize)
+            }
+            assertThat(sizes).containsExactly(64, 64, 64).inOrder()
+        } finally {
+            player.release()
+        }
+    }
+
+    @Test
+    fun `render signals readiness even when hidden and releases its hit testing snapshot`() {
+        val player = DanmakuPlayer(SimpleRenderer())
+        val renderer = requireNotNull(player.engine.getSystem(RenderSystem::class.java))
+        var signals = 0
+        try {
+            player.engine.start()
+            renderer.update(0f)
+            renderer.draw(Canvas()) { signals++ }
+            assertThat(renderer.getDanmakus(Point())).isEmpty()
+            player.engine.context.config.visibility = false
+            renderer.draw(Canvas()) { signals++ }
+            assertThat(signals).isEqualTo(2)
+            assertThat(renderer.getDanmakus(Point())).isNull()
+            player.engine.context.config.visibility = true
+            renderer.release()
+            assertThat(renderer.getDanmakus(Point())).isNull()
+        } finally {
+            player.release()
+        }
+    }
+
+    @Test
+    fun `live history expires and vod history remains available for backward seeks`() {
+        val player = DanmakuPlayer(SimpleRenderer())
+        val data = requireNotNull(player.engine.getSystem(DataSystem::class.java))
+        player.sendLive(item(1, 1000))
+        player.engine.preAct()
+        player.seekTo(120_000)
+        player.engine.preAct()
+        assertThat(data.historySize).isEqualTo(0)
+        player.clearData()
+        player.updateData(listOf(item(2, 1000)))
+        player.engine.preAct()
+        assertThat(data.historySize).isEqualTo(1)
+        player.release()
+    }
+
+    @Test
+    fun `paused live player drops incoming messages and resumes on start`() {
+        val player = DanmakuPlayer(SimpleRenderer())
+        val data = requireNotNull(player.engine.getSystem(DataSystem::class.java))
+        DanmakuPlayer.isManualStep = true
+        try {
+            player.start()
+            player.pause()
+            player.sendLive(item(1, 1000))
+            player.engine.preAct()
+            assertThat(data.historySize).isEqualTo(0)
+            player.start()
+            player.sendLive(item(2, 1000))
+            player.engine.preAct()
+            assertThat(data.historySize).isEqualTo(1)
+        } finally {
+            DanmakuPlayer.isManualStep = false
+            player.release()
+        }
+    }
 
     @Test
     fun `clearData removes entities and allows re-adding same danmakuId`() {

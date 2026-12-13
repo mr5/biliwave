@@ -40,8 +40,7 @@ import com.kuaishou.akdanmaku.data.DataSource
 import com.kuaishou.akdanmaku.ecs.DanmakuEngine
 import com.kuaishou.akdanmaku.ecs.system.DataSystem
 import com.kuaishou.akdanmaku.ecs.system.RenderSystem
-import com.kuaishou.akdanmaku.ext.endTrace
-import com.kuaishou.akdanmaku.ext.startTrace
+import com.kuaishou.akdanmaku.ext.withTrace
 import com.kuaishou.akdanmaku.render.DanmakuRenderer
 import com.kuaishou.akdanmaku.render.SimpleRenderer
 import com.kuaishou.akdanmaku.utils.Fraction
@@ -98,6 +97,9 @@ class DanmakuPlayer(
     @Volatile
     private var started = false
 
+    @Volatile
+    private var paused = false
+
     private val dataSystem: DataSystem?
         get() = engine.getSystem(DataSystem::class.java)
 
@@ -127,11 +129,13 @@ class DanmakuPlayer(
      * 运行在[actionHandler] [actionThread] 线程中
      */
     private fun postFrameCallback() {
-        Choreographer.getInstance().postFrameCallback(frameCallback)
+        val choreographer = Choreographer.getInstance()
+        choreographer.removeFrameCallback(frameCallback)
+        if (!paused && !isReleased) choreographer.postFrameCallback(frameCallback)
     }
 
     private fun updateFrame(deltaTimeSeconds: Float? = null) {
-        if (!started || isReleased) {
+        if (!started || paused || isReleased) {
             return
         }
 
@@ -146,24 +150,22 @@ class DanmakuPlayer(
             // Wait for acquiring a permit.
             drawSemaphore.acquire()
         }
-        if (!started || isReleased) {
+        if (!started || paused || isReleased) {
             return
         }
-        startTrace("updateFrame")
-        // Do work in actionThread.
-        engine.act()
-        // Post invalidate view to force onDraw's call on next frame.
-        startTrace("postInvalidate")
-        danmakuView?.get()?.postInvalidateOnAnimation()
-        endTrace()
-        endTrace()
+        withTrace("updateFrame") {
+            engine.act()
+            withTrace("postInvalidate") {
+                danmakuView?.get()?.postInvalidateOnAnimation()
+            }
+        }
     }
 
     internal fun draw(canvas: Canvas) {
         if (isReleased) {
             return
         }
-        if (!isManualStep) {
+        if (!isManualStep && !paused) {
             // Time goes one step.
             engine.step()
         }
@@ -212,25 +214,36 @@ class DanmakuPlayer(
      * @param danmakuConfig 弹幕配置
      */
     fun start(danmakuConfig: DanmakuConfig? = null) {
+        if (isReleased) return
         danmakuConfig?.let {
             updateConfig(it)
         }
         engine.start()
-        if (!started) {
+        if (!started || paused) {
             started = true
+            paused = false
             if (!isManualStep) {
+                releaseSemaphore()
                 actionHandler.post { postFrameCallback() }
             }
         }
     }
 
     fun pause() {
+        if (isReleased) return
         engine.pause()
+        if (!started || paused) return
+        paused = true
+        releaseSemaphore()
+        actionHandler.removeMessages(MSG_FRAME_UPDATE)
+        actionHandler.post {
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
+        }
     }
 
     fun stop() {
-        engine.pause()
         seekTo(0)
+        pause()
     }
 
     /**
@@ -240,19 +253,18 @@ class DanmakuPlayer(
         if (isReleased) {
             return
         }
-        danmakuView = null
         isReleased = true
-        actionHandler.removeCallbacksAndMessages(null)
-//    Choreographer.getInstance().removeFrameCallback(frameCallback)
+        danmakuView?.get()?.danmakuPlayer = null
+        danmakuView = null
         started = false
-        // 放行信号量，解除 ActionThread 在 drawSemaphore.acquire() 上的阻塞，
-        // 否则 quitSafely() 无法终止线程，导致线程及整个引擎对象图泄漏。
+        actionHandler.removeCallbacksAndMessages(null)
         drawSemaphore.release()
-        actionThread.quitSafely()
-        // 等待 ActionThread 完整结束（含正在执行的 act()）后再释放引擎，避免并发修改 systems；
-        // 引擎释放仍在调用线程（主线程）执行，与 draw() 保持串行。
-        actionThread.join()
-        engine.release()
+        // 按队列顺序等最后一次 act() 离开后再回到主线程释放，避免 join 阻塞 UI。
+        actionHandler.post {
+            Choreographer.getInstance().removeFrameCallback(frameCallback)
+            Handler(Looper.getMainLooper()).post { engine.release() }
+            actionThread.quitSafely()
+        }
     }
 
     fun seekTo(positionMs: Long) {
@@ -294,6 +306,11 @@ class DanmakuPlayer(
      */
     fun updateItems(items: List<DanmakuItem>) {
         dataSystem?.addItems(items)
+    }
+
+    /** 直播没有回放需求，过期消息随播放窗口淘汰。 */
+    fun sendLive(danmaku: DanmakuItemData) {
+        if (!paused && !isReleased) dataSystem?.addLiveItem(obtainItem(danmaku))
     }
 
     fun send(danmaku: DanmakuItemData): DanmakuItem {

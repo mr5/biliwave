@@ -3,10 +3,6 @@
     <file name="src/main/java/com/kuaishou/akdanmaku/DanmakuConfig.kt">
         <error line="205" column="13" source="standard:property-naming" />
     </file>
-    <file name="src/main/java/com/kuaishou/akdanmaku/cache/CacheManager.kt">
-        <error line="26" column="1" source="standard:no-wildcard-imports" />
-        <error line="40" column="1" source="standard:no-wildcard-imports" />
-    </file>
     <file name="src/main/java/com/kuaishou/akdanmaku/collection/OrderedRangeList.kt">
         <error line="27" column="1" source="standard:no-wildcard-imports" />
     </file>

@@ -77,6 +77,11 @@ internal class DataSystem(
 
     private val idSet = hashSetOf<Long>()
 
+    @Volatile
+    private var live = false
+    private var nextEvictionMs = 0L
+    internal val historySize: Int get() = sortedData.size
+
     override fun removedFromEngine(engine: Engine) {
         super.removedFromEngine(engine)
         sortedData.clear()
@@ -141,6 +146,18 @@ internal class DataSystem(
         addPendingItems()
         withTrace("DataSystem_sort") {
             sort()
+        }
+        if (live && currentTimeMs >= nextEvictionMs) {
+            synchronized(this) {
+                var expired = 0
+                while (expired < sortedData.size && sortedData[expired].timePosition < startTime) expired++
+                if (expired > 0) {
+                    sortedData.subList(0, expired).clear()
+                    currentData.startIndex = (currentData.startIndex - expired).coerceAtLeast(0)
+                    currentData.endIndex -= expired
+                }
+                nextEvictionMs = currentTimeMs + 1000L
+            }
         }
         // 当 目前的数据切片不能覆盖以当桥时间为起始点的屏幕时，需要重新切片
         if (forceUpdate ||
@@ -255,8 +272,16 @@ internal class DataSystem(
                 items
             }
 
-        sortedData.removeAll(updateItems)
-        sortedData.addAll(updateItems)
+        if (pendingItems.isEmpty() && updateItems.isEmpty()) return
+        if (updateItems.isNotEmpty()) {
+            sortedData.removeAll(updateItems)
+            sortedData.addAll(updateItems)
+        }
+        val appendInOrder =
+            live &&
+                updateItems.isEmpty() &&
+                (sortedData.lastOrNull()?.timePosition ?: Long.MIN_VALUE) <= pendingItems.first().timePosition &&
+                (1 until pendingItems.size).all { pendingItems[it - 1] <= pendingItems[it] }
         sortedData.addAll(pendingItems)
         val beforeStartCount = pendingItems.count { it.data.position < startTimeMills }
         val currentItems = pendingItems.filter { it.data.position in startTimeMills until endTimeMills }
@@ -268,9 +293,7 @@ internal class DataSystem(
         currentData.data.addAll(currentItems)
         pendingCreateItems.addAll(currentItems)
 
-        if (pendingItems.isNotEmpty() || updateItems.isNotEmpty()) {
-            shouldSort = true
-        }
+        if (!appendInOrder) shouldSort = true
         currentData.shouldSort = currentData.shouldSort || currentItems.isNotEmpty() || currentUpdateItems.isNotEmpty()
     }
 
@@ -305,6 +328,8 @@ internal class DataSystem(
             engine.removeEntity(entity)
         }
         synchronized(this) {
+            live = false
+            nextEvictionMs = 0L
             pendingAddItems.clear()
             pendingUpdateItems.clear()
             pendingCreateItems.clear()
@@ -320,6 +345,14 @@ internal class DataSystem(
             // 强制下一次 updateEntities 重新切片，避免沿用旧窗口索引
             forceUpdate = true
         }
+    }
+
+    @Synchronized
+    fun addLiveItem(item: DanmakuItem) {
+        live = true
+        // 暂停或视图尚未绑定时，保留最近一批消息即可。
+        if (pendingAddItems.size >= 1024) pendingAddItems.subList(0, 512).clear()
+        pendingAddItems.add(item)
     }
 
     fun addItem(item: DanmakuItem) {

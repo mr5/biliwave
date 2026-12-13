@@ -23,7 +23,10 @@
 
 package com.kuaishou.akdanmaku.cache
 
-import android.os.*
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Message
 import android.util.Log
 import com.kuaishou.akdanmaku.DanmakuConfig
 import com.kuaishou.akdanmaku.DanmakuConfig.Companion.CACHE_POOL_MAX_MEMORY_SIZE
@@ -32,12 +35,11 @@ import com.kuaishou.akdanmaku.data.DanmakuItemData
 import com.kuaishou.akdanmaku.data.ItemState
 import com.kuaishou.akdanmaku.data.state.DrawState
 import com.kuaishou.akdanmaku.ecs.DanmakuEngine
-import com.kuaishou.akdanmaku.ext.endTrace
-import com.kuaishou.akdanmaku.ext.startTrace
+import com.kuaishou.akdanmaku.ext.withTrace
 import com.kuaishou.akdanmaku.render.DanmakuRenderer
 import com.kuaishou.akdanmaku.ui.DanmakuDisplayer
 import com.kuaishou.akdanmaku.utils.Size
-import java.util.*
+import java.util.Collections
 
 /**
  * 缓存管理器，用于完成后台缓存绘制与管理缓存相关对象
@@ -165,73 +167,72 @@ class CacheManager(
                         return
                     }
 
-                    startTrace("CacheManager_checkMeasure")
-                    val drawState = item.drawState
-                    // check measure
-                    if (!drawState.isMeasured(config.measureGeneration)) {
-                        val size = renderer.measure(item, info.displayer, config)
-                        drawState.width = size.width.toFloat()
-                        drawState.height = size.height.toFloat()
-                        drawState.measureGeneration = config.measureGeneration
-                        item.state = ItemState.Measured
+                    withTrace("CacheManager_checkMeasure") {
+                        val drawState = item.drawState
+                        // check measure
+                        if (!drawState.isMeasured(config.measureGeneration)) {
+                            val size = renderer.measure(item, info.displayer, config)
+                            drawState.width = size.width.toFloat()
+                            drawState.height = size.height.toFloat()
+                            drawState.measureGeneration = config.measureGeneration
+                            item.state = ItemState.Measured
+                        }
                     }
-                    endTrace()
                 }
                 WORKER_MSG_BUILD_CACHE -> {
                     val info = msg.obj as? CacheInfo ?: return
 
-                    startTrace("CacheManager_buildCache")
-                    val config = info.config
-                    val item = info.item
-                    val drawState = item.drawState
+                    withTrace("CacheManager_buildCache") {
+                        val config = info.config
+                        val item = info.item
+                        val drawState = item.drawState
 
-                    startTrace("CacheManager_checkCache")
-                    // check drawingCache
-                    if (drawState.drawingCache.get() == null ||
-                        drawState.drawingCache == DrawingCache.EMPTY_DRAWING_CACHE ||
-                        isSizeJustified(drawState)
-                    ) {
-                        if (drawState.drawingCache != DrawingCache.EMPTY_DRAWING_CACHE &&
-                            drawState.drawingCache.get() != null
-                        ) {
-                            drawState.drawingCache.decreaseReference()
+                        withTrace("CacheManager_checkCache") {
+                            // check drawingCache
+                            if (drawState.drawingCache.get() == null ||
+                                drawState.drawingCache == DrawingCache.EMPTY_DRAWING_CACHE ||
+                                isSizeJustified(drawState)
+                            ) {
+                                if (drawState.drawingCache != DrawingCache.EMPTY_DRAWING_CACHE &&
+                                    drawState.drawingCache.get() != null
+                                ) {
+                                    drawState.drawingCache.decreaseReference()
+                                }
+                                drawState.drawingCache =
+                                    cachePool.acquire(drawState.width.toInt(), drawState.height.toInt())
+                                        ?: DrawingCache().build(
+                                            drawState.width.toInt(),
+                                            drawState.height.toInt(),
+                                            info.displayer.densityDpi,
+                                            checkSize = true,
+                                        )
+                                drawState.drawingCache.erase()
+                                drawState.drawingCache.increaseReference()
+                                drawState.drawingCache.cacheManager = this@CacheManager
+                            }
                         }
-                        drawState.drawingCache =
-                            cachePool.acquire(drawState.width.toInt(), drawState.height.toInt())
-                                ?: DrawingCache().build(
-                                    drawState.width.toInt(),
-                                    drawState.height.toInt(),
-                                    info.displayer.densityDpi,
-                                    checkSize = true,
-                                )
-                        drawState.drawingCache.erase()
-                        drawState.drawingCache.increaseReference()
-                        drawState.drawingCache.cacheManager = this@CacheManager
-                    }
-                    endTrace()
 
-                    startTrace("CacheManager_drawCache")
-                    val holder = drawState.drawingCache.get()
-                    if (holder == null) {
-                        cachePool.release(drawState.drawingCache)
-                        drawState.drawingCache = DrawingCache.EMPTY_DRAWING_CACHE
-                        item.state = ItemState.Error
-                        return
-                    }
-                    // draw cache
-                    synchronized(drawState) {
-                        try {
-                            renderer.draw(item, holder.canvas, info.displayer, config)
-                            item.state = ItemState.Rendered
-                            item.drawState.cacheGeneration = config.cacheGeneration
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            item.state = ItemState.Error
+                        withTrace("CacheManager_drawCache") {
+                            val holder = drawState.drawingCache.get()
+                            if (holder == null) {
+                                cachePool.release(drawState.drawingCache)
+                                drawState.drawingCache = DrawingCache.EMPTY_DRAWING_CACHE
+                                item.state = ItemState.Error
+                                return
+                            }
+                            // draw cache
+                            synchronized(drawState) {
+                                try {
+                                    renderer.draw(item, holder.canvas, info.displayer, config)
+                                    item.state = ItemState.Rendered
+                                    item.drawState.cacheGeneration = config.cacheGeneration
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                    item.state = ItemState.Error
+                                }
+                            }
                         }
                     }
-                    endTrace()
-//          callbackHandler.obtainMessage(MSG_CACHE_BUILT, info.item).sendToTarget()
-                    endTrace()
                 }
                 WORKER_MSG_SEEK -> {
                     removeCallbacksAndMessages(null)

@@ -34,13 +34,15 @@ import dev.frost819.newbv.danmaku.engine.BuildConfig
  */
 inline fun <T> withTrace(
     name: String,
-    crossinline block: () -> T,
+    block: () -> T,
 ): T {
     if (!BuildConfig.DEBUG) return block()
     Trace.beginSection(name)
-    val t = block()
-    Trace.endSection()
-    return t
+    return try {
+        block()
+    } finally {
+        Trace.endSection()
+    }
 }
 
 fun startTrace(name: String) {

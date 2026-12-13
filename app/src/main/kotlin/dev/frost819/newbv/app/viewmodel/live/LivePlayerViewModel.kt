@@ -370,7 +370,7 @@ class LivePlayerViewModel
                     userId = mid,
                     mergedType = DanmakuItemData.MERGED_TYPE_NORMAL,
                 )
-            danmakuPlayer?.send(data)
+            danmakuPlayer?.sendLive(data)
         }
 
         /**
