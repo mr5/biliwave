@@ -47,6 +47,11 @@ class NoticeTest(unittest.TestCase):
 
 
 class ReleaseBodyTest(unittest.TestCase):
+    def test_changelog_skips_unpublished_tags_and_the_current_release(self):
+        with patch.dict(os.environ, STABLE_RELEASE_TAGS="v0.1.16\nv0.1.14"), patch.object(generate_release_body, "_git") as git:
+            self.assertEqual(generate_release_body._previous_tag("v0.1.16"), "v0.1.14")
+            git.assert_called_once_with("merge-base", "--is-ancestor", "refs/tags/v0.1.14", "v0.1.16")
+
     def test_update_dialog_shows_summary_before_download_instructions(self):
         tag = 'v0.1.12'
         summary = (ROOT / '.github/release-notes' / f'{tag}.md').read_text(encoding='utf-8').strip()

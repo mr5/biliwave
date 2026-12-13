@@ -179,10 +179,13 @@ jobs:
           name: BiliWave-${{ needs.source.outputs.sha }}
           path: dist
       - name: Check the release revision and prepare notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
           (cd dist && sha256sum --check SHA256SUMS)
-          GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/generate_release_body.py release_body.md
+          stable=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName')
+          STABLE_RELEASE_TAGS="$stable" GITHUB_REF_NAME="$RELEASE_TAG" python3 .github/scripts/generate_release_body.py release_body.md
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: dist/*

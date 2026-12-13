@@ -48,6 +48,14 @@ def _git(*args: str) -> str:
 
 
 def _previous_tag(tag: str) -> str | None:
+    # A cancelled release may have a Git tag but no public APKs.
+    for candidate in os.environ.get("STABLE_RELEASE_TAGS", "").splitlines():
+        if candidate != tag and re.fullmatch(r"v[0-9]+(?:[.][0-9]+){2,3}", candidate):
+            try:
+                _git("merge-base", "--is-ancestor", "refs/tags/" + candidate, tag)
+                return candidate
+            except subprocess.CalledProcessError:
+                continue
     try:
         described = _git("describe", "--tags", "--abbrev=0", f"{tag}^").strip()
     except subprocess.CalledProcessError:
