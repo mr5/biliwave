@@ -25,22 +25,32 @@ class WidevinePlaybackException(
 /** 仅在 App 影视取流的 IO 线程读取当前设备能力，不触发开会话或证书申请。 */
 fun deviceWidevineLevel(): Int = readWidevineLevel { MediaDrm(C.WIDEVINE_UUID) }
 
-@Suppress("DEPRECATION")
 internal fun readWidevineLevel(create: () -> MediaDrm): Int =
     try {
-        val drm = create()
-        try {
-            when (drm.getPropertyString("securityLevel")) {
-                "L1" -> 1
-                "L2" -> 2
-                "L3" -> 3
-                else -> 0
-            }
-        } finally {
-            if (Build.VERSION.SDK_INT >= 28) drm.close() else drm.release()
-        }
+        withWidevine(create) { level() }
     } catch (_: android.media.UnsupportedSchemeException) {
         0
     } catch (_: RuntimeException) {
         0
     }
+
+internal fun MediaDrm.level(): Int =
+    when (getPropertyString("securityLevel")) {
+        "L1" -> 1
+        "L2" -> 2
+        "L3" -> 3
+        else -> 0
+    }
+
+@Suppress("DEPRECATION")
+internal inline fun <T> withWidevine(
+    create: () -> MediaDrm,
+    action: MediaDrm.() -> T,
+): T {
+    val drm = create()
+    return try {
+        drm.action()
+    } finally {
+        if (Build.VERSION.SDK_INT >= 28) drm.close() else drm.release()
+    }
+}
