@@ -3,8 +3,16 @@ package com.kuaishou.akdanmaku.ui
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Point
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import com.badlogic.ashley.core.EntitySystem
 import com.google.common.truth.Truth.assertThat
+import com.kuaishou.akdanmaku.DanmakuConfig
+import com.kuaishou.akdanmaku.cache.CacheManager
+import com.kuaishou.akdanmaku.data.DanmakuItem
 import com.kuaishou.akdanmaku.data.DanmakuItemData
+import com.kuaishou.akdanmaku.data.ItemState
 import com.kuaishou.akdanmaku.ecs.system.DataSystem
 import com.kuaishou.akdanmaku.ecs.system.RenderSystem
 import com.kuaishou.akdanmaku.ext.withTrace
@@ -14,6 +22,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 /**
  * [DanmakuPlayer.clearData] 的 Robolectric 测试。
@@ -114,6 +125,68 @@ class DanmakuPlayerClearDataTest {
         player.engine.preAct()
         assertThat(data.historySize).isEqualTo(1)
         player.release()
+    }
+
+    @Test
+    fun `trimming idle bitmaps preserves freshly measured and rendered live items`() {
+        val callbackThread = HandlerThread("CacheCallback").apply { start() }
+        val ready = CountDownLatch(1)
+        val callback =
+            Handler(callbackThread.looper) { message ->
+                if (message.what == CacheManager.MSG_CACHE_RENDER) ready.countDown()
+                true
+            }
+        val cache = CacheManager(callback, SimpleRenderer())
+        val active = DanmakuItem(item(1, 0))
+        try {
+            val config = DanmakuConfig()
+            val displayer = DanmakuView.ViewDisplayer()
+            cache.requestMeasure(active, displayer, config)
+            cache.requestBuildCache(active, displayer, config)
+            cache.trimIdleCaches()
+            cache.requestBuildSign()
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue()
+            assertThat(active.state).isEqualTo(ItemState.Rendered)
+            assertThat(active.drawState.isMeasured(config.measureGeneration)).isTrue()
+            assertThat(active.drawState.drawingCache.get()).isNotNull()
+        } finally {
+            active.cacheRecycle()
+            cache.release()
+            callbackThread.quitSafely()
+        }
+    }
+
+    @Test
+    fun `stopping resets the frame clock and restarting preserves playback speed`() {
+        val player = DanmakuPlayer(SimpleRenderer())
+        val frames = LinkedBlockingQueue<Long>()
+        val manual = DanmakuPlayer.isManualStep
+        DanmakuPlayer.isManualStep = true
+        try {
+            // 同一队列上回读帧结束后的时间，避免主线程和引擎争用计时器。
+            player.engine.addSystem(
+                object : EntitySystem() {
+                    override fun update(deltaTime: Float) {
+                        Handler(requireNotNull(Looper.myLooper())).post { frames.add(player.getCurrentTimeMs()) }
+                    }
+                },
+            )
+            player.start()
+            player.seekTo(1_000)
+            player.updatePlaySpeed(2f)
+            player.step(125)
+            assertThat(frames.poll(5, TimeUnit.SECONDS)).isEqualTo(1_250L)
+
+            player.stop()
+            assertThat(player.engine.isPaused).isTrue()
+            assertThat(player.getCurrentTimeMs()).isEqualTo(0L)
+            player.start()
+            player.step(250)
+            assertThat(frames.poll(5, TimeUnit.SECONDS)).isEqualTo(500L)
+        } finally {
+            player.release()
+            DanmakuPlayer.isManualStep = manual
+        }
     }
 
     @Test
