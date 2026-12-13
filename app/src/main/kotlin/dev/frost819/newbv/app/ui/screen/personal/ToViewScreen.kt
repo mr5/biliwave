@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,8 +62,19 @@ fun ToViewScreen(
 
     val (unwatched, watched) =
         remember(viewModel.toViewItems.toList()) {
-            viewModel.toViewItems.partition { it.progress != -1 }
+            viewModel.toViewItems.distinctBy { it.toViewKey() }.partition { it.progress != -1 }
         }
+    val keys =
+        remember(unwatched, watched) {
+            buildList<String?> {
+                if (unwatched.isNotEmpty()) add(null)
+                unwatched.forEach { add(it.toViewKey()) }
+                if (watched.isNotEmpty()) add(null)
+                watched.forEach { add(it.toViewKey()) }
+            }
+        }
+
+    RestorePersonalGrid(gridState, focusSaver, keys, state.ownerUid)
 
     LaunchedEffect(Unit) {
         viewModel.effect.collect { effect ->
@@ -100,7 +111,7 @@ fun ToViewScreen(
             item(span = { GridItemSpan(maxLineSpan) }, key = "unwatched_header") {
                 SectionHeader(title = "未看完 (${unwatched.size})")
             }
-            itemsIndexed(items = unwatched) { index, item ->
+            items(items = unwatched, key = { it.toViewKey() }) { item ->
                 val cardData =
                     remember(item) {
                         val durationMs = item.duration * 1000L
@@ -133,7 +144,7 @@ fun ToViewScreen(
                         )
                     }
                 SmallVideoCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "toview_unwatched_$index"),
+                    modifier = Modifier.focusSaverItem(focusSaver, item.toViewKey()),
                     data = cardData,
                     onClick = {
                         navController.navigateFromVideoCard(cardData)
@@ -156,7 +167,7 @@ fun ToViewScreen(
             item(span = { GridItemSpan(maxLineSpan) }, key = "watched_header") {
                 SectionHeader(title = "已看完 (${watched.size})")
             }
-            itemsIndexed(items = watched) { index, item ->
+            items(items = watched, key = { it.toViewKey() }) { item ->
                 val cardData =
                     remember(item) {
                         val durationMs = item.duration * 1000L
@@ -177,7 +188,7 @@ fun ToViewScreen(
                         )
                     }
                 SmallVideoCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "toview_watched_$index"),
+                    modifier = Modifier.focusSaverItem(focusSaver, item.toViewKey()),
                     data = cardData,
                     onClick = {
                         navController.navigateFromVideoCard(cardData)

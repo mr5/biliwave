@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,12 +27,17 @@ import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.videocard.SmallVideoCard
 import dev.frost819.newbv.app.ui.component.videocard.VideoCardData
+import dev.frost819.newbv.app.ui.navigation.PgcFeatureRoute
+import dev.frost819.newbv.app.ui.navigation.SearchResultRoute
 import dev.frost819.newbv.app.ui.navigation.UserSpaceRoute
 import dev.frost819.newbv.app.ui.navigation.navigateFromVideoCard
+import dev.frost819.newbv.app.util.ToastUtils
 import dev.frost819.newbv.app.util.formatHourMinSec
 import dev.frost819.newbv.app.viewmodel.common.CollectWatchLaterEffects
 import dev.frost819.newbv.app.viewmodel.common.WatchLaterViewModel
 import dev.frost819.newbv.app.viewmodel.personal.PersonalViewModel
+import dev.frost819.newbv.biliapi.entity.user.HistoryItem
+import dev.frost819.newbv.biliapi.entity.user.HistoryItemType
 import dev.frost819.newbv.data.datastore.LeftNaviItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -63,6 +69,10 @@ fun HistoryScreen(
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
 
     CollectWatchLaterEffects(watchLaterViewModel)
+    val context = LocalContext.current
+    val entries = remember(state.historyItems) { state.historyItems.distinctBy { it.historyKey() } }
+    val keys = remember(entries) { entries.map { it.historyKey() } }
+    RestorePersonalGrid(gridState, focusSaver, keys, state.ownerUid)
 
     if (state.historyItems.isEmpty() && !state.historyLoading && !state.historyError) {
         Box(
@@ -77,14 +87,14 @@ fun HistoryScreen(
         return
     }
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, entries.size) {
         snapshotFlow {
             gridState.layoutInfo.visibleItemsInfo
                 .lastOrNull()
                 ?.index
         }.distinctUntilChanged()
             .filter { index ->
-                index != null && index >= state.historyItems.size - 20
+                index != null && index >= entries.size - 20
             }.collect {
                 viewModel.loadHistory()
             }
@@ -99,8 +109,8 @@ fun HistoryScreen(
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         itemsIndexed(
-            items = state.historyItems,
-            key = { index, _ -> index },
+            items = entries,
+            key = { index, _ -> keys[index] },
         ) { index, item ->
             val cardData =
                 remember(item) {
@@ -125,7 +135,7 @@ fun HistoryScreen(
                         avid = item.oid,
                         bvid = item.bvid,
                         cid = item.cid,
-                        epid = item.epid,
+                        epid = item.epid?.takeIf { item.type == HistoryItemType.Pgc && it > 0 },
                         title = item.title,
                         cover = item.cover,
                         playString = "",
@@ -137,20 +147,35 @@ fun HistoryScreen(
                         progress = progressRatio,
                     )
                 }
+            val open: (Boolean) -> Unit = { detail ->
+                when (val target = item.historyTarget()) {
+                    HistoryTarget.Video -> navController.navigateFromVideoCard(cardData, forceDetail = detail)
+                    is HistoryTarget.Feature -> navController.navigate(target.route)
+                    HistoryTarget.MissingEpisode -> {
+                        if (item.title.isBlank()) {
+                            ToastUtils.show(context, "这条番剧记录缺少剧集信息，无法打开")
+                        } else {
+                            ToastUtils.show(context, "这条记录缺少剧集信息，已按标题搜索")
+                            navController.navigate(SearchResultRoute(item.title))
+                        }
+                    }
+                }
+            }
             SmallVideoCard(
-                modifier = Modifier.focusSaverItem(focusSaver, "history_$index"),
+                modifier = Modifier.focusSaverItem(focusSaver, keys[index]),
                 data = cardData,
-                onClick = {
-                    navController.navigateFromVideoCard(cardData)
-                },
-                onGoToDetailPage = {
-                    navController.navigateFromVideoCard(cardData, forceDetail = true)
-                },
+                onClick = { open(false) },
+                onGoToDetailPage = { open(true) },
                 onGoToUpPage =
                     item.mid?.let { mid ->
                         { navController.navigate(UserSpaceRoute(mid = mid, name = item.author)) }
                     },
-                onAddWatchLater = { watchLaterViewModel.addToView(aid = item.oid) },
+                onAddWatchLater =
+                    if (item.type == HistoryItemType.Archive) {
+                        { watchLaterViewModel.addToView(aid = item.oid) }
+                    } else {
+                        null
+                    },
             )
         }
 
@@ -163,4 +188,21 @@ fun HistoryScreen(
             )
         }
     }
+}
+
+internal sealed interface HistoryTarget {
+    data object Video : HistoryTarget
+
+    data class Feature(
+        val route: PgcFeatureRoute,
+    ) : HistoryTarget
+
+    data object MissingEpisode : HistoryTarget
+}
+
+internal fun HistoryItem.historyTarget(): HistoryTarget {
+    if (type != HistoryItemType.Pgc) return HistoryTarget.Video
+    epid?.takeIf { it > 0 }?.let { return HistoryTarget.Feature(PgcFeatureRoute(epid = it.toLong())) }
+    seasonId?.takeIf { it > 0 }?.let { return HistoryTarget.Feature(PgcFeatureRoute(seasonId = it.toLong())) }
+    return HistoryTarget.MissingEpisode
 }

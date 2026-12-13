@@ -70,6 +70,9 @@ fun FavoriteScreen(
     val watchLaterViewModel: WatchLaterViewModel = hiltViewModel()
 
     CollectWatchLaterEffects(watchLaterViewModel)
+    val videos = remember(state.favoriteItems) { state.favoriteItems.distinctBy { it.id } }
+    val keys = remember(videos, state.currentFolderId) { videos.map { "favorite_${state.currentFolderId}_${it.id}" } }
+    RestorePersonalGrid(gridState, focusSaver, keys, state.ownerUid to state.currentFolderId)
 
     if (state.favoriteFolders.isEmpty() && !state.favoriteLoading && !state.favoriteError) {
         Box(
@@ -84,14 +87,14 @@ fun FavoriteScreen(
         return
     }
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, videos.size) {
         snapshotFlow {
             gridState.layoutInfo.visibleItemsInfo
                 .lastOrNull()
                 ?.index
         }.distinctUntilChanged()
             .filter { index ->
-                index != null && index >= state.favoriteItems.size - 20
+                index != null && index >= videos.size - 20
             }.collect {
                 if (state.currentFolderId != -1L) {
                     viewModel.loadFavoriteItems(state.currentFolderId)
@@ -134,8 +137,8 @@ fun FavoriteScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             itemsIndexed(
-                items = state.favoriteItems,
-                key = { _, item -> item.id },
+                items = videos,
+                key = { index, _ -> keys[index] },
             ) { index, item ->
                 val cardData =
                     remember(item) {
@@ -153,7 +156,7 @@ fun FavoriteScreen(
                         )
                     }
                 SmallVideoCard(
-                    modifier = Modifier.focusSaverItem(focusSaver, "favorite_$index"),
+                    modifier = Modifier.focusSaverItem(focusSaver, keys[index]),
                     data = cardData,
                     onClick = {
                         navController.navigateFromVideoCard(cardData)
