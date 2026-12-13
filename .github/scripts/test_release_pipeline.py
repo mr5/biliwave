@@ -38,7 +38,7 @@ class PipelineTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.dist = Path(folder.name)
         self.files = [self.dist / name for name in (
-            "BiliWave_100_release-system-fonts.apk", "BiliWave_100_release-android5-system-fonts.apk",
+            "BiliWave_100_release.apk", "BiliWave_100_release-android5.apk",
             "standard.cdx.json", "legacy.cdx.json")]
         for file in self.files:
             file.write_bytes(file.name.encode())

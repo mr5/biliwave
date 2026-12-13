@@ -16,7 +16,7 @@ BiliWave 由社区维护，与哔哩哔哩官方没有隶属关系。项目沿�
 
 ## Android 5 兼容版
 
-文件名含 `-android5-` 的安装包还集成了 [Jellyfin Media3 FFmpeg Decoder 1.8.0+1](https://github.com/jellyfin/jellyfin-androidx-media/tree/84ef4b7201a9e1edfc699c31acbc505511a4af1f)。该组件声明采用 GPL 第 3 版。兼容版组合程序按 [GPLv3](app/src/legacy/assets/licenses/GPL-3.0.txt) 分发，可按其条款修改和再分发，不提供担保。Android 6 及以上的主版不包含这个解码器。
+文件名以 `-android5.apk` 结尾的安装包还集成了 [Jellyfin Media3 FFmpeg Decoder 1.8.0+1](https://github.com/jellyfin/jellyfin-androidx-media/tree/84ef4b7201a9e1edfc699c31acbc505511a4af1f)。该组件声明采用 GPL 第 3 版。兼容版组合程序按 [GPLv3](app/src/legacy/assets/licenses/GPL-3.0.txt) 分发，可按其条款修改和再分发，不提供担保。Android 6 及以上的主版不包含这个解码器。
 
 请从 [BiliWave 发布页](https://github.com/mr5/biliwave/releases) 选择与安装版本一致的标签，获取该版本的源代码、构建说明及依赖来源。兼容版的额外源码包括 [AndroidX Media](https://github.com/androidx/media/tree/b7bbc6e2bc3e45ff3ed99884c114c50f03bba5c9)、[FFmpeg](https://github.com/FFmpeg/FFmpeg/tree/d388c347d41e4eb516dec05910551c5461e65615) 和 [Jellyfin 构建脚本](https://github.com/jellyfin/jellyfin-androidx-media/blob/84ef4b7201a9e1edfc699c31acbc505511a4af1f/build.sh)。
 

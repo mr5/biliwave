@@ -44,7 +44,7 @@ def certificate(apk: str) -> str:
 def verify_platform(platform: str, filename: str, entries: set[str], badging: str) -> None:
     legacy = platform == 'legacy'
     marker = '-android5' if legacy else ''
-    if not re.search(rf'_(debug|release){marker}-system-fonts\.apk$', filename):
+    if not re.search(rf'_(debug|release){marker}\.apk$', filename):
         raise SystemExit(f'Unexpected {platform} APK filename: {filename}')
     sdk = 21 if legacy else 23
     if f"sdkVersion:'{sdk}'" not in badging.splitlines():
@@ -111,7 +111,7 @@ def main() -> None:
                 raise SystemExit('APK signing certificates differ')
             if badging(args.compare_apk).splitlines()[0] != badging(args.apk).splitlines()[0]:
                 raise SystemExit('APK application ID/version metadata differ')
-    print(f'Verified system-fonts APK: {Path(args.apk).name}')
+    print(f'Verified APK: {Path(args.apk).name}')
 
 
 if __name__ == '__main__':

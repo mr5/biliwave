@@ -264,7 +264,8 @@ def main():
                (f":app:assemble{p.title()}Release", f":app:{p}ReleaseInventory")))
         for p in platforms:
             script("sbom", p)
-            apk, = Path("app/build/outputs/apk", p, "release").glob("BiliWave_*-system-fonts.apk")
+            marker = "-android5" if p == "legacy" else ""
+            apk, = Path("app/build/outputs/apk", p, "release").glob(f"BiliWave_*_release{marker}.apk")
             script("verify_apk", "--platform", p, apk)
     elif cmd == "supply":
         verify(INVENTORY, None, None)

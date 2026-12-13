@@ -10,8 +10,10 @@
 
 | 电视系统 | 认准文件名末尾 |
 | --- | --- |
-| Android 6 及以上 | `_release-system-fonts.apk` |
-| Android 5.0、5.1 | `_release-android5-system-fonts.apk` |
+| Android 6 及以上 | `_release.apk` |
+| Android 5.0、5.1 | `_release-android5.apk` |
+
+从 v0.1.16 起，安装包文件名不再包含字体后缀。使用更早版本的用户请手动下载对应安装包，直接覆盖安装一次，无需卸载。之后可以继续使用应用内更新。
 
 从 v0.1.11 开始提供 Android 5 兼容版。v0.1.10 最低要求 Android 6。下载一个即可，压缩包和源码都不用下载。
 

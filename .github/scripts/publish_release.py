@@ -39,7 +39,7 @@ def publish(tag, assets):
 def verified_assets(dist):
     assets = []
     for variant in ("", "-android5"):
-        files = list(dist.glob(f"BiliWave_*_release{variant}-system-fonts.apk"))
+        files = list(dist.glob(f"BiliWave_*_release{variant}.apk"))
         if len(files) != 1:
             raise SystemExit("Expected one signed APK per platform")
         assets.extend(files)

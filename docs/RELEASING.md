@@ -2,14 +2,14 @@
 
 发布前先完成[许可和对应源码核验](LICENSING.md)，确认两种安装包的许可证、依赖来源和版本链接。
 
-项目仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。CI 在 main 推送时生成调试包，构建产物保留 7 天。发布时使用签名正式包。两个平台均只构建系统字体版本。
+项目仓库为 [mr5/biliwave](https://github.com/mr5/biliwave)。CI 在 main 推送时生成调试包，构建产物保留 7 天。发布时使用签名正式包。
 
-| 设备 | Gradle 变体 | 系统字体 Release 附件 |
+| 设备 | Gradle 变体 | Release 附件 |
 |---|---|---|
-| Android 6 及以上 | `standardRelease` | `BiliWave_*_release-system-fonts.apk` |
-| Android 5.0 / 5.1 | `legacyRelease` | `BiliWave_*_release-android5-system-fonts.apk` |
+| Android 6 及以上 | `standardRelease` | `BiliWave_*_release.apk` |
+| Android 5.0 / 5.1 | `legacyRelease` | `BiliWave_*_release-android5.apk` |
 
-产物位于 `app/build/outputs/apk/<standard|legacy>/<debug|release>/`。CI 校验最低 API、两版的包名、版本与签名，并检查只有兼容版包含四个 ABI 的 Conscrypt 和 FFmpeg。主版保留原文件名，以兼容旧版更新器。
+产物位于 `app/build/outputs/apk/<standard|legacy>/<debug|release>/`。CI 校验最低 API、两版的包名、版本与签名，并检查只有兼容版包含四个 ABI 的 Conscrypt 和 FFmpeg。从 v0.1.16 起文件名移除了字体后缀，旧版更新器需要先手动覆盖安装一次。
 
 ## 签名与发布
 
@@ -30,8 +30,8 @@
 
 ```sh
 ./gradlew :app:assembleStandardRelease :app:assembleLegacyRelease
-python3 .github/scripts/verify_apk.py --platform standard --signed app/build/outputs/apk/standard/release/*-system-fonts.apk
-python3 .github/scripts/verify_apk.py --platform legacy --signed --compare-apk app/build/outputs/apk/standard/release/*-system-fonts.apk app/build/outputs/apk/legacy/release/*-system-fonts.apk
+python3 .github/scripts/verify_apk.py --platform standard --signed app/build/outputs/apk/standard/release/*_release.apk
+python3 .github/scripts/verify_apk.py --platform legacy --signed --compare-apk app/build/outputs/apk/standard/release/*_release.apk app/build/outputs/apk/legacy/release/*_release-android5.apk
 ```
 
 ## 更新策略

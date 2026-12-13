@@ -71,15 +71,15 @@ jobs:
         if: needs.source.outputs.version == ''
         run: |
           ./check build
-          standard=(app/build/outputs/apk/standard/debug/BiliWave_*-system-fonts.apk)
-          legacy=(app/build/outputs/apk/legacy/debug/BiliWave_*-system-fonts.apk)
+          standard=(app/build/outputs/apk/standard/debug/BiliWave_*_debug.apk)
+          legacy=(app/build/outputs/apk/legacy/debug/BiliWave_*_debug-android5.apk)
           python3 .github/scripts/verify_apk.py --platform standard "${standard[@]}"
           python3 .github/scripts/verify_apk.py --platform legacy --compare-apk "${standard[0]}" "${legacy[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: needs.source.outputs.version == ''
         with:
           name: BiliWave-debug-${{ needs.source.outputs.sha }}
-          path: app/build/outputs/apk/*/debug/BiliWave_*-system-fonts.apk
+          path: app/build/outputs/apk/*/debug/BiliWave_*_debug*.apk
           retention-days: 7
           compression-level: 0
           if-no-files-found: error
@@ -107,7 +107,7 @@ jobs:
         with:
           name: unsigned-${{ matrix.platform }}
           path: |
-            app/build/outputs/apk/${{ matrix.platform }}/release/BiliWave_*-system-fonts.apk
+            app/build/outputs/apk/${{ matrix.platform }}/release/BiliWave_*_release*.apk
             build/reports/sbom/${{ matrix.platform }}.cdx.json
           retention-days: 1
           compression-level: 0
@@ -143,18 +143,18 @@ jobs:
         run: |
           mkdir dist
           java .github/scripts/ReleaseSigner.java "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/apksigner" \
-            unsigned/app/build/outputs/apk/{standard,legacy}/release/BiliWave_*-system-fonts.apk
+            unsigned/app/build/outputs/apk/{standard,legacy}/release/BiliWave_*_release*.apk
       - name: Verify final APKs and checksums
         run: |
           cp unsigned/build/reports/sbom/{standard,legacy}.cdx.json dist/
-          standard=(dist/*_release-system-fonts.apk)
-          legacy=(dist/*_release-android5-system-fonts.apk)
+          standard=(dist/*_release.apk)
+          legacy=(dist/*_release-android5.apk)
           python3 .github/scripts/verify_apk.py --platform standard --signed "${standard[@]}"
           python3 .github/scripts/verify_apk.py --platform legacy --signed --compare-apk "${standard[0]}" "${legacy[@]}"
           (cd dist && export LC_ALL=C && sha256sum *.apk *.cdx.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: BiliWave-system-fonts-${{ needs.source.outputs.sha }}
+          name: BiliWave-${{ needs.source.outputs.sha }}
           path: dist/
           retention-days: 7
           compression-level: 0
@@ -176,7 +176,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: BiliWave-system-fonts-${{ needs.source.outputs.sha }}
+          name: BiliWave-${{ needs.source.outputs.sha }}
           path: dist
       - name: Check the release revision and prepare notes
         run: |

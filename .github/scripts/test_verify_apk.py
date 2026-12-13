@@ -4,8 +4,8 @@ from verify_apk import certificate_digest, verify_fonts, verify_platform
 
 
 class PlatformTest(unittest.TestCase):
-    standard = 'BiliWave_217_1.0_release-system-fonts.apk'
-    legacy = 'BiliWave_217_1.0_release-android5-system-fonts.apk'
+    standard = 'BiliWave_217_1.0_release.apk'
+    legacy = 'BiliWave_217_1.0_release-android5.apk'
     libraries = {
         f'lib/{abi}/{name}.so'
         for abi in ('armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64')
@@ -17,7 +17,11 @@ class PlatformTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 verify_fonts({entry})
         with self.assertRaises(SystemExit):
-            verify_platform('standard', self.standard.replace('system', 'apple'), set(), "sdkVersion:'23'")
+            verify_platform('standard', self.standard.replace('.apk', '-apple-fonts.apk'), set(), "sdkVersion:'23'")
+
+    def test_retired_suffix_is_not_a_new_build(self):
+        with self.assertRaises(SystemExit):
+            verify_platform('standard', self.standard.replace('.apk', '-system-fonts.apk'), set(), "sdkVersion:'23'")
 
     def test_correct_platforms(self):
         verify_platform('standard', self.standard, set(), "sdkVersion:'23'")

@@ -36,7 +36,7 @@ class UpdateDeviceTest {
             }
             """.trimIndent()
         val release = Json.decodeFromString<GithubRelease>(json).copy(body = "更新说明和兼容性修复。".repeat(90))
-        val name = "BiliWave_${version}_1.2.3_release-system-fonts.apk"
+        val name = "BiliWave_${version}_1.2.3_release.apk"
         val asset = GithubRelease.Asset("", "", 0, 1, name, 10485760, "uploaded", "")
         return UpdateCheck(release, asset)
     }

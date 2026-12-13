@@ -91,7 +91,7 @@ fun GithubRelease.selectUpdateAsset(
     if (draft || prerelease || !tagName.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*"))) return null
     val buildType = if (debug) "debug" else "release"
     val platform = if (android5) "-android5" else ""
-    val suffix = "_$buildType$platform-system-fonts.apk"
+    val suffix = "_$buildType$platform.apk"
     val prefix = "https://github.com/$repository/releases/download/$tagName/"
     return assets
         .filter { asset ->
@@ -104,7 +104,7 @@ fun GithubRelease.selectUpdateAsset(
 }
 
 private const val MAX_APK_BYTES = 256 * 1024 * 1024
-private val apkName = Regex("""BiliWave_([1-9][0-9]*)_[a-zA-Z0-9.-]+_(debug|release)(-android5)?-system-fonts[.]apk""")
+private val apkName = Regex("""BiliWave_([1-9][0-9]*)_[a-zA-Z0-9.-]+_(debug|release)(-android5)?[.]apk""")
 
 /** 使用版本码判断覆盖升级，避免按字符串比较版本名。 */
 val GithubRelease.Asset.versionCode: Int?

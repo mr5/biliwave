@@ -72,7 +72,8 @@ class ReleaseBodyTest(unittest.TestCase):
                 generate_release_body.main()
             body = out.read_text(encoding='utf-8')
         self.assertLess(body.index('下载安装包'), body.index('全部提交'))
-        self.assertIn('-android5-', body)
+        self.assertIn('_release-android5.apk', body)
+        self.assertIn('_release.apk', body)
         for path in ('docs/LICENSING.md', 'docs/DEVELOPMENT.md', 'docs/GUIDE.md',
                      'THIRD_PARTY_NOTICES.md', 'app/src/legacy/assets/licenses/GPL-3.0.txt'):
             self.assertTrue((ROOT / path).is_file())

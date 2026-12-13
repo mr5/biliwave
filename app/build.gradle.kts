@@ -119,7 +119,7 @@ android {
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
                     output.outputFileName.set(
-                        "BiliWave_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.buildType}$platform-system-fonts.apk",
+                        "BiliWave_${AppConfiguration.versionCode}_${AppConfiguration.versionName}_${variant.buildType}$platform.apk",
                     )
                 }
             }
