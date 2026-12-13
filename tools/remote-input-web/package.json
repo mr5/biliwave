@@ -9,7 +9,7 @@
     "test": "pnpm build && node --experimental-strip-types --test test/app.test.ts"
   },
   "devDependencies": {
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   },
   "type": "module"
 }
