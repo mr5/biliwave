@@ -263,3 +263,5 @@ dependencies {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+apply(from = rootProject.file("gradle/release-dependencies.gradle.kts"))
