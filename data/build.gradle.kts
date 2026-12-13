@@ -51,7 +51,6 @@ ksp {
 }
 
 dependencies {
-    implementation(project(":bili-api"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore)

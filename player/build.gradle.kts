@@ -63,7 +63,6 @@ android {
 }
 
 dependencies {
-    implementation(project(":core"))
     implementation(project(":bili-api"))
 
     implementation(libs.androidx.core.ktx)
