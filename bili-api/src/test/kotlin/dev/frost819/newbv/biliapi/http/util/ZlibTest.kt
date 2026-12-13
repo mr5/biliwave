@@ -1,15 +1,19 @@
 package dev.frost819.newbv.biliapi.http.util
 
 import com.google.common.truth.Truth.assertThat
+import okio.ByteString.Companion.decodeHex
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
-/**
- * [Zlib] 扩展函数的单元测试。
- *
- * 验证 zlib 压缩/解压缩的 round-trip。
- */
 class ZlibTest {
+    @Test
+    fun `brotli budget applies to the whole stream across decoder reads`() {
+        // Brotli encoding of 8193 ASCII 'A' bytes, one byte past the first decoder buffer.
+        val compressed = "1b0020f82582e2b14040f70200".decodeHex().toByteArray()
+        assertThrows<IllegalArgumentException> { compressed.brotliDecompress(8192) }
+        assertThat(compressed.brotliDecompress(8193)).isEqualTo(ByteArray(8193) { 'A'.code.toByte() })
+    }
+
     @Test
     fun `incomplete or oversized streams are rejected without affecting the next batch`() {
         val original = ByteArray(32_768)

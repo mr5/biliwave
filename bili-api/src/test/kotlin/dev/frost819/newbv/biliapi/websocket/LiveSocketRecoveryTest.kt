@@ -5,6 +5,7 @@ import dev.frost819.newbv.biliapi.http.entity.live.DanmuInfoData
 import dev.frost819.newbv.biliapi.http.entity.live.HostListItem
 import dev.frost819.newbv.biliapi.http.entity.live.OnlineRankCountEvent
 import dev.frost819.newbv.biliapi.http.util.zlibCompress
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,6 +16,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -72,6 +75,51 @@ class LiveSocketRecoveryTest {
         }
 
     @Test
+    fun `rejected credentials are refreshed and heartbeats start only after authentication`() =
+        runTest {
+            val socket = mockk<WebSocket>(relaxUnitFun = true)
+            val sent = mutableListOf<ByteString>()
+            every { socket.send(capture(sent)) } returns true
+            var fetches = 0
+            lateinit var connection: WebSocketListener
+            val job =
+                LiveDataWebSocket
+                    .connect(1, { info.copy(token = "token-${++fetches}") }) { _, listener ->
+                        connection = listener
+                        listener.onOpen(socket, mockk())
+                        socket
+                    }.launchIn(backgroundScope)
+            runCurrent()
+            assertThat(sent.single().substring(16).utf8()).contains("token-1")
+            val rejected = connection
+            rejected.onMessage(socket, authReply(1))
+            advanceTimeBy(1000)
+            runCurrent()
+            assertThat(sent.last().substring(16).utf8()).contains("token-2")
+
+            connection.onMessage(socket, authReply(0))
+            // Late close callbacks from the rejected connection must not interrupt its replacement.
+            rejected.onClosing(socket, 1000, "")
+            rejected.onClosed(socket, 1000, "")
+            advanceTimeBy(30_000)
+            assertThat(sent).hasSize(2)
+            runCurrent()
+            assertThat(sent.map { it.asByteBuffer().getInt(8) }).containsExactly(7, 7, 2).inOrder()
+
+            connection.onFailure(socket, IOException("offline"), null)
+            advanceTimeBy(1000)
+            runCurrent()
+            assertThat(sent).hasSize(4)
+            assertThat(sent.last().substring(16).utf8()).contains("token-2")
+            assertThat(fetches).isEqualTo(2)
+            job.cancelAndJoin()
+            verify(exactly = 3) { socket.cancel() }
+        }
+
+    private fun authReply(code: Int) =
+        packet("""{"code":$code}""".toByteArray(), version = 1, operation = 8).toByteString()
+
+    @Test
     fun `compressed messages have a shared depth and packet budget and errors are local`() {
         val batch = packet((event + event).zlibCompress(), 2)
         assertThat(LiveDataWebSocket.handlePacketBytes(batch)).hasSize(2)
@@ -88,13 +136,14 @@ class LiveSocketRecoveryTest {
     private fun packet(
         data: ByteArray,
         version: Short = 0,
+        operation: Int = 5,
     ): ByteArray =
         ByteBuffer
             .allocate(16 + data.size)
             .putInt(16 + data.size)
             .putShort(16)
             .putShort(version)
-            .putInt(5)
+            .putInt(operation)
             .putInt(1)
             .put(data)
             .array()
