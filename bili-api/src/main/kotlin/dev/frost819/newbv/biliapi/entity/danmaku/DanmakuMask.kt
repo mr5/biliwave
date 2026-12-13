@@ -7,6 +7,7 @@ import okio.GzipSource
 import okio.buffer
 import okio.source
 import java.io.InputStream
+import java.util.concurrent.CancellationException
 
 data class DanmakuMaskSegment(
     val range: LongRange,
@@ -46,13 +47,13 @@ data class DanmakuMobMaskFrame(
     }
 }
 
-// ── 内部目录条目：只记录时间范围 + 压缩数据在文件中的字节偏移，不持有数据 ──
-private data class SegmentEntry(
-    // segment 对应的播放时间范围
+private class SegmentEntry(
     val segRange: LongRange,
-    // 该 segment 的 gzip 压缩块（原始字节，未解压）
     val compressedBytes: ByteArray,
-)
+) {
+    @Volatile
+    var invalid = false
+}
 
 /**
  * 返回一个结束时间被延伸到 [end] 的帧副本。
@@ -67,14 +68,7 @@ private fun DanmakuMaskFrame.withEnd(end: Long): DanmakuMaskFrame =
 
 // ── 主数据类 ─────────────────────────────────────────────────────────────────
 
-/**
- * DanmakuMask 加载后只保存每个 segment 的压缩字节块（SegmentEntry），
- * 不预先解压全部帧。调用 [getSegments] 时按需解压、用完即可被 GC。
- *
- * 内存模型：
- *   旧方案：所有帧像素全部展开常驻堆  →  几百 MB
- *   新方案：只持有压缩字节（通常是展开后的 1/5~1/10）  →  可控
- */
+/** 常驻压缩块，按播放位置解压单段。 */
 class DanmakuMask private constructor(
     val type: DanmakuMaskType,
     private val entries: List<SegmentEntry>,
@@ -85,18 +79,30 @@ class DanmakuMask private constructor(
      */
     fun getSegmentAt(positionMs: Long): DanmakuMaskSegment? {
         val entry = entries.firstOrNull { positionMs in it.segRange } ?: return null
-        return decompressEntry(entry, type)
+        return readSegment(entry)
     }
 
     val segmentCount: Int get() = entries.size
 
-    /**
-     * 兼容旧接口：返回所有 segments（逐个按需解压）。
-     * ⚠️ 对超长视频慎用，会把所有 segment 同时留在内存。
-     * 建议改用 [getSegmentAt]。
-     */
-    val segments: List<DanmakuMaskSegment> by lazy {
-        entries.map { decompressEntry(it, type) }
+    val segments: List<DanmakuMaskSegment> =
+        object : AbstractList<DanmakuMaskSegment>() {
+            override val size: Int get() = entries.size
+
+            override fun get(index: Int): DanmakuMaskSegment = readSegment(entries[index])
+        }
+
+    private fun readSegment(entry: SegmentEntry): DanmakuMaskSegment {
+        if (!entry.invalid) {
+            try {
+                return decompressEntry(entry, type)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // 坏段与空段同样可缓存，拖回该段时也无需再次解压。
+                entry.invalid = true
+            }
+        }
+        return DanmakuMaskSegment(entry.segRange, emptyList())
     }
 
     // ── 解压单个 segment ────────────────────────────────────────────────────
@@ -106,6 +112,7 @@ class DanmakuMask private constructor(
     ): DanmakuMaskSegment {
         val compressedBuffer = Buffer().write(entry.compressedBytes)
         val frames = mutableListOf<DanmakuMaskFrame>()
+        var remaining = MAX_SEGMENT_BYTES
         var lastTime = entry.segRange.first // 注：segment 内帧时间是连续的，首帧 range 起点在解压时确定
 
         GzipSource(compressedBuffer).buffer().use { gz ->
@@ -114,13 +121,15 @@ class DanmakuMask private constructor(
                     while (!gz.exhausted()) {
                         val svgLength = gz.readInt().toLong()
                         val time = gz.readLong()
-                        gz.require(svgLength)
+                        require(svgLength in 1L..MAX_SVG_BYTES && frames.size < MAX_FRAMES && time >= lastTime)
+                        remaining -= svgLength + 12L
+                        require(remaining >= 0)
                         val raw = gz.readUtf8(svgLength)
                         val commaIdx = raw.indexOf(',')
                         val b64 =
                             (if (commaIdx != -1) raw.substring(commaIdx + 1) else raw)
                                 .replace("\n", "")
-                        val svg = b64.decodeBase64()?.utf8() ?: ""
+                        val svg = requireNotNull(b64.decodeBase64()).utf8()
                         frames.add(DanmakuWebMaskFrame(range = lastTime until time, svg = svg))
                         lastTime = time
                     }
@@ -131,8 +140,11 @@ class DanmakuMask private constructor(
                         val width = gz.readShort().toInt()
                         val height = gz.readShort().toInt()
                         val time = gz.readLong()
+                        require(width in 1..4096 && height in 1..4096 && width * height <= 1920 * 1080)
+                        require(frames.size < MAX_FRAMES && time >= lastTime)
                         val imageSize = (width * height + 7) / 8
-                        gz.require(imageSize.toLong())
+                        remaining -= imageSize + 12L
+                        require(remaining >= 0)
                         val image = gz.readByteArray(imageSize.toLong()) // 仅当前帧
                         frames.add(DanmakuMobMaskFrame(lastTime until time, width, height, image))
                         lastTime = time
@@ -156,6 +168,12 @@ class DanmakuMask private constructor(
     }
 
     companion object {
+        private const val MAX_ENTRIES = 8192
+        private const val MAX_FILE_BYTES = 16L * 1024 * 1024
+        private const val MAX_SEGMENT_BYTES = 8L * 1024 * 1024
+        private const val MAX_SVG_BYTES = 1024L * 1024
+        private const val MAX_FRAMES = 2048
+
         /** 推荐：流式读取，只把每个 segment 的压缩块存入内存，不解压 */
         fun fromStream(
             input: InputStream,
@@ -166,7 +184,7 @@ class DanmakuMask private constructor(
         fun fromBinary(
             binary: ByteArray,
             type: DanmakuMaskType,
-        ): DanmakuMask = parseFromSource(Buffer().write(binary), type)
+        ): DanmakuMask = fromStream(binary.inputStream(), type)
 
         private fun parseFromSource(
             source: BufferedSource,
@@ -175,33 +193,34 @@ class DanmakuMask private constructor(
             val magic = source.readByteString(4)
             require(magic.utf8() == "MASK") { "Not a mask file" }
 
-            val version = source.readInt()
-            source.skip(4)
+            source.skip(8)
             val size = source.readInt()
+            require(size in 0..MAX_ENTRIES)
 
             val times = LongArray(size)
             val offsets = LongArray(size)
             for (i in 0 until size) {
                 times[i] = source.readLong()
                 offsets[i] = source.readLong()
+                require(times[i] >= 0 && offsets[i] in 0L..MAX_FILE_BYTES)
+                if (i > 0) require(times[i] > times[i - 1] && offsets[i] >= offsets[i - 1])
             }
 
             val entries = ArrayList<SegmentEntry>(size)
             var segLastTime = 0L
 
+            var remaining = MAX_FILE_BYTES - 16L * (size + 1)
             for (i in 0 until size) {
-                // 只读压缩字节，不解压
-                val compressedBuffer = Buffer()
-                if (i == size - 1) {
-                    source.readAll(compressedBuffer)
-                } else {
-                    val compressedSize = offsets[i + 1] - offsets[i]
-                    source.require(compressedSize)
-                    source.read(compressedBuffer, compressedSize)
-                }
-
-                // 压缩块通常只有解压后的 1/5~1/10，保存这个而非展开数据
-                val compressedBytes = compressedBuffer.readByteArray()
+                val compressedBytes =
+                    if (i == size - 1) {
+                        require(!source.request(remaining + 1))
+                        source.readByteArray()
+                    } else {
+                        val length = offsets[i + 1] - offsets[i]
+                        require(length <= remaining)
+                        remaining -= length
+                        source.readByteArray(length)
+                    }
 
                 val startTime = segLastTime
                 val endTime = if (i == size - 1) Long.MAX_VALUE else times[i + 1]

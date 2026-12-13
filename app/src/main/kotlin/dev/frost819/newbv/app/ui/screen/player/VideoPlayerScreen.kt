@@ -81,8 +81,9 @@ fun VideoPlayerScreen(
     val subtitleList by subtitleViewModel.subtitleList.collectAsStateWithLifecycle()
     val sharedState by playerViewModel.videoSharedState.collectAsStateWithLifecycle()
 
-    val maskFinder = remember { DanmakuMaskFinder() }
-    var currentDanmakuMaskFrame by remember { mutableStateOf<DanmakuMaskFrame?>(null) }
+    var currentDanmakuMaskFrame by remember(uiState.cid, danmakuMask, danmakuState.maskEnabled) {
+        mutableStateOf<DanmakuMaskFrame?>(null)
+    }
     var showInteractionDialog by remember { mutableStateOf(false) }
     var showFavoriteDialog by remember(uiState.aid) { mutableStateOf(false) }
     var showCommentsDialog by remember { mutableStateOf(false) }
@@ -196,12 +197,12 @@ fun VideoPlayerScreen(
     }
 
     // 弹幕蒙版更新循环
-    LaunchedEffect(danmakuState.maskEnabled, danmakuMask) {
+    LaunchedEffect(uiState.cid, danmakuState.maskEnabled, danmakuMask) {
         if (!danmakuState.maskEnabled || danmakuMask == null) {
             currentDanmakuMaskFrame = null
             return@LaunchedEffect
         }
-        maskFinder.reset()
+        val maskFinder = DanmakuMaskFinder()
         val mask = danmakuMask ?: return@LaunchedEffect
         var lastCheckTime = -1L
         while (isActive) {
@@ -210,9 +211,7 @@ fun VideoPlayerScreen(
             val isTimeJumping = (currentTime - lastCheckTime).absoluteValue > 200
             if (isPlaying || isTimeJumping) {
                 val foundFrame = maskFinder.findFrame(mask, currentTime)
-                if (currentDanmakuMaskFrame != foundFrame) {
-                    currentDanmakuMaskFrame = foundFrame
-                }
+                currentDanmakuMaskFrame = foundFrame?.takeIf { seekerState.value.currentTime in it.range }
                 lastCheckTime = currentTime
                 val delayTime = calculateMaskDelay(foundFrame, currentTime, isPlaying)
                 delay(delayTime)

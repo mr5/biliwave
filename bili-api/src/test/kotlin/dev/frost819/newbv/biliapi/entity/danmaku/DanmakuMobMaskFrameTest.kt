@@ -192,6 +192,40 @@ class DanmakuMobMaskFrameTest {
     }
 
     @Test
+    fun `bad segments stay empty and do not prevent decoding the next segment`() {
+        val frame = Buffer()
+        frame.writeShort(1)
+        frame.writeShort(1)
+        frame.writeLong(1200)
+        frame.writeByte(0)
+        val valid = gzipCompress(frame.readByteArray())
+        val malformed =
+            listOf(
+                valid.copyOf(10),
+                gzipCompress(ByteArray(12) { 127 }),
+                gzipCompress(ByteArray(1)),
+            )
+        for (bad in malformed) {
+            val binary = buildMaskBinary(listOf(0L, 1000L), bad) + valid
+            val mask = DanmakuMask.fromBinary(binary, DanmakuMaskType.MobMask)
+            repeat(2) { assertThat(mask.getSegmentAt(0)!!.frames).isEmpty() }
+            assertThat(mask.getSegmentAt(1100)!!.frames).hasSize(1)
+        }
+    }
+
+    @Test
+    fun `oversized directory and SVG lengths are rejected before allocating payloads`() {
+        val frame = Buffer()
+        frame.writeInt(Int.MAX_VALUE).writeLong(1)
+        val binary = buildMaskBinary(listOf(0L), gzipCompress(frame.readByteArray()))
+        val mask = DanmakuMask.fromBinary(binary, DanmakuMaskType.WebMask)
+        assertThat(mask.getSegmentAt(0)!!.frames).isEmpty()
+        binary[12] = 127
+        val result = runCatching { DanmakuMask.fromBinary(binary, DanmakuMaskType.WebMask) }
+        assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
     fun `DanmakuMask segments property returns all segments`() {
         val segmentData = gzipCompress(ByteArray(0))
         val binary = buildMaskBinary(listOf(60000L), segmentData)
