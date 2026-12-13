@@ -14,11 +14,5 @@ data class SrtSubtitleItem(
     val to: String,
     val content: String,
 ) {
-    fun toRaw() =
-        """
-        $index
-        $from --> $to
-        $content
-        
-        """.trimIndent()
+    fun toRaw() = "$index\n$from --> $to\n$content\n"
 }

@@ -119,6 +119,27 @@ class SubtitleViewModelTest {
         }
 
     @Test
+    fun `failed manual switch keeps previous cues and a valid empty track can still be selected`() =
+        runTest(testDispatcher) {
+            coEvery { videoPlayRepository.getSubtitle(any(), any(), any()) } returns listOf(track(1), track(2))
+            coEvery { loader.load("https://subtitle.test/1") } returns cues("原字幕")
+            coEvery { loader.load("https://subtitle.test/2") } throws IllegalArgumentException()
+            viewModel.loadSubtitleList(aid = 1, cid = 2)
+            advanceUntilIdle()
+            viewModel.selectSubtitle(1)
+            advanceUntilIdle()
+            viewModel.selectSubtitle(2)
+            advanceUntilIdle()
+            assertThat(viewModel.subtitleId.value).isEqualTo(1L)
+            assertThat(viewModel.subtitleData.value).isEqualTo(cues("原字幕"))
+            coEvery { loader.load("https://subtitle.test/2") } returns emptyList()
+            viewModel.selectSubtitle(2)
+            advanceUntilIdle()
+            assertThat(viewModel.subtitleId.value).isEqualTo(2L)
+            assertThat(viewModel.subtitleData.value).isEmpty()
+        }
+
+    @Test
     fun `initial subtitleId is -1`() {
         assertThat(viewModel.subtitleId.value).isEqualTo(-1L)
     }

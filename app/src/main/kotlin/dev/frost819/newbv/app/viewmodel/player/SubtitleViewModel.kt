@@ -97,7 +97,7 @@ class SubtitleViewModel
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        logger.warn { "Load subtitle list failed: $error" }
+                        logger.warn { "Load subtitle list failed" }
                     }
                 }
         }
@@ -162,7 +162,7 @@ class SubtitleViewModel
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        logger.warn { "Subtitle download failed: $error" }
+                        logger.warn { "Subtitle download failed" }
                     }
                 }
         }

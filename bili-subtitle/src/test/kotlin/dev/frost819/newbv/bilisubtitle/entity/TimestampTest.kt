@@ -165,13 +165,13 @@ class TimestampTest {
     @Test
     fun `getSrtTime pads single digit millis to three places`() {
         val ts = Timestamp(0, 0, 0, 5)
-        assertThat(ts.getSrtTime()).isEqualTo("00:00:00,500")
+        assertThat(ts.getSrtTime()).isEqualTo("00:00:00,005")
     }
 
     @Test
     fun `getSrtTime pads two digit millis to three places`() {
         val ts = Timestamp(0, 0, 0, 50)
-        assertThat(ts.getSrtTime()).isEqualTo("00:00:00,500")
+        assertThat(ts.getSrtTime()).isEqualTo("00:00:00,050")
     }
 
     @Test

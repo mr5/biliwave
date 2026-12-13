@@ -2,6 +2,7 @@ package dev.frost819.newbv.bilisubtitle
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * [SubtitleParser] 的单元测试。
@@ -148,11 +149,22 @@ class SubtitleParserTest {
     }
 
     @Test
-    fun `parse srt with empty string throws IndexOutOfBounds`() {
-        // Empty string → lines = [""], parser tries to read time line at index 1 → exception
-        org.junit.jupiter.api.assertThrows<IndexOutOfBoundsException> {
-            SubtitleParser.fromSrtString("")
+    fun `strict bcc accepts extensions and distinguishes empty tracks from malformed responses`() {
+        val source = """{"extra":1,"body":[{"from":1,"to":2,"content":"ok","extra":true}]}"""
+        assertThat(SubtitleParser.parseBcc(source).single().content).isEqualTo("ok")
+        assertThat(SubtitleParser.parseBcc(SubtitleEncoder.encodeToBcc(emptyList()))).isEmpty()
+        listOf("{}", "bad", """{"body":null}""", """{"body":[{}]}""").forEach {
+            assertThrows<IllegalArgumentException> { SubtitleParser.parseBcc(it) }
         }
+    }
+
+    @Test
+    fun `empty srt and multiline cues with mixed separators round trip`() {
+        assertThat(SubtitleParser.fromSrtString("")).isEmpty()
+        val input = "\uFEFF1\r\n00:00:00,005 --> 00:00:00,050\r\nA\r\nB\r\n\r\n\n2\n00:00:00,050 --> 00:00:00,500\nC"
+        val cues = SubtitleParser.fromSrtString(input)
+        assertThat(cues.map { it.content }).containsExactly("A\nB", "C").inOrder()
+        assertThat(SubtitleParser.fromSrtString(SubtitleEncoder.encodeToSrt(cues))).isEqualTo(cues)
     }
 
     @Test

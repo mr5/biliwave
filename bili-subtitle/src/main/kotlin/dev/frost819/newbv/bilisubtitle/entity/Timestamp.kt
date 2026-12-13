@@ -1,5 +1,7 @@
 package dev.frost819.newbv.bilisubtitle.entity
 
+import java.util.Locale
+
 data class Timestamp(
     val hours: Int,
     val minutes: Int,
@@ -10,6 +12,7 @@ data class Timestamp(
     companion object {
         fun fromSrtString(srtTime: String): Timestamp {
             val parts = srtTime.split(":", ",")
+            require(parts.size == 4) { "Invalid SRT timestamp" }
             return Timestamp(
                 hours = parts[0].toInt(),
                 minutes = parts[1].toInt(),
@@ -34,14 +37,5 @@ data class Timestamp(
 
     fun getBccTime(): Float = hours * 60 * 60 + minutes * 60 + seconds + milliSeconds / 1000f
 
-    fun getSrtTime(): String {
-        val h = String.format("%02d", hours)
-        val m = String.format("%02d", minutes)
-        val s = String.format("%02d", seconds)
-        var ms = "$milliSeconds"
-        while (ms.length < 3) {
-            ms += "0"
-        }
-        return "$h:$m:$s,$ms"
-    }
+    fun getSrtTime(): String = String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", hours, minutes, seconds, milliSeconds)
 }

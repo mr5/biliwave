@@ -5,6 +5,7 @@ import dev.frost819.newbv.bilisubtitle.entity.SubtitleItem
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -19,6 +20,8 @@ class SubtitleLoader
         suspend fun load(url: String): List<SubtitleItem> =
             withContext(Dispatchers.IO) {
                 val absoluteUrl = if (url.startsWith("//")) "https:$url" else url
-                SubtitleParser.fromBccString(httpClient.get(absoluteUrl).bodyAsText())
+                val response = httpClient.get(absoluteUrl)
+                check(response.status.isSuccess()) { "Subtitle download failed" }
+                SubtitleParser.parseBcc(response.bodyAsText())
             }
     }

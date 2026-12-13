@@ -8,6 +8,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 object SubtitleEncoder {
+    private val json =
+        Json {
+            encodeDefaults = true
+            explicitNulls = false
+        }
+
     fun encodeToBcc(subtitles: List<SubtitleItem>): String {
         val bccSubtitles = mutableListOf<BiliSubtitleItem>()
         subtitles.forEach {
@@ -29,22 +35,14 @@ object SubtitleEncoder {
                 stroke = "none",
                 body = bccSubtitles,
             )
-        return Json.encodeToString(bccSubtitle)
+        return json.encodeToString(bccSubtitle)
     }
 
-    fun encodeToSrt(subtitles: List<SubtitleItem>): String {
-        var result = ""
-        subtitles.forEachIndexed { index, data ->
-            val srtSubtitleItem =
-                SrtSubtitleItem(
-                    index = index + 1,
-                    from = data.from.getSrtTime(),
-                    to = data.to.getSrtTime(),
-                    content = data.content.replace("\n", "\\n"),
-                )
-            if (index != 0) result += "\n"
-            result += srtSubtitleItem.toRaw()
+    fun encodeToSrt(subtitles: List<SubtitleItem>): String =
+        buildString {
+            subtitles.forEachIndexed { index, data ->
+                if (index > 0) append('\n')
+                append(SrtSubtitleItem(index + 1, data.from.getSrtTime(), data.to.getSrtTime(), data.content).toRaw())
+            }
         }
-        return result
-    }
 }

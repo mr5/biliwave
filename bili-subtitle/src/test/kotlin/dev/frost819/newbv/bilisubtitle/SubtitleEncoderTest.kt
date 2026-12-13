@@ -135,7 +135,7 @@ class SubtitleEncoderTest {
     }
 
     @Test
-    fun `encode to srt replaces newlines with backslash n`() {
+    fun `encode to srt preserves multiline text`() {
         val item =
             SubtitleItem(
                 from = Timestamp.fromSrtString("00:00:00,000"),
@@ -145,7 +145,7 @@ class SubtitleEncoderTest {
 
         val result = SubtitleEncoder.encodeToSrt(listOf(item))
 
-        assertThat(result).contains("Line1\\nLine2")
+        assertThat(result).contains("Line1\nLine2")
     }
 
     @Test
