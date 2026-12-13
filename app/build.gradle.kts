@@ -19,8 +19,9 @@ localProperties.apply {
 }
 
 val signingPropertiesFile = rootProject.file("signing.properties")
+val useSigningConfig = !providers.gradleProperty("unsignedRelease").isPresent && signingPropertiesFile.exists()
 val signingProperties = Properties()
-if (signingPropertiesFile.exists()) {
+if (useSigningConfig) {
     signingPropertiesFile.inputStream().use { signingProperties.load(it) }
 }
 
@@ -35,7 +36,7 @@ android {
     compileSdk = AppConfiguration.compileSdk
 
     signingConfigs {
-        if (signingPropertiesFile.exists()) {
+        if (useSigningConfig) {
             create("release") {
                 storeFile = rootProject.file(signingProperties.getProperty("releaseStoreFile"))
                 storePassword = signingProperties.getProperty("releaseStorePassword")
@@ -90,7 +91,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            if (signingPropertiesFile.exists()) {
+            if (useSigningConfig) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
