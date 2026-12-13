@@ -42,6 +42,7 @@ import dev.frost819.newbv.data.datastore.PlaybackSpeeds
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.Resolution
 import dev.frost819.newbv.data.datastore.VideoCodec
+import dev.frost819.newbv.player.WidevineConfig
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Before
@@ -109,13 +110,14 @@ class PlaybackResetSettingsTest {
 
     private fun openBottom(
         style: NavigationStyle,
+        probe: suspend (WidevineConfig) -> Map<String, String> = { error("unexpected probe") },
         reset: suspend () -> Result<PlaybackSettingsSnapshot>,
     ) {
         rule.setContent {
             BVTheme(themeMode = ThemeMode.Dark, density = 2f, reduceMotion = true) {
                 SettingsBrowser(navigationStyle = style) { category ->
                     if (category == SettingsMenuNavItem.AudioVideo) {
-                        AudioVideoSettingsContent(resetSettings = reset)
+                        AudioVideoSettingsContent(probe = probe, resetSettings = reset)
                     } else {
                         SettingsColumn {}
                     }
@@ -148,7 +150,7 @@ class PlaybackResetSettingsTest {
             rule.onNodeWithTag("settings_category_AudioVideo").performKeyInput { pressKey(Key.DirectionCenter) }
         }
         focus("默认分辨率")
-        press("默认分辨率", Key.DirectionDown, 12)
+        press("默认分辨率", Key.DirectionDown, 13)
         focus("恢复播放默认设置")
         assertThat(rule.onNodeWithText("默认分辨率").isDisplayed()).isFalse()
     }
@@ -187,7 +189,7 @@ class PlaybackResetSettingsTest {
     fun widevinePriorityAndCustomAddressRequireExplicitSelection() {
         openBottom(NavigationStyle.Top) { Prefs.resetPlaybackSettingsToDefaults() }
         val title = "Widevine 设备认证"
-        press("恢复播放默认设置", Key.DirectionUp)
+        press("恢复播放默认设置", Key.DirectionUp, 2)
         focus(title)
         rule.onNodeWithText("优先 B 站 → Google 中国区 → Google 主站").assertIsDisplayed()
         press(title, Key.DirectionCenter)
@@ -270,7 +272,7 @@ class PlaybackResetSettingsTest {
         preferences.assertStored(floatPreferencesKey("dds2"), 1.25f)
         preferences.assertStored(booleanPreferencesKey("subtitle_bold"), true)
         preferences.assertStored(longPreferencesKey("uid"), 77L)
-        press("恢复播放默认设置", Key.DirectionUp, 5)
+        press("恢复播放默认设置", Key.DirectionUp, 6)
         focus("自定义播放快捷键")
         rule.onNode(hasText("自定义播放快捷键") and hasText("0 个绑定")).assertIsDisplayed()
         press("自定义播放快捷键", Key.DirectionUp)
@@ -288,6 +290,51 @@ class PlaybackResetSettingsTest {
         press("常用倍速", Key.DirectionUp, 5)
         focus("默认分辨率")
         rule.onNode(hasText("默认分辨率") and hasText(defaults.defaultQuality.displayName)).assertIsDisplayed()
+    }
+
+    @Test
+    fun diagnosticOnlyProbesOnDemandAndReturnsFocusWithoutChangingSettingsOrHistory() {
+        val history = "12-13 10:00 · www.googleapis.cn · 认证通过"
+        Prefs.lastWidevineProvision = history
+        var calls = 0
+        val result = CompletableDeferred<Map<String, String>>()
+        openBottom(NavigationStyle.Top, probe = {
+            calls++
+            assertThat(it).isEqualTo(WidevineConfig("bilibili"))
+            result.await()
+        }) { error("unexpected reset") }
+        press("恢复播放默认设置", Key.DirectionUp)
+        focus("设备认证诊断")
+        press("设备认证诊断", Key.DirectionCenter)
+        focus("检测连接")
+        rule.onNodeWithText(history).assertIsDisplayed()
+        rule.runOnIdle { assertThat(calls).isEqualTo(0) }
+        press("检测连接", Key.DirectionCenter)
+        focus("检测中…")
+        press("检测中…", Key.DirectionCenter)
+        rule.runOnIdle {
+            assertThat(calls).isEqualTo(1)
+            result.complete(
+                mapOf(
+                    "bvc-drm.bilivideo.com" to "HTTP 403 · 42 ms",
+                    "www.googleapis.cn" to "HTTP 404 · 110 ms",
+                    "www.googleapis.com" to "连接超时",
+                ),
+            )
+        }
+        focus("重新检测")
+        rule.onNodeWithText("HTTP 403 · 42 ms").assertIsDisplayed()
+        rule.onNodeWithText("连接超时").assertIsDisplayed()
+        press("重新检测", Key.DirectionRight)
+        focus("关闭")
+        press("关闭", Key.DirectionCenter)
+        focus("设备认证诊断")
+        press("设备认证诊断", Key.DirectionCenter)
+        focus("检测连接")
+        pressBack()
+        focus("设备认证诊断")
+        assertThat(Prefs.lastWidevineProvision).isEqualTo(history)
+        assertThat(Prefs.widevineProvisioning).isEqualTo("bilibili")
     }
 
     @Test

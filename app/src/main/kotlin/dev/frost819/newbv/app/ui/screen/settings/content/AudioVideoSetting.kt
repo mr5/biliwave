@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import dev.frost819.newbv.BuildConfig
 import dev.frost819.newbv.app.entity.player.shortcut.PlayerCustomShortcutsCodec
 import dev.frost819.newbv.app.ui.component.settings.CommonPlaySpeedsDialog
 import dev.frost819.newbv.app.ui.component.settings.OptionDialog
@@ -32,6 +33,7 @@ import dev.frost819.newbv.data.datastore.PlaybackSpeeds
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.Resolution
 import dev.frost819.newbv.data.datastore.VideoCodec
+import dev.frost819.newbv.player.WidevineConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ fun AudioVideoSetting(modifier: Modifier = Modifier) {
 @Composable
 internal fun AudioVideoSettingsContent(
     modifier: Modifier = Modifier,
+    probe: (suspend (WidevineConfig) -> Map<String, String>)? = null,
     resetSettings: suspend () -> Result<PlaybackSettingsSnapshot>,
 ) {
     var showResolutionDialog by remember { mutableStateOf(false) }
@@ -183,6 +186,9 @@ internal fun AudioVideoSettingsContent(
         WidevineSetting(playback.widevineProvisioning) {
             Prefs.widevineProvisioning = it
             playback = Prefs.playbackSettingsSnapshot()
+        }
+        if (BuildConfig.DEBUG) {
+            WidevineDiagnosticSetting(playback.widevineProvisioning, probe)
         }
         SettingListItem(
             modifier =
