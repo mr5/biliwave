@@ -81,14 +81,9 @@ fun PersonalContent(
     val refreshRegistry = LocalTabRefreshRegistry.current
     val refreshScope = rememberCoroutineScope()
     val ownerUid = if (account.isLogin) account.uid else 0L
+    val personalState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(ownerUid) {
-        // Home 留在登录页的返回栈中，需为最初未登录的 ViewModel 补上首次个人内容加载。
-        if (ownerUid > 0L && !viewModel.uiState.value.isLogin) {
-            viewModel.loadToView()
-            viewModel.loadHistory()
-            viewModel.loadFavoriteFolders()
-            viewModel.loadFollowingSeasons()
-        }
+        viewModel.onAccountChanged(ownerUid)
     }
     val refreshTarget = selectedTab
     val contentKey = refreshTarget to ownerUid
@@ -167,17 +162,17 @@ fun PersonalContent(
                 CompositionLocalProvider(
                     LocalRootBackToTopActive provides (LocalRootBackToTopActive.current && screen == selectedTab),
                 ) {
-                    if (!account.isLogin) {
+                    if (ownerUid == 0L) {
                         LoginRequiredPrompt(
                             focusSaver = focusSaver,
                             focusKey = "personal_${screen.name}_login",
                             onLogin = navController::openLogin,
                         )
-                    } else {
+                    } else if (personalState.ownerUid == ownerUid) {
                         when (screen) {
                             PersonalTopNavItem.Courses ->
                                 MyCoursesScreen(
-                                    ownerUid = if (account.isLogin) account.uid else 0L,
+                                    ownerUid = ownerUid,
                                     viewModel = coursesViewModel,
                                     navController = navController,
                                     focusSaver = focusSaver,

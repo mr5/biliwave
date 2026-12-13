@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -71,7 +72,7 @@ sealed interface PersonalUiEffect {
  * @property followingSection 当前独立追番/追剧栏目，用于防止切页首帧显示旧内容。
  * @property followingLoaded 当前筛选是否已成功加载，加载/错误不冒充空列表。
  * @property followingStatus 追番状态筛选。
- * @property isLogin 是否已登录。
+ * @property ownerUid 列表所属账号，未登录时为 0。
  */
 data class PersonalUiState(
     val toViewLoading: Boolean = false,
@@ -94,7 +95,7 @@ data class PersonalUiState(
     val followingSection: FollowingSeasonType = FollowingSeasonType.Bangumi,
     val followingLoaded: Boolean = false,
     val followingStatus: FollowingSeasonStatus = FollowingSeasonStatus.All,
-    val isLogin: Boolean = false,
+    val ownerUid: Long = 0L,
 )
 
 /**
@@ -146,8 +147,23 @@ class PersonalViewModel
         private var followingGeneration: Long = 0L
 
         init {
-            _uiState.update { it.copy(isLogin = Prefs.isLogin) }
-            if (Prefs.isLogin) {
+            onAccountChanged(if (Prefs.isLogin) Prefs.uid else 0L)
+        }
+
+        fun onAccountChanged(ownerUid: Long) {
+            if (ownerUid == _uiState.value.ownerUid) return
+            toViewGeneration++
+            historyGeneration++
+            favoriteGeneration++
+            followingGeneration++
+            // 所有分页和删除操作都属于旧账号。
+            viewModelScope.coroutineContext.cancelChildren()
+            historyCursor = 0L
+            favoritePageNumber = 1
+            followingPageNumber = 1
+            toViewItems.clear()
+            _uiState.value = PersonalUiState(ownerUid = ownerUid)
+            if (ownerUid > 0L) {
                 loadToView()
                 loadHistory()
                 loadFavoriteFolders()
@@ -217,12 +233,14 @@ class PersonalViewModel
                         viewed = viewed,
                         preferApiType = prefApiType(),
                     )
+                    currentCoroutineContext().ensureActive()
                     toViewItems.removeAll { it.oid == aid }
                     _effect.emit(PersonalUiEffect.ShowToast("已移除稍后再看"))
                 }.onFailure { error ->
                     if (error is CancellationException && error !is TimeoutCancellationException) {
                         throw error
                     }
+                    currentCoroutineContext().ensureActive()
                     logger.error(error) { "Failed to delete toview $aid" }
                     _effect.emit(PersonalUiEffect.ShowToast("移除失败: ${error.message ?: "未知错误"}"))
                 }
@@ -325,7 +343,7 @@ class PersonalViewModel
                         withTimeout(LOAD_TIMEOUT_MS) {
                             val folders =
                                 favoriteRepository.getAllFavoriteFolderMetadataList(
-                                    mid = Prefs.uid,
+                                    mid = _uiState.value.ownerUid,
                                     preferApiType = prefApiType(),
                                 )
                             currentCoroutineContext().ensureActive()

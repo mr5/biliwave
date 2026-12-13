@@ -97,6 +97,7 @@ class PersonalViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         Prefs.isLogin = true
+        Prefs.uid = 1L
         toViewRepo = mockk()
         historyRepo = mockk()
         favoriteRepo = mockk()
@@ -225,6 +226,38 @@ class PersonalViewModelTest {
         list = items,
         total = total,
     )
+
+    @Test
+    fun `account switch clears old pages and stale requests cannot restore them`() =
+        runTest(testDispatcher) {
+            val delayed = CompletableDeferred<HistoryData>()
+            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(listOf(fakeToViewItem(1)))
+            coEvery { historyRepo.getHistories(any(), any()) } coAnswers {
+                withContext(NonCancellable) { delayed.await() }
+            }
+            val vm = createViewModel()
+            runCurrent()
+            assertThat(vm.toViewItems).hasSize(1)
+
+            val second = fakeHistoryData(listOf(fakeHistoryItem(2)), cursor = 0)
+            coEvery { historyRepo.getHistories(0, any()) } returns second
+            coEvery { toViewRepo.getToView(any(), any()) } returns fakeToViewData(emptyList())
+            vm.onAccountChanged(2)
+            assertThat(vm.toViewItems).isEmpty()
+            vm.onAccountChanged(2)
+            runCurrent()
+            delayed.complete(fakeHistoryData(listOf(fakeHistoryItem(1)), cursor = 100))
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.historyItems).isEqualTo(second.data)
+            coVerify(exactly = 2) { historyRepo.getHistories(0, any()) }
+
+            vm.onAccountChanged(0)
+            assertThat(vm.uiState.value).isEqualTo(PersonalUiState())
+            vm.onAccountChanged(2)
+            advanceUntilIdle()
+            assertThat(vm.uiState.value.historyItems).isEqualTo(second.data)
+            coVerify(exactly = 3) { historyRepo.getHistories(0, any()) }
+        }
 
     // region ToView
 
