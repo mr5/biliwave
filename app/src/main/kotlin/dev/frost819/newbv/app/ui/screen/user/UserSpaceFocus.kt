@@ -6,9 +6,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import dev.frost819.newbv.app.ui.component.FocusSaver
@@ -20,7 +18,6 @@ internal class UserSpaceFocusState(
     val initialKey: String,
 ) {
     val laidOut = mutableStateMapOf<String, Boolean>()
-    val focused = mutableStateMapOf<String, Boolean>()
     var restoredEpoch = -1
     var restoredTarget: String? = null
 }
@@ -35,26 +32,22 @@ internal fun UserSpaceRestoreFocus(
     gridIndex: Int = -1,
     enabled: Boolean = true,
     epoch: Int = 0,
+    fallback: String? = null,
 ) {
     val window = LocalWindowInfo.current
     LaunchedEffect(target, enabled, epoch, gridIndex) {
         if (!enabled || (focus.restoredEpoch == epoch && focus.restoredTarget == target)) return@LaunchedEffect
-        if (gridIndex >= 0 && grid != null) {
-            snapshotFlow { window.isWindowFocused && grid.layoutInfo.totalItemsCount > gridIndex }.first { it }
-            // Header controls return to the complete banner; offscreen videos restore their own stable aid.
-            if (gridIndex == 0 || focus.laidOut[target] != true) grid.scrollToItem(gridIndex)
-        }
-        snapshotFlow { window.isWindowFocused && focus.laidOut[target] == true }.first { it }
-        while (true) {
-            withFrameNanos { }
-            val accepted =
-                window.isWindowFocused &&
-                    runCatching { saver.focusRequesterFor(target).requestFocus() }.getOrDefault(false)
-            if (accepted && focus.focused[target] == true) {
-                focus.restoredEpoch = epoch
-                focus.restoredTarget = target
-                break
+        val restored =
+            saver.restore(window, target, fallback) {
+                if (gridIndex >= 0 && grid != null) {
+                    snapshotFlow { grid.layoutInfo.totalItemsCount > gridIndex }.first { it }
+                    if (gridIndex == 0 || focus.laidOut[target] != true) grid.scrollToItem(gridIndex)
+                }
+                snapshotFlow { focus.laidOut[target] == true }.first { it }
             }
+        if (restored) {
+            focus.restoredEpoch = epoch
+            focus.restoredTarget = target
         }
     }
 }
@@ -69,10 +62,8 @@ internal fun Modifier.userSpaceFocusItem(
     DisposableEffect(state, key) {
         onDispose {
             state.laidOut.remove(key)
-            state.focused.remove(key)
         }
     }
     return focusSaverItem(saver, key)
         .onGloballyPositioned { state.laidOut[key] = true }
-        .onFocusChanged { state.focused[key] = it.hasFocus }
 }

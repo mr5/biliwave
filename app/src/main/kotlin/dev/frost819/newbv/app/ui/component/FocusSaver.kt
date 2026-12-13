@@ -1,45 +1,62 @@
 package dev.frost819.newbv.app.ui.component
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * 焦点恢复器。
- *
- * 保存最后获得焦点的元素 key，在 composition 恢复后（如从详情页返回）
- * 通过 [FocusRequester] 重新请求焦点到对应元素。
- *
- * 统一使用 String key，适用于列表/网格（key = `"item_$index"`）
- * 和混合布局（key = `"cover"`、`"like"` 等）。
- *
- * 用法：
- * ```
- * val focusSaver = rememberFocusSaver()
- * focusSaver.RestoreFocus()
- * // 在可聚焦元素上：
- * Card(
- *     modifier = Modifier.focusSaverItem(focusSaver, "cover"),
- * )
- * ```
- */
+/** 以稳定业务键恢复焦点。已挂载的同名节点共享请求器，最后一个节点移除时释放。 */
 class FocusSaver(
     private val savedKey: MutableState<String>,
 ) {
     private val requesters = mutableMapOf<String, FocusRequester>()
 
-    /**
-     * 获取指定 key 的 [FocusRequester]。
-     * 每个 key 独立一个 requester，在组合恢复后仍有效。
-     */
+    private val attachments = mutableMapOf<String, Int>()
+    private var inputEpoch = 0L
+    internal val requesterCount: Int get() = requesters.size
+
     fun focusRequesterFor(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
+
+    @Composable
+    internal fun bind(key: String): Modifier {
+        val requester = focusRequesterFor(key)
+        DisposableEffect(this, key, requester) {
+            requesters[key] = requester
+            attachments[key] = (attachments[key] ?: 0) + 1
+            onDispose {
+                val count = attachments.getValue(key) - 1
+                if (count == 0) {
+                    attachments.remove(key)
+                    requesters.remove(key)
+                } else {
+                    attachments[key] = count
+                }
+            }
+        }
+        return Modifier
+            .focusRequester(requester)
+            .onFocusChanged { if (it.hasFocus) saveFocusedKey(key) }
+            .onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyDown) inputEpoch++
+                false
+            }
+    }
 
     /**
      * 保存当前聚焦的 key。
@@ -64,24 +81,43 @@ class FocusSaver(
         savedKey.value = ""
     }
 
-    /**
-     * 恢复焦点到之前保存的 key。
-     *
-     * 每次进入 composition 时只恢复一次，并在子节点自动聚焦前保存目标。
-     * 正常的方向键移动只更新记录，不会再次触发恢复并抢走当前焦点。
-     * 内置 50ms 延迟，确保 LazyRow/LazyColumn 子项完成组合后再请求焦点。
-     */
     @Composable
     fun RestoreFocus() {
         val key = remember(this) { savedKey.value }
+        val window = LocalWindowInfo.current
         LaunchedEffect(this) {
-            if (key.isNotEmpty()) {
-                kotlinx.coroutines.delay(50)
-                // 延迟后再查找，允许首次布局期间注册目标节点。
-                runCatching { requesters[key]?.requestFocus() }
-            }
+            if (key.isNotEmpty()) restore(window, key)
         }
     }
+
+    /** 等待窗口可用，再有限次尝试。自动入口焦点允许被覆盖，用户输入优先。 */
+    internal suspend fun restore(
+        window: WindowInfo,
+        target: String,
+        fallback: String? = null,
+        prepare: suspend () -> Unit = {},
+    ): Boolean {
+        val start = inputEpoch
+        snapshotFlow { window.isWindowFocused }.first { it }
+        withFrameNanos { }
+        val initial = savedKey.value
+
+        fun active() = window.isWindowFocused && start == inputEpoch && savedKey.value == initial
+
+        if (!active()) return false
+        val ready = withTimeoutOrNull(1000) { prepare() } != null
+        if (ready) {
+            repeat(12) {
+                if (!active()) return false
+                if (request(target)) return true
+                withFrameNanos { }
+            }
+        }
+        return active() && fallback != null && request(fallback)
+    }
+
+    private fun request(key: String): Boolean =
+        runCatching { requesters[key]?.requestFocus() == true }.getOrDefault(false)
 }
 
 /**
@@ -95,31 +131,8 @@ fun rememberFocusSaver(): FocusSaver {
     return remember { FocusSaver(savedKey) }
 }
 
-// region Modifier 扩展
-
-/**
- * 将 [FocusSaver] 绑定到可聚焦元素。
- *
- * 封装 `.focusRequester()` + `.onFocusChanged()` 两行 boilerplate 为一行。
- * 适用于列表/网格和混合布局中所有可聚焦元素的焦点追踪。
- *
- * 用法：
- * ```
- * SmallVideoCard(
- *     modifier = Modifier.focusSaverItem(focusSaver, "rcmd_$index"),
- *     ...
- * )
- * ```
- *
- * @param focusSaver 焦点恢复器。
- * @param key 元素的唯一标识（如 `"cover"`、`"tag_${tag.id}"`、`"rcmd_$index"`）。
- */
+@Composable
 fun Modifier.focusSaverItem(
     focusSaver: FocusSaver,
     key: String,
-): Modifier =
-    this
-        .focusRequester(focusSaver.focusRequesterFor(key))
-        .onFocusChanged { if (it.hasFocus) focusSaver.saveFocusedKey(key) }
-
-// endregion
+): Modifier = then(focusSaver.bind(key))

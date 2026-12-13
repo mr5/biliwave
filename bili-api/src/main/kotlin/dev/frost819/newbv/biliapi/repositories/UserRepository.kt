@@ -7,6 +7,7 @@ import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.user.DynamicUpdatedAuthor
 import dev.frost819.newbv.biliapi.entity.user.DynamicVideoData
 import dev.frost819.newbv.biliapi.entity.user.FollowedUser
+import dev.frost819.newbv.biliapi.entity.user.FollowedUserPage
 import dev.frost819.newbv.biliapi.entity.user.SpaceCollection
 import dev.frost819.newbv.biliapi.entity.user.SpaceCollectionData
 import dev.frost819.newbv.biliapi.entity.user.SpaceCollectionKind
@@ -23,16 +24,12 @@ import dev.frost819.newbv.biliapi.http.entity.user.FollowActionSource
 import dev.frost819.newbv.biliapi.http.entity.user.RelationType
 import dev.frost819.newbv.biliapi.http.util.toSmartDate
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlin.math.ceil
 
 class UserRepository(
     private val authRepository: AuthRepository,
@@ -401,64 +398,21 @@ class UserRepository(
     suspend fun getFollowedUsers(
         mid: Long,
         preferApiType: ApiType,
-    ): List<FollowedUser> =
-        when (preferApiType) {
-            ApiType.Web -> {
-                val result = mutableListOf<FollowedUser>()
-                val firstResponse =
-                    BiliHttpApi
-                        .getUserFollow(
-                            mid = mid,
-                        ).getResponseData()
-                val userCount = firstResponse.total
-                val pageCount = ceil((userCount.toFloat() / 50)).toInt()
-                result.addAll(firstResponse.list.map { FollowedUser.fromHttpFollowedUser(it) })
-                withContext(Dispatchers.IO) {
-                    (2..pageCount)
-                        .map { pageNumber ->
-                            async {
-                                BiliHttpApi
-                                    .getUserFollow(
-                                        mid = mid,
-                                        pageNumber = pageNumber,
-                                    ).getResponseData()
-                            }
-                        }.awaitAll()
-                        .forEach { userFollowData ->
-                            result.addAll(userFollowData.list.map { FollowedUser.fromHttpFollowedUser(it) })
-                        }
-                }
-                result
-            }
-
-            ApiType.App -> {
-                val result = mutableListOf<FollowedUser>()
-                val firstResponse =
-                    BiliHttpApi
-                        .getUserFollow(
-                            mid = mid,
-                            accessKey = authRepository.accessToken,
-                        ).getResponseData()
-                val userCount = firstResponse.total
-                val pageCount = ceil((userCount.toFloat() / 50)).toInt()
-                result.addAll(firstResponse.list.map { FollowedUser.fromHttpFollowedUser(it) })
-                withContext(Dispatchers.IO) {
-                    (2..pageCount)
-                        .map { pageNumber ->
-                            async {
-                                BiliHttpApi
-                                    .getUserFollow(
-                                        mid = mid,
-                                        pageNumber = pageNumber,
-                                        accessKey = authRepository.accessToken,
-                                    ).getResponseData()
-                            }
-                        }.awaitAll()
-                        .forEach { userFollowData ->
-                            result.addAll(userFollowData.list.map { FollowedUser.fromHttpFollowedUser(it) })
-                        }
-                }
-                result
-            }
-        }
+        page: Int = 1,
+    ): FollowedUserPage {
+        require(page > 0)
+        val pageSize = 50
+        val data =
+            BiliHttpApi
+                .getUserFollow(
+                    mid = mid,
+                    pageSize = pageSize,
+                    pageNumber = page,
+                    accessKey = if (preferApiType == ApiType.App) authRepository.accessToken else null,
+                ).getResponseData()
+        return FollowedUserPage(
+            users = data.list.map { FollowedUser.fromHttpFollowedUser(it) },
+            hasMore = data.list.isNotEmpty() && page.toLong() * pageSize < data.total,
+        )
+    }
 }

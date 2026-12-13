@@ -139,7 +139,7 @@ class UserRepositoryTest {
                     mid = UID,
                     preferApiType = ApiType.Web,
                 )
-            println("web following users: ${result.size}")
+            println("web following users: ${result.users.size}")
             assertThat(result).isNotNull()
         }
 
@@ -151,7 +151,7 @@ class UserRepositoryTest {
                     mid = UID,
                     preferApiType = ApiType.App,
                 )
-            println("app following users: ${result.size}")
+            println("app following users: ${result.users.size}")
             assertThat(result).isNotNull()
         }
 

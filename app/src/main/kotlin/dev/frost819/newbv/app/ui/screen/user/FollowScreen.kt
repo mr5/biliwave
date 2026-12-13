@@ -17,20 +17,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -38,8 +34,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,7 +55,6 @@ import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.TvIcons
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
-import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.navigation.FollowRoute
 import dev.frost819.newbv.app.ui.navigation.UserSpaceRoute
@@ -83,7 +76,10 @@ fun NavGraphBuilder.followScreen(navController: NavController) {
             state = state,
             focusSaver = rememberFocusSaver(),
             onBack = { navController.popBackStack() },
-            onRetry = { viewModel.refresh(route.mid) },
+            onRetry = {
+                if (state.error && state.hasMore) viewModel.loadMore() else viewModel.refresh(route.mid)
+            },
+            onLoadMore = viewModel::loadMore,
             onUserClick = { user ->
                 navController.navigate(UserSpaceRoute(mid = user.mid, name = user.name, face = user.avatar))
             },
@@ -99,14 +95,24 @@ internal fun FollowContent(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onUserClick: (FollowedUser) -> Unit,
+    onLoadMore: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val gridState = rememberLazyGridState()
     var refreshEpoch by rememberSaveable { mutableStateOf(0) }
-    val restore = remember(focusSaver) { FollowFocusState(focusSaver.savedKeyValue()) }
-    val window = LocalWindowInfo.current
+    val restore = remember(focusSaver) { UserSpaceFocusState(focusSaver.savedKeyValue()) }
+    LaunchedEffect(gridState, state.users.size, state.hasMore, state.loading, state.error) {
+        if (state.hasMore && !state.loading && !state.error) {
+            snapshotFlow {
+                gridState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index
+            }.first { state.users.isEmpty() || (it != null && it >= state.users.size - 9) }
+            onLoadMore()
+        }
+    }
     val retry = {
-        refreshEpoch++
+        if (!state.hasMore || !state.error) refreshEpoch++
         onRetry()
     }
     val fallbackKey =
@@ -121,30 +127,18 @@ internal fun FollowContent(
             if (state.error && state.users.isEmpty()) setOf("follow_retry") else emptySet()
     val targetKey =
         restore.initialKey.takeIf { refreshEpoch == 0 && it in validKeys } ?: fallbackKey
-    LaunchedEffect(state.mid, state.loading, targetKey, refreshEpoch) {
-        if (state.mid <= 0L || (state.loading && state.users.isEmpty())) {
-            restore.restoredTarget = null
-            return@LaunchedEffect
-        }
-        if (restore.restoredTarget == targetKey && restore.restoredEpoch == refreshEpoch) return@LaunchedEffect
-        val userIndex = state.users.indexOfFirst { "follow_user_${it.mid}" == targetKey }
-        if (userIndex >= 0) {
-            snapshotFlow { window.isWindowFocused && gridState.layoutInfo.totalItemsCount > userIndex }.first { it }
-        }
-        if (userIndex >= 0 && restore.laidOut[targetKey] != true) gridState.scrollToItem(userIndex)
-        snapshotFlow { window.isWindowFocused && restore.laidOut[targetKey] == true }.first { it }
-        while (true) {
-            withFrameNanos { }
-            val accepted =
-                window.isWindowFocused &&
-                    runCatching { focusSaver.focusRequesterFor(targetKey).requestFocus() }.getOrDefault(false)
-            if (accepted && restore.focused[targetKey] == true) {
-                restore.restoredTarget = targetKey
-                restore.restoredEpoch = refreshEpoch
-                break
-            }
-        }
-    }
+    val userIndex = state.users.indexOfFirst { "follow_user_${it.mid}" == targetKey }
+    val neighbor = state.users.getOrNull(userIndex + 1) ?: state.users.getOrNull(userIndex - 1)
+    UserSpaceRestoreFocus(
+        saver = focusSaver,
+        focus = restore,
+        grid = gridState,
+        target = targetKey,
+        gridIndex = userIndex,
+        enabled = state.mid > 0L && (!state.loading || state.users.isNotEmpty()),
+        epoch = refreshEpoch,
+        fallback = neighbor?.let { "follow_user_${it.mid}" } ?: "follow_back",
+    )
     Column(
         modifier =
             Modifier
@@ -166,7 +160,7 @@ internal fun FollowContent(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             FollowAction(
-                modifier = Modifier.followFocusItem(focusSaver, "follow_back", restore).testTag("follow_back"),
+                modifier = Modifier.userSpaceFocusItem(focusSaver, "follow_back", restore).testTag("follow_back"),
                 onClick = onBack,
             ) {
                 Icon(TvIcons.Back, contentDescription = "返回", modifier = Modifier.size(22.dp))
@@ -174,16 +168,22 @@ internal fun FollowContent(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("关注列表", fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (state.loading) "正在加载关注列表" else "共 ${state.users.size} 位 UP 主",
+                    when {
+                        state.loading -> "正在加载关注列表"
+                        state.error && state.hasMore -> "后续关注加载失败，请重试"
+                        state.hasMore -> "已加载 ${state.users.size} 位 UP 主"
+                        else -> "共 ${state.users.size} 位 UP 主"
+                    },
                     fontSize = 12.sp,
                     color = scheme.onSurfaceVariant,
                 )
             }
             FollowAction(
-                modifier = Modifier.followFocusItem(focusSaver, "follow_refresh", restore).testTag("follow_refresh"),
+                modifier =
+                    Modifier.userSpaceFocusItem(focusSaver, "follow_refresh", restore).testTag("follow_refresh"),
                 onClick = retry,
             ) {
-                Text("刷新", fontSize = 14.sp)
+                Text(if (state.error && state.hasMore) "重试" else "刷新", fontSize = 14.sp)
             }
         }
         when {
@@ -202,7 +202,7 @@ internal fun FollowContent(
                     FollowAction(
                         modifier =
                             Modifier
-                                .followFocusItem(
+                                .userSpaceFocusItem(
                                     focusSaver,
                                     "follow_retry",
                                     restore,
@@ -229,7 +229,7 @@ internal fun FollowContent(
                         FollowedUserCard(
                             modifier =
                                 Modifier
-                                    .followFocusItem(focusSaver, "follow_user_${user.mid}", restore)
+                                    .userSpaceFocusItem(focusSaver, "follow_user_${user.mid}", restore)
                                     .testTag("follow_user_${user.mid}"),
                             user = user,
                             onClick = { onUserClick(user) },
@@ -238,32 +238,6 @@ internal fun FollowContent(
                 }
         }
     }
-}
-
-private class FollowFocusState(
-    val initialKey: String,
-) {
-    val laidOut = mutableStateMapOf<String, Boolean>()
-    val focused = mutableStateMapOf<String, Boolean>()
-    var restoredTarget: String? = null
-    var restoredEpoch = -1
-}
-
-@Composable
-private fun Modifier.followFocusItem(
-    saver: FocusSaver,
-    key: String,
-    state: FollowFocusState,
-): Modifier {
-    DisposableEffect(state, key) {
-        onDispose {
-            state.laidOut.remove(key)
-            state.focused.remove(key)
-        }
-    }
-    return focusSaverItem(saver, key)
-        .onGloballyPositioned { state.laidOut[key] = true }
-        .onFocusChanged { state.focused[key] = it.isFocused }
 }
 
 @Composable

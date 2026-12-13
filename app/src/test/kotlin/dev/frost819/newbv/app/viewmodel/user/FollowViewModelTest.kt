@@ -2,6 +2,7 @@ package dev.frost819.newbv.app.viewmodel.user
 
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.user.FollowedUser
+import dev.frost819.newbv.biliapi.entity.user.FollowedUserPage
 import dev.frost819.newbv.biliapi.repositories.UserRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -65,7 +66,7 @@ class FollowViewModelTest {
     fun `init loads followed users successfully`() =
         runTest(testDispatcher) {
             val users = fakeUsers(3)
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returns users
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns FollowedUserPage(users)
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -82,7 +83,7 @@ class FollowViewModelTest {
     @Test
     fun `init loads empty list successfully`() =
         runTest(testDispatcher) {
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returns emptyList()
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns FollowedUserPage(emptyList())
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -97,7 +98,7 @@ class FollowViewModelTest {
     @Test
     fun `init is idempotent when same mid and users already loaded`() =
         runTest(testDispatcher) {
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returns fakeUsers(2)
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns FollowedUserPage(fakeUsers(2))
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -112,8 +113,8 @@ class FollowViewModelTest {
     @Test
     fun `init reloads when mid changes`() =
         runTest(testDispatcher) {
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returns fakeUsers(2)
-            coEvery { userRepository.getFollowedUsers(2L, any()) } returns fakeUsers(3)
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns FollowedUserPage(fakeUsers(2))
+            coEvery { userRepository.getFollowedUsers(2L, any()) } returns FollowedUserPage(fakeUsers(3))
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -131,7 +132,7 @@ class FollowViewModelTest {
     fun `init is not idempotent when users list is empty`() =
         runTest(testDispatcher) {
             // When users is empty, init should reload even for the same mid
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returns emptyList()
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns FollowedUserPage(emptyList())
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -152,7 +153,8 @@ class FollowViewModelTest {
         runTest(testDispatcher) {
             val firstLoad = fakeUsers(2)
             val secondLoad = fakeUsers(4)
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returnsMany listOf(firstLoad, secondLoad)
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returnsMany
+                listOf(FollowedUserPage(firstLoad), FollowedUserPage(secondLoad))
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -172,8 +174,8 @@ class FollowViewModelTest {
     @Test
     fun `refresh sets mid even when different from current`() =
         runTest(testDispatcher) {
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returns fakeUsers(2)
-            coEvery { userRepository.getFollowedUsers(2L, any()) } returns fakeUsers(3)
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns FollowedUserPage(fakeUsers(2))
+            coEvery { userRepository.getFollowedUsers(2L, any()) } returns FollowedUserPage(fakeUsers(3))
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -208,8 +210,8 @@ class FollowViewModelTest {
     @Test
     fun `refresh sets error on network failure`() =
         runTest(testDispatcher) {
-            coEvery { userRepository.getFollowedUsers(1L, any()) } returns fakeUsers(2) andThenThrows
-                IOException("network error")
+            coEvery { userRepository.getFollowedUsers(1L, any()) } returns
+                FollowedUserPage(fakeUsers(2)) andThenThrows IOException("network error")
 
             viewModel = createViewModel()
             viewModel.init(1L)
@@ -229,7 +231,7 @@ class FollowViewModelTest {
         runTest(testDispatcher) {
             coEvery { userRepository.getFollowedUsers(1L, any()) } coAnswers {
                 delay(100)
-                fakeUsers(2)
+                FollowedUserPage(fakeUsers(2))
             }
             viewModel = createViewModel()
 
@@ -247,10 +249,11 @@ class FollowViewModelTest {
             coEvery { userRepository.getFollowedUsers(1L, any()) } coAnswers {
                 withContext(NonCancellable) {
                     delay(1_000)
-                    listOf(fakeFollowedUser(101L))
+                    FollowedUserPage(listOf(fakeFollowedUser(101L)))
                 }
             }
-            coEvery { userRepository.getFollowedUsers(2L, any()) } returns listOf(fakeFollowedUser(202L))
+            coEvery { userRepository.getFollowedUsers(2L, any()) } returns
+                FollowedUserPage(listOf(fakeFollowedUser(202L)))
             viewModel = createViewModel()
             viewModel.init(1L)
             runCurrent()
@@ -273,7 +276,7 @@ class FollowViewModelTest {
     fun `overlapping backend pages do not create duplicate user keys`() =
         runTest(testDispatcher) {
             coEvery { userRepository.getFollowedUsers(1L, any()) } returns
-                listOf(fakeFollowedUser(0L), fakeFollowedUser(10L), fakeFollowedUser(10L), fakeFollowedUser(20L))
+                FollowedUserPage(listOf(0L, 10L, 10L, 20L).map { fakeFollowedUser(it) })
             viewModel = createViewModel()
 
             viewModel.init(1L)
@@ -290,11 +293,33 @@ class FollowViewModelTest {
     // ------------------------------------------------------------------
 
     @Test
+    fun `a failed page can be retried without losing or reloading the first page`() =
+        runTest(testDispatcher) {
+            coEvery { userRepository.getFollowedUsers(1L, any(), 1) } returns FollowedUserPage(fakeUsers(2), true)
+            coEvery { userRepository.getFollowedUsers(1L, any(), 2) } throws IOException("page two")
+            viewModel = createViewModel()
+            viewModel.init(1L)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.users).hasSize(2)
+            coVerify(exactly = 0) { userRepository.getFollowedUsers(1L, any(), 2) }
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.error).isTrue()
+            assertThat(viewModel.uiState.value.users).hasSize(2)
+            coEvery { userRepository.getFollowedUsers(1L, any(), 2) } returns FollowedUserPage(fakeUsers(3))
+            viewModel.loadMore()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.users).hasSize(3)
+            assertThat(viewModel.uiState.value.hasMore).isFalse()
+            coVerify(exactly = 1) { userRepository.getFollowedUsers(1L, any(), 1) }
+        }
+
+    @Test
     fun `init sets error on timeout`() =
         runTest(testDispatcher) {
             coEvery { userRepository.getFollowedUsers(any(), any()) } coAnswers {
                 delay(31_000)
-                fakeUsers(2)
+                FollowedUserPage(fakeUsers(2))
             }
 
             viewModel = createViewModel()

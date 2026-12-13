@@ -17,3 +17,8 @@ data class FollowedUser(
         )
     }
 }
+
+data class FollowedUserPage(
+    val users: List<FollowedUser>,
+    val hasMore: Boolean = false,
+)

@@ -664,13 +664,14 @@ class UserRepositoryUnitTest {
 
             val result = repository.getFollowedUsers(mid = MID, preferApiType = ApiType.Web)
 
-            assertThat(result).hasSize(1)
-            assertThat(result[0].mid).isEqualTo(1L)
-            assertThat(result[0].name).isEqualTo("user1")
+            assertThat(result.hasMore).isFalse()
+            assertThat(result.users).hasSize(1)
+            assertThat(result.users[0].mid).isEqualTo(1L)
+            assertThat(result.users[0].name).isEqualTo("user1")
         }
 
     @Test
-    fun `getFollowedUsers Web fetches multiple pages when total exceeds pageSize`() =
+    fun `getFollowedUsers Web defers the next page until requested`() =
         runTest {
             coEvery { BiliHttpApi.getUserFollow(any(), any(), any(), any(), any()) } returns
                 BiliResponse(
@@ -686,8 +687,9 @@ class UserRepositoryUnitTest {
 
             val result = repository.getFollowedUsers(mid = MID, preferApiType = ApiType.Web)
 
-            assertThat(result).hasSize(2)
-            coVerify(atLeast = 2) { BiliHttpApi.getUserFollow(any(), any(), any(), any(), any()) }
+            assertThat(result.hasMore).isTrue()
+            assertThat(result.users).hasSize(1)
+            coVerify(exactly = 1) { BiliHttpApi.getUserFollow(any(), any(), any(), any(), any()) }
         }
 
     // ------------------------------------------------------------------
@@ -715,14 +717,15 @@ class UserRepositoryUnitTest {
 
             val result = repository.getFollowedUsers(mid = MID, preferApiType = ApiType.App)
 
-            assertThat(result).hasSize(1)
-            assertThat(result[0].mid).isEqualTo(1L)
-            assertThat(result[0].name).isEqualTo("user1")
+            assertThat(result.hasMore).isFalse()
+            assertThat(result.users).hasSize(1)
+            assertThat(result.users[0].mid).isEqualTo(1L)
+            assertThat(result.users[0].name).isEqualTo("user1")
             coVerify { BiliHttpApi.getUserFollow(eq(MID), any(), any(), any(), eq(ACCESS_TOKEN)) }
         }
 
     @Test
-    fun `getFollowedUsers App fetches multiple pages when total exceeds pageSize`() =
+    fun `getFollowedUsers App defers the next page until requested`() =
         runTest {
             coEvery { BiliHttpApi.getUserFollow(any(), any(), any(), any(), any()) } returns
                 BiliResponse(
@@ -738,8 +741,9 @@ class UserRepositoryUnitTest {
 
             val result = repository.getFollowedUsers(mid = MID, preferApiType = ApiType.App)
 
-            assertThat(result).hasSize(2)
-            coVerify(atLeast = 2) { BiliHttpApi.getUserFollow(any(), any(), any(), any(), any()) }
+            assertThat(result.hasMore).isTrue()
+            assertThat(result.users).hasSize(1)
+            coVerify(exactly = 1) { BiliHttpApi.getUserFollow(any(), any(), any(), any(), any()) }
         }
 
     // ------------------------------------------------------------------

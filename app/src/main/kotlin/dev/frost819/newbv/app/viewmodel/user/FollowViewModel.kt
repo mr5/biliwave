@@ -11,6 +11,8 @@ import dev.frost819.newbv.data.datastore.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,12 +31,13 @@ data class FollowUiState(
     val users: List<FollowedUser> = emptyList(),
     val loading: Boolean = false,
     val error: Boolean = false,
+    val hasMore: Boolean = false,
 )
 
 /**
  * 关注列表 ViewModel。
  *
- * 一次性加载全量关注列表（`getFollowedUsers` 内部已分页处理）。
+ * 分页加载关注列表。续页失败保留之前的内容和失败页码。
  *
  * @param userRepository 用户数据仓库。
  */
@@ -53,36 +56,49 @@ class FollowViewModel
         val uiState: StateFlow<FollowUiState> = _uiState.asStateFlow()
         private var loadJob: Job? = null
         private var loadSerial = 0L
+        private var nextPage = 1
 
         /** 加载真实关注列表；已有结果或相同请求正在进行时保持当前页面。 */
         fun init(mid: Long) {
             if (_uiState.value.mid == mid && (_uiState.value.users.isNotEmpty() || _uiState.value.loading)) return
-            _uiState.update { it.copy(mid = mid, loading = true, error = false, users = emptyList()) }
+            refresh(mid)
+        }
+
+        fun refresh(mid: Long) {
+            nextPage = 1
+            _uiState.value = FollowUiState(mid = mid)
             load(mid)
         }
 
-        /** 刷新当前账户关注；取消旧请求，避免较慢的旧账户响应覆盖新结果。 */
-        fun refresh(mid: Long) {
-            _uiState.update { it.copy(mid = mid, loading = true, error = false, users = emptyList()) }
-            load(mid)
+        fun loadMore() {
+            val state = _uiState.value
+            if (state.hasMore && !state.loading) load(state.mid)
         }
 
         private fun load(mid: Long) {
+            val page = nextPage
+            _uiState.update { it.copy(loading = true, error = false) }
             loadJob?.cancel()
             val serial = ++loadSerial
             loadJob =
                 viewModelScope.launch {
                     runCatching {
                         withTimeout(LOAD_TIMEOUT_MS) {
-                            userRepository.getFollowedUsers(mid, preferApiType = prefApiType())
+                            userRepository.getFollowedUsers(mid, prefApiType(), page)
                         }
-                    }.onSuccess { users ->
+                    }.onSuccess { response ->
+                        currentCoroutineContext().ensureActive()
                         if (serial != loadSerial || _uiState.value.mid != mid) return@onSuccess
+                        val existing = _uiState.value.users
+                        val seen = existing.mapTo(mutableSetOf()) { it.mid }
+                        val additions = response.users.filter { it.mid > 0L && seen.add(it.mid) }
+                        nextPage++
                         _uiState.update {
                             it.copy(
-                                users = users.filter { user -> user.mid > 0L }.distinctBy { user -> user.mid },
+                                users = existing + additions,
                                 loading = false,
                                 error = false,
+                                hasMore = response.hasMore,
                             )
                         }
                     }.onFailure { error ->

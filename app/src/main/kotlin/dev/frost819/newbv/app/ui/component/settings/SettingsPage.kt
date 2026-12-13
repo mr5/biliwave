@@ -39,6 +39,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
@@ -174,6 +177,7 @@ private class SettingsFocusRegistry(
 ) {
     val entries = linkedMapOf<String, SettingsFocusEntry>()
     var hasRequestedFocus = false
+    var inputEpoch = 0L
 }
 
 private val LocalSettingsFocusRegistry = staticCompositionLocalOf<SettingsFocusRegistry?> { null }
@@ -202,29 +206,40 @@ internal fun SettingsFocusGroup(
     val restoreCompleted = rememberUpdatedState(onFocusRestored)
     LaunchedEffect(registry, focusRequestKey) {
         if (focusRequestKey == null) return@LaunchedEffect
+        val start = registry.inputEpoch
         snapshotFlow { windowInfo.isWindowFocused }.first { it }
         withFrameNanos { }
         val key = requestedFocusKey ?: if (registry.hasRequestedFocus) registry.savedKey.value else initialKey
+        val initial = registry.savedKey.value
         val target = registry.entries[key] ?: registry.entries.values.firstOrNull()
-        if (target == null) {
-            restoreCompleted.value()
-            return@LaunchedEffect
-        }
-        while (true) {
-            if (windowInfo.isWindowFocused && target.laidOut) {
-                val accepted = runCatching { target.requester.requestFocus() }.getOrDefault(false)
-                if (accepted && target.focused) {
-                    registry.hasRequestedFocus = true
-                    restoreCompleted.value()
-                    break
+        if (target != null) {
+            val candidates = registry.entries.values.toList()
+            val index = candidates.indexOf(target)
+            val neighbor = candidates.getOrNull(index + 1) ?: candidates.getOrNull(index - 1)
+            for (attempt in 0..12) {
+                if (!windowInfo.isWindowFocused || start != registry.inputEpoch) break
+                if (initial != registry.savedKey.value) break
+                val entry = if (attempt == 12) neighbor else target
+                if (entry?.laidOut == true && runCatching { entry.requester.requestFocus() }.getOrDefault(false)) {
+                    if (entry.focused) {
+                        registry.hasRequestedFocus = true
+                        break
+                    }
                 }
+                withFrameNanos { }
             }
-            // 窗口或焦点节点可能比布局晚一帧挂载，不能吞掉一次失败后结束恢复。
-            withFrameNanos { }
         }
+        restoreCompleted.value()
     }
     CompositionLocalProvider(LocalSettingsFocusRegistry provides registry) {
-        Box(modifier = modifier.focusGroup()) { content() }
+        Box(
+            modifier =
+                modifier
+                    .onPreviewKeyEvent {
+                        if (it.type == KeyEventType.KeyDown) registry.inputEpoch++
+                        false
+                    }.focusGroup(),
+        ) { content() }
     }
 }
 

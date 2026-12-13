@@ -24,6 +24,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.ui.component.settings.SettingsFocusGroup
+import dev.frost819.newbv.app.ui.component.settings.settingsFocusItem
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +36,39 @@ import org.junit.runner.RunWith
 class FocusSaverTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun leavingCompositionReleasesRequestersAndPreservesTheKey() {
+        val saver = FocusSaver(mutableStateOf("second"))
+        val visible = mutableStateOf(true)
+        composeRule.setContent {
+            if (visible.value) FocusRow(saver)
+        }
+        composeRule.runOnIdle {
+            assertThat(saver.requesterCount).isEqualTo(2)
+            visible.value = false
+        }
+        composeRule.runOnIdle {
+            assertThat(saver.requesterCount).isEqualTo(0)
+            assertThat(saver.savedKeyValue()).isEqualTo("second")
+        }
+    }
+
+    @Test
+    fun inaccessibleSettingFallsBackOnceToNeighbor() {
+        var completed = 0
+        composeRule.setContent {
+            SettingsFocusGroup(initialFocusKey = "disabled", onFocusRestored = { completed++ }) {
+                Row {
+                    BasicText("不可选", Modifier.settingsFocusItem("disabled"))
+                    BasicText("邻项", Modifier.settingsFocusItem("neighbor").focusable())
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithText("邻项").assertIsFocused()
+        composeRule.runOnIdle { assertThat(completed).isEqualTo(1) }
+    }
 
     @Test
     fun restoresSavedTargetAfterAutomaticEntryFocus() {
@@ -60,7 +95,6 @@ class FocusSaverTest {
             focusSaver.RestoreFocus()
             FocusRow(focusSaver = focusSaver)
         }
-        // RestoreFocus uses the Compose coroutine clock; wall-clock sleep does not finish its delay.
         composeRule.mainClock.advanceTimeBy(100)
         composeRule
             .onNodeWithText("第一项")

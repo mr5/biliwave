@@ -188,6 +188,13 @@ internal fun UserSpaceContent(
                     },
                 enabled = dialog == null,
                 epoch = focusEpoch,
+                fallback =
+                    if (videoIndex >= 0) {
+                        (videos.getOrNull(videoIndex + 1) ?: videos.getOrNull(videoIndex - 1))
+                            ?.let { userSpaceVideoKey(it.aid, it.bvid) }
+                    } else {
+                        defaultKey
+                    },
             )
             val restoreControl: (String) -> Unit = { key ->
                 requestedFocus = key
