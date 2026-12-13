@@ -3,7 +3,11 @@ package dev.frost819.newbv.player
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * [OkHttpCdnSelector] 的单元测试。
@@ -13,6 +17,36 @@ import org.junit.jupiter.api.Test
  */
 class CdnSelectorTest {
     private val selector = OkHttpCdnSelector(OkHttpClient())
+
+    @Test
+    fun `expired winner loses its score and hosts are sampled only once per round`() =
+        runTest {
+            var now = 0L
+            val probes = ConcurrentLinkedQueue<String>()
+            val client =
+                OkHttpClient
+                    .Builder()
+                    .addInterceptor { chain ->
+                        val request = chain.request()
+                        val host = request.url.host
+                        probes.add(host)
+                        val success = if (now == 0L) host == "a.example" else host == "b.example"
+                        Response
+                            .Builder()
+                            .protocol(Protocol.HTTP_1_1)
+                            .request(request)
+                            .code(if (success) 200 else 503)
+                            .message("fixture")
+                            .body("sample".toResponseBody())
+                            .build()
+                    }.build()
+            val selector = OkHttpCdnSelector(client, cacheTtlMs = 100, clockMs = { now })
+            val urls = listOf("https://a.example/v", "https://a.example/a", "https://b.example/a")
+            assertThat(selector.rank(urls)).containsExactlyElementsIn(urls).inOrder()
+            now = 101
+            assertThat(selector.rank(urls).first()).isEqualTo(urls.last())
+            assertThat(probes).containsExactly("a.example", "a.example", "b.example", "b.example")
+        }
 
     @Test
     fun `rank empty returns empty`() =

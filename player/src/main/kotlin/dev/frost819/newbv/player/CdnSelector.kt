@@ -4,12 +4,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okio.Buffer
+import java.io.IOException
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /**
  * CDN 地址选择器。
@@ -45,6 +51,7 @@ class OkHttpCdnSelector(
     private val cacheTtlMs: Long = DEFAULT_CACHE_TTL_MS,
     private val sampleBytes: Long = DEFAULT_SAMPLE_BYTES,
     measureTimeoutMs: Long = DEFAULT_MEASURE_TIMEOUT_MS,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : CdnSelector {
     private data class HostScore(
         val bytesPerSecond: Long,
@@ -65,34 +72,33 @@ class OkHttpCdnSelector(
         val candidates = urls.filter { it.isNotBlank() }.distinct()
         if (candidates.size <= 1) return candidates
 
-        val now = System.currentTimeMillis()
-        val stale =
-            candidates.filter { url ->
-                val score = hostScores[hostOf(url)]
-                score == null || now - score.measuredAtMs > cacheTtlMs
-            }
-        if (stale.isNotEmpty()) {
+        val now = clockMs()
+        val hosts = candidates.distinctBy(::hostOf)
+        if (hosts.size <= 1) return candidates
+        val scores =
             coroutineScope {
-                stale
-                    .map { url -> async(Dispatchers.IO) { url to measure(url) } }
-                    .awaitAll()
-                    .forEach { (url, score) ->
-                        if (score > 0) {
-                            hostScores[hostOf(url)] = HostScore(score, System.currentTimeMillis())
+                hosts
+                    .map { url ->
+                        async(Dispatchers.IO) {
+                            val host = hostOf(url)
+                            val cached = hostScores[host]
+                            if (cached != null && now - cached.measuredAtMs in 0L until cacheTtlMs) {
+                                return@async host to cached.bytesPerSecond
+                            }
+                            if (cached != null) hostScores.remove(host, cached)
+                            val speed = measure(url)
+                            if (speed > 0L) hostScores[host] = HostScore(speed, clockMs())
+                            host to speed
                         }
-                    }
+                    }.awaitAll()
+                    .toMap()
             }
-        }
-
-        // sortedByDescending 使用稳定排序，未测得（分数 0）的地址保持入参相对顺序
-        return candidates.sortedByDescending { hostScores[hostOf(it)]?.bytesPerSecond ?: 0L }
+        return candidates.sortedByDescending { scores[hostOf(it)] ?: 0L }
     }
 
-    /** 对单个地址做 Range 测速，返回吞吐（字节/秒）；失败返回 0。 */
-    private fun measure(url: String): Long {
-        val startedAtNs = System.nanoTime()
-        return try {
-            val request =
+    private suspend fun measure(url: String): Long {
+        val request =
+            try {
                 Request
                     .Builder()
                     .url(url)
@@ -100,24 +106,55 @@ class OkHttpCdnSelector(
                     .header("User-Agent", MEASURE_USER_AGENT)
                     .header("Referer", "https://www.bilibili.com")
                     .build()
-            measureClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return 0L
-                val body = response.body ?: return 0L
-                val source = body.source()
-                val buffer = Buffer()
-                var total = 0L
-                while (total < sampleBytes) {
-                    val read = source.read(buffer, sampleBytes - total)
-                    if (read == -1L) break
-                    total += read
-                    buffer.clear()
-                }
-                val elapsedNs = System.nanoTime() - startedAtNs
-                if (total <= 0 || elapsedNs <= 0) 0L else total * 1_000_000_000L / elapsedNs
+            } catch (_: IllegalArgumentException) {
+                return 0L
             }
-        } catch (e: Exception) {
-            0L
+        return suspendCancellableCoroutine { continuation ->
+            val call = measureClient.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            val start = System.nanoTime()
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(
+                        call: Call,
+                        e: IOException,
+                    ) {
+                        continuation.resume(0L)
+                    }
+
+                    override fun onResponse(
+                        call: Call,
+                        response: Response,
+                    ) {
+                        val speed =
+                            try {
+                                response.use { readSample(it, start) }
+                            } catch (_: IOException) {
+                                0L
+                            }
+                        continuation.resume(speed)
+                    }
+                },
+            )
         }
+    }
+
+    private fun readSample(
+        response: Response,
+        start: Long,
+    ): Long {
+        if (!response.isSuccessful) return 0L
+        val source = response.body?.source() ?: return 0L
+        val buffer = Buffer()
+        var total = 0L
+        while (total < sampleBytes) {
+            val read = source.read(buffer, sampleBytes - total)
+            if (read == -1L) break
+            total += read
+            buffer.clear()
+        }
+        val elapsedNs = System.nanoTime() - start
+        return if (total <= 0 || elapsedNs <= 0) 0L else total * 1_000_000_000L / elapsedNs
     }
 
     private fun hostOf(url: String): String = runCatching { URI(url).host ?: url }.getOrDefault(url)
