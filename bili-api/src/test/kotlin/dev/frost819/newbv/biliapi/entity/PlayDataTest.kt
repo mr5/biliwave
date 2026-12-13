@@ -1567,31 +1567,38 @@ class PlayDataTest {
 
     @Test
     fun `protected PGC needs a supported type and video PSSH`() {
-        fun reply(tech: DrmTechType, pssh: String) =
-            playViewReply {
-                business =
-                    playViewBusinessInfo {
-                        isDrm = true
-                        drmTechType = tech
-                    }
-                videoInfo =
-                    videoInfo {
-                        streamList += stream { dashVideo = dashVideo { baseUrl = "https://cdn.test/plain" } }
-                        streamList +=
-                            stream {
-                                dashVideo =
-                                    dashVideo {
-                                        baseUrl = "https://cdn.test/movie"
-                                        widevinePssh = pssh
-                                    }
-                            }
-                    }
-            }
+        fun reply(
+            tech: DrmTechType,
+            pssh: String,
+        ) = playViewReply {
+            business =
+                playViewBusinessInfo {
+                    isDrm = true
+                    drmTechType = tech
+                }
+            videoInfo =
+                videoInfo {
+                    streamList += stream { dashVideo = dashVideo { baseUrl = "https://cdn.test/plain" } }
+                    streamList +=
+                        stream {
+                            dashVideo =
+                                dashVideo {
+                                    baseUrl = "https://cdn.test/movie"
+                                    widevinePssh = pssh
+                                }
+                        }
+                }
+        }
 
         assertThrows<IllegalStateException> { PlayData.fromPgcPlayViewReply(reply(DrmTechType.NON, "")) }
         assertThrows<IllegalStateException> { PlayData.fromPgcPlayViewReply(reply(DrmTechType.BILI_DRM, "data")) }
         val data = PlayData.fromPgcPlayViewReply(reply(DrmTechType.WIDE_VINE, "data"))
-        assertThat(data.dashVideos.single().widevine?.encoded).isEqualTo("data")
+        assertThat(
+            data.dashVideos
+                .single()
+                .widevine
+                ?.encoded,
+        ).isEqualTo("data")
     }
 
     @Test
