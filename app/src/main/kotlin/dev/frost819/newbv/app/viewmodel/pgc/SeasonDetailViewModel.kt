@@ -46,6 +46,7 @@ data class SeasonDetailUiState(
     val loading: Boolean = false,
     val error: Boolean = false,
     val errorTip: String = "",
+    val switchTargetId: Int? = null,
     val isFollowing: Boolean = false,
     val followPending: Boolean = false,
     val historyLastPlayedCid: Long = 0L,
@@ -261,11 +262,8 @@ class SeasonDetailViewModel
          */
         fun onSwitchSeason(targetSeasonId: Int) {
             if (_uiState.value.loading || _uiState.value.seasonDetail?.seasonId == targetSeasonId) return
+            _uiState.update { it.copy(loading = true, error = false, errorTip = "", switchTargetId = targetSeasonId) }
             viewModelScope.launch {
-                _uiState.update {
-                    it.copy(loading = true, error = false, errorTip = "")
-                }
-
                 runCatching {
                     withTimeout(LOAD_TIMEOUT_MS) {
                         val detail =
@@ -276,6 +274,7 @@ class SeasonDetailViewModel
                         _uiState.update {
                             it.copy(
                                 seasonDetail = detail,
+                                switchTargetId = null,
                                 isFollowing = detail.userStatus.follow,
                                 historyLastPlayedCid = serverLastPlayedCid(detail),
                                 historyLastPlayedTime = detail.userStatus.progress?.lastTime ?: 0,

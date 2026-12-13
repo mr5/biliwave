@@ -190,6 +190,8 @@ private fun SeasonDetailContent(
             SeasonSwitcherRow(
                 seasons = detail.seasons,
                 currentSeasonId = detail.seasonId,
+                switchTargetId = state.switchTargetId,
+                failed = state.error,
                 onClick = { seasonId -> viewModel.onSwitchSeason(seasonId) },
                 focusSaver = focusSaver,
             )
@@ -579,6 +581,8 @@ private fun EpisodeCard(
 private fun SeasonSwitcherRow(
     seasons: List<dev.frost819.newbv.biliapi.entity.video.season.PgcSeason>,
     currentSeasonId: Int,
+    switchTargetId: Int?,
+    failed: Boolean,
     onClick: (Int) -> Unit,
     focusSaver: FocusSaver,
 ) {
@@ -586,8 +590,14 @@ private fun SeasonSwitcherRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val target = seasons.firstOrNull { it.seasonId == switchTargetId }
         Text(
-            text = "系列",
+            text =
+                when {
+                    target == null -> "系列"
+                    failed -> "${target.shortTitle} 加载失败，再次选择可重试"
+                    else -> "正在加载 ${target.shortTitle}…"
+                },
             fontSize = 21.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -606,7 +616,7 @@ private fun SeasonSwitcherRow(
             items(seasons) { season ->
                 val seasonKey = "season_${season.seasonId}"
                 SeasonChip(
-                    title = season.shortTitle,
+                    title = if (failed && season == target) "重试 ${season.shortTitle}" else season.shortTitle,
                     isCurrent = season.seasonId == currentSeasonId,
                     onClick = { onClick(season.seasonId) },
                     modifier =

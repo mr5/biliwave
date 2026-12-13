@@ -441,12 +441,26 @@ class SeasonDetailViewModelTest {
             viewModel = createViewModel(seasonId = 100L)
             advanceUntilIdle()
 
-            coEvery { videoDetailRepository.getPgcVideoDetail(any(), any(), any()) } throws IOException("switch error")
+            coEvery { videoDetailRepository.getPgcVideoDetail(any(), 200, any()) } throws IOException("switch error")
             viewModel.onSwitchSeason(200)
+            val loading = viewModel.uiState.value
+            assertThat(loading.loading).isTrue()
+            assertThat(loading.switchTargetId).isEqualTo(200)
+            assertThat(loading.seasonDetail).isEqualTo(detail)
             advanceUntilIdle()
 
-            assertThat(viewModel.uiState.value.error).isTrue()
-            assertThat(viewModel.uiState.value.loading).isFalse()
+            val failed = viewModel.uiState.value
+            assertThat(failed.error).isTrue()
+            assertThat(failed.loading).isFalse()
+            assertThat(failed.seasonDetail).isEqualTo(detail)
+            assertThat(failed.switchTargetId).isEqualTo(200)
+            val next = fakeSeasonDetail(seasonId = 200, follow = false)
+            coEvery { videoDetailRepository.getPgcVideoDetail(any(), 200, any()) } returns next
+            viewModel.onSwitchSeason(checkNotNull(failed.switchTargetId))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.seasonDetail).isEqualTo(next)
+            assertThat(viewModel.uiState.value.switchTargetId).isNull()
+            assertThat(viewModel.uiState.value.error).isFalse()
         }
 
     @Test
