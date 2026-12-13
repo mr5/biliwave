@@ -44,7 +44,7 @@ import dev.frost819.newbv.data.datastore.SubtitleStyle
  * @param opacity 背景不透明度（0-1）
  * @param padding 底部间距
  * @param bold 是否使用粗体字形。
- * @param style 字幕样式；背景透明度仅作用于黑底白字。
+ * @param style 字幕样式；背景不透明度仅作用于黑底白字。
  */
 @Composable
 fun BottomSubtitle(

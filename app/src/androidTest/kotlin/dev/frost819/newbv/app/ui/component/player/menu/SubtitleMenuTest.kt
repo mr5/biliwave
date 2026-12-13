@@ -82,7 +82,7 @@ class SubtitleMenuTest {
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionUp) }
         rule
-            .onNodeWithText("背景透明度")
+            .onNodeWithText("字幕背景不透明度")
             .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionUp) }
         rule

@@ -26,6 +26,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.tv.material3.MaterialTheme
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.ui.component.TvIcons
+import dev.frost819.newbv.app.ui.component.settings.ValueEditor
+import dev.frost819.newbv.app.ui.component.settings.ValueScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,97 +96,28 @@ class MenuRemoteFocusTest {
     }
 
     @Test
-    fun stepLess_float_upAndDownKeys_changeValueWithinRange() {
-        var value by mutableStateOf(0.5f)
-
+    fun numericEditorHandlesKeysTouchAndConfirmationWithoutExtraChanges() {
+        var value by mutableStateOf(0.70f)
+        var confirmed = 0
         composeRule.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.fillMaxSize().width(400.dp)) {
-                    StepLessMenuItem(
-                        value = value,
-                        text = "50%",
-                        step = 0.1f,
-                        range = 0f..1f,
-                        onValueChange = { value = it },
-                        onFocusBackToParent = {},
-                    )
-                }
+                ValueEditor(ValueScale.Opacity, value, { value = it }, { confirmed++ })
             }
         }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("50%").requestFocus()
-        composeRule.onNodeWithText("50%").performKeyInput {
-            pressKey(Key.DirectionUp)
+        val editor = composeRule.onNodeWithTag("value_editor")
+        editor.requestFocus()
+        editor.performKeyInput { repeat(3) { pressKey(Key.DirectionRight) } }
+        composeRule.runOnIdle { assertEquals(0.73f, value) }
+        editor.performKeyInput { repeat(3) { pressKey(Key.DirectionLeft) } }
+        composeRule.runOnIdle { assertEquals(0.70f, value) }
+        composeRule.onNodeWithContentDescription("减小").performTouchInput { click() }
+        composeRule.runOnIdle { assertEquals(0.69f, value) }
+        composeRule.onNodeWithContentDescription("增大").performTouchInput { click() }
+        editor.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.runOnIdle {
+            assertEquals(0.70f, value)
+            assertEquals(1, confirmed)
         }
-        assertEquals(0.6f, value)
-
-        composeRule.onNodeWithText("50%").performKeyInput {
-            pressKey(Key.DirectionDown)
-        }
-        assertEquals(0.5f, value)
-    }
-
-    @Test
-    fun stepLess_int_rightKey_returnsToParent() {
-        var returnedToParent = false
-
-        composeRule.setContent {
-            MaterialTheme {
-                Box(modifier = Modifier.fillMaxSize().width(400.dp)) {
-                    StepLessMenuItem(
-                        value = 20f,
-                        text = "20dp",
-                        onValueChange = {},
-                        onFocusBackToParent = { returnedToParent = true },
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("20dp").requestFocus()
-        composeRule.onNodeWithText("20dp").performKeyInput {
-            pressKey(Key.DirectionRight)
-        }
-
-        assertTrue(returnedToParent)
-    }
-
-    @Test
-    fun stepLess_confirmingIncrement_keepsTheReleaseEvent() {
-        var value by mutableStateOf(0.5f)
-
-        composeRule.setContent {
-            MaterialTheme {
-                Box(modifier = Modifier.fillMaxSize().width(400.dp)) {
-                    StepLessMenuItem(
-                        value = value,
-                        text = "50%",
-                        step = 0.1f,
-                        onValueChange = { value = it },
-                        onFocusBackToParent = {},
-                    )
-                }
-            }
-        }
-        composeRule.onNodeWithContentDescription("增加").requestFocus()
-        composeRule.onNodeWithContentDescription("增加").performKeyInput { pressKey(Key.DirectionCenter) }
-
-        assertEquals(0.6f, value)
-        val target = composeRule.onNodeWithTag("step_less_increment").fetchSemanticsNode().boundsInRoot
-        val icon =
-            composeRule
-                .onNodeWithTag("step_less_increment_icon", useUnmergedTree = true)
-                .fetchSemanticsNode()
-                .boundsInRoot
-        val density = composeRule.density.density
-        assertThat(icon.center.x).isWithin(density).of(target.center.x)
-        assertThat(icon.center.y).isWithin(density).of(target.center.y)
-        assertThat((icon.left - target.left) / density).isAtLeast(6f)
-        assertThat((icon.top - target.top) / density).isAtLeast(6f)
-        composeRule.onNodeWithTag("step_less_decrement").performTouchInput { click(Offset(6f * density, center.y)) }
-        assertEquals(0.5f, value)
     }
 
     @Test

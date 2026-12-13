@@ -249,9 +249,9 @@ class LiveMenuControllerTest {
         composeRule.onNodeWithTag("player_settings_popup").assertIsDisplayed()
         composeRule.onNodeWithText("大小精调").assertIsDisplayed()
         composeRule.onNodeWithText("弹幕滚动速度").performClick()
-        composeRule.onNodeWithText("增加").performClick()
+        composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         assertThat(actions.any { "SetSpeedFactor" in it }).isTrue()
-        composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.Menu) }
+        composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.Menu) }
         composeRule.onNodeWithText("大小精调").assertIsDisplayed()
         composeRule.onNodeWithText("播放速度").assertDoesNotExist()
     }

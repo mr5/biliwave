@@ -46,8 +46,6 @@ internal fun PlayerSettingsMenuRow(
     checked: Boolean? = null,
     submenu: Boolean = false,
     description: String? = null,
-    onIncrement: (() -> Unit)? = null,
-    onDecrement: (() -> Unit)? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -56,22 +54,11 @@ internal fun PlayerSettingsMenuRow(
                 .fillMaxWidth()
                 .semantics { checked?.let { selected = it } }
                 .onPreviewKeyEvent { event ->
-                    val adjust =
-                        when (event.key) {
-                            Key.DirectionUp -> onIncrement
-                            Key.DirectionDown -> onDecrement
-                            else -> null
-                        }
-                    when {
-                        adjust != null -> {
-                            if (event.type == KeyEventType.KeyDown) adjust()
-                            true
-                        }
-                        event.key == Key.DirectionRight && submenu -> {
-                            if (event.type == KeyEventType.KeyDown) onClick()
-                            true
-                        }
-                        else -> false
+                    if (event.key == Key.DirectionRight && submenu) {
+                        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) onClick()
+                        true
+                    } else {
+                        false
                     }
                 }.touchClickable(onClick),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(BiliWaveDesign.RowRadius)),

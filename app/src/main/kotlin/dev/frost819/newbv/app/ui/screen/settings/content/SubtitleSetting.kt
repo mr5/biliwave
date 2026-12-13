@@ -29,10 +29,11 @@ import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
 import dev.frost819.newbv.app.ui.component.settings.SettingSwitchListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingsColumn
 import dev.frost819.newbv.app.ui.component.settings.SettingsOptionsDialog
+import dev.frost819.newbv.app.ui.component.settings.ValueDialog
+import dev.frost819.newbv.app.ui.component.settings.ValueScale
 import dev.frost819.newbv.app.ui.component.settings.settingsFocusItem
 import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.SubtitleStyle
-import kotlin.math.roundToInt
 
 /**
  * 全局字幕偏好与真实渲染预览。
@@ -95,8 +96,8 @@ fun SubtitleSetting(modifier: Modifier = Modifier) {
             onClick = { adjustment = SubtitleAdjustment.Size },
         )
         SettingListItem(
-            title = "背景不透明度",
-            supportText = "仅黑底白字 · 当前：${(opacity * 100).roundToInt()}%",
+            title = "字幕背景不透明度",
+            supportText = "仅黑底白字 · 当前：${ValueScale.Opacity.label(opacity)}",
             onClick = { adjustment = SubtitleAdjustment.Opacity },
         )
         SettingListItem(
@@ -150,54 +151,36 @@ fun SubtitleSetting(modifier: Modifier = Modifier) {
         }
     }
     adjustment?.let { target ->
-        SubtitleAdjustmentDialog(
-            title = target.title,
-            value =
-                when (target) {
-                    SubtitleAdjustment.Size -> "${size}sp"
-                    SubtitleAdjustment.Opacity -> "${(opacity * 100).roundToInt()}%"
-                    SubtitleAdjustment.Padding -> "${bottomPadding}dp"
-                },
-            onAdjust = { direction ->
-                when (target) {
-                    SubtitleAdjustment.Size -> {
-                        size = (size + direction).coerceIn(8, 48)
-                        Prefs.defaultSubtitleFontSize = size
-                    }
-                    SubtitleAdjustment.Opacity -> {
-                        opacity = (opacity + direction * 0.05f).coerceIn(0f, 1f)
-                        Prefs.defaultSubtitleBackgroundOpacity = opacity
-                    }
-                    SubtitleAdjustment.Padding -> {
-                        bottomPadding = (bottomPadding + direction).coerceIn(0, 48)
-                        Prefs.defaultSubtitleBottomPadding = bottomPadding
-                    }
+        val value =
+            when (target) {
+                SubtitleAdjustment.Size -> size.toFloat()
+                SubtitleAdjustment.Opacity -> opacity
+                SubtitleAdjustment.Padding -> bottomPadding.toFloat()
+            }
+        ValueDialog(target.title, target.scale, value, onDismiss = { adjustment = null }) { next ->
+            when (target) {
+                SubtitleAdjustment.Size -> {
+                    size = next.toInt()
+                    Prefs.defaultSubtitleFontSize = size
                 }
-            },
-            onDismiss = { adjustment = null },
-        )
+                SubtitleAdjustment.Opacity -> {
+                    opacity = next
+                    Prefs.defaultSubtitleBackgroundOpacity = opacity
+                }
+                SubtitleAdjustment.Padding -> {
+                    bottomPadding = next.toInt()
+                    Prefs.defaultSubtitleBottomPadding = bottomPadding
+                }
+            }
+        }
     }
 }
 
 private enum class SubtitleAdjustment(
     val title: String,
+    val scale: ValueScale,
 ) {
-    Size("字幕大小"),
-    Opacity("背景不透明度"),
-    Padding("底部间距"),
-}
-
-@Composable
-private fun SubtitleAdjustmentDialog(
-    title: String,
-    value: String,
-    onAdjust: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    SettingsOptionsDialog(initialFocusKey = "增大", onDismiss = onDismiss) {
-        SettingSectionTitle("$title · $value · 选择即时保存")
-        SettingListItem(title = "增大", supportText = "", onClick = { onAdjust(1) })
-        SettingListItem(title = "减小", supportText = "", onClick = { onAdjust(-1) })
-        SettingListItem(title = "完成", supportText = "", onClick = onDismiss)
-    }
+    Size("字幕大小", ValueScale.SubtitleSize),
+    Opacity("字幕背景不透明度", ValueScale.Opacity),
+    Padding("底部间距", ValueScale.Padding),
 }

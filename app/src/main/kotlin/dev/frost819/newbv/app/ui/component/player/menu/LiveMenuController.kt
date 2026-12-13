@@ -95,8 +95,6 @@ private data class LiveOption(
     val value: String? = null,
     val submenu: Boolean = false,
     val onClick: () -> Unit,
-    val increment: (() -> Unit)? = null,
-    val decrement: (() -> Unit)? = null,
 )
 
 /**
@@ -406,7 +404,5 @@ private fun LiveMenuRow(
         value = option.value,
         checked = option.checked,
         submenu = option.submenu,
-        onIncrement = option.increment,
-        onDecrement = option.decrement,
     )
 }

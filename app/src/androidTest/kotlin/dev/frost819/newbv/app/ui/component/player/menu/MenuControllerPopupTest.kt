@@ -174,19 +174,19 @@ class MenuControllerPopupTest {
         )
         composeRule.onNodeWithText("显示范围").performClick()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodes(isFocused() and hasText("增加")).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodes(isFocused() and hasText("25%")).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { assertThat(areas.single()).isWithin(0.0001f).of(0.26f) }
-        composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.Back) }
+        composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.Back) }
         composeRule.onNodeWithText("显示范围").assertIsFocused()
         composeRule.onNodeWithText("大小精调").performClick()
-        composeRule.onNodeWithText("增加").performClick()
+        composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { assertThat(sizes.single()).isWithin(0.0001f).of(1.64f) }
-        composeRule.onNodeWithText("增加").performKeyInput { pressKey(Key.Back) }
+        composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.Back) }
         composeRule.onNodeWithText("大小精调").assertIsFocused()
         composeRule.onNodeWithText("弹幕滚动速度").performClick()
-        composeRule.onNodeWithText("增加").performClick()
+        composeRule.onNodeWithTag("value_editor").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { assertThat(speeds.single()).isWithin(0.0001f).of(1.6f) }
     }
 

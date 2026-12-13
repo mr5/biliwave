@@ -51,6 +51,8 @@ import dev.frost819.newbv.app.entity.player.VideoAspectRatio
 import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuHeader
 import dev.frost819.newbv.app.ui.component.player.menu.component.PlayerSettingsMenuRow
+import dev.frost819.newbv.app.ui.component.settings.ValueEditor
+import dev.frost819.newbv.app.ui.component.settings.ValueScale
 import dev.frost819.newbv.app.ui.state.player.PlayerUiState
 import dev.frost819.newbv.app.viewmodel.player.VideoPlayerMenuNavItem
 import dev.frost819.newbv.app.viewmodel.player.VideoPlayerPictureMenuItem
@@ -68,7 +70,6 @@ import dev.frost819.newbv.data.datastore.Prefs
 import dev.frost819.newbv.data.datastore.SubtitleStyle
 import dev.frost819.newbv.data.datastore.VideoCodec
 import kotlinx.coroutines.flow.first
-import java.util.Locale
 
 /** 实际播放器能力的菜单回调，浮层不直接操作播放引擎。 */
 @Suppress("LongParameterList")
@@ -106,7 +107,7 @@ private enum class SettingsPage(
     Danmaku("弹幕"),
     Style("样式"),
     FontSize("字体大小"),
-    Opacity("透明度"),
+    Opacity("弹幕不透明度"),
     Types("屏蔽"),
     Mask("防遮挡"),
     AdvancedDanmaku("高级弹幕"),
@@ -123,7 +124,7 @@ private enum class SettingsPage(
     SubtitleTracks("字幕轨道"),
     SubtitleStyle("字幕样式"),
     SubtitleSize("字幕大小"),
-    SubtitleOpacity("字幕背景透明度"),
+    SubtitleOpacity("字幕背景不透明度"),
     SubtitlePadding("字幕底部间距"),
     Debug("DEBUG"),
 }
@@ -135,8 +136,7 @@ private data class PopupOption(
     val checked: Boolean? = null,
     val submenu: Boolean = false,
     val onClick: () -> Unit,
-    val increment: (() -> Unit)? = null,
-    val decrement: (() -> Unit)? = null,
+    val editor: (@Composable (Modifier) -> Unit)? = null,
     val description: String? = null,
 )
 
@@ -209,27 +209,17 @@ internal fun PlayerSettingsPopup(
     }
 
     fun adjustment(
+        scale: ValueScale,
         value: Float,
-        step: Float,
-        range: ClosedFloatingPointRange<Float>,
-        label: String,
         action: (Float) -> Unit,
-    ): List<PopupOption> {
-        val increase = { action((value + step).coerceIn(range)) }
-        val decrease = { action((value - step).coerceIn(range)) }
-        return listOf(
-            PopupOption("increase", "增加", onClick = increase),
-            PopupOption(
-                "value",
-                label,
-                value = "↑ / ↓",
-                onClick = increase,
-                increment = increase,
-                decrement = decrease,
-            ),
-            PopupOption("decrease", "减少", onClick = decrease),
-        )
-    }
+    ) = listOf(
+        PopupOption(
+            id = "value",
+            label = page.title,
+            onClick = back,
+            editor = { ValueEditor(scale, value, action, back, it) },
+        ),
+    )
 
     val rows =
         when (page) {
@@ -250,32 +240,28 @@ internal fun PlayerSettingsPopup(
                     link("样式", SettingsPage.Style),
                     link("屏蔽", SettingsPage.Types),
                     link("防遮挡", SettingsPage.Mask),
-                    link("显示范围", SettingsPage.Area, percent(uiState.danmakuState.area)),
-                    link("大小精调", SettingsPage.CustomSize, percent(uiState.danmakuState.scale)),
-                    link("弹幕滚动速度", SettingsPage.DanmakuSpeed, "${uiState.danmakuState.speedFactor}x"),
+                    link("显示范围", SettingsPage.Area, ValueScale.Area.label(uiState.danmakuState.area)),
+                    link("大小精调", SettingsPage.CustomSize, ValueScale.Font.label(uiState.danmakuState.scale)),
+                    link("弹幕滚动速度", SettingsPage.DanmakuSpeed, ValueScale.Speed.label(uiState.danmakuState.speedFactor)),
                 )
             SettingsPage.Style ->
                 listOf(
                     toggle("允许重叠", uiState.danmakuState.allowOverlap, actions.danmakuOverlap),
                     toggle("粗体", uiState.danmakuState.bold, actions.danmakuBold),
                     link("字体大小", SettingsPage.FontSize),
-                    link("透明度", SettingsPage.Opacity),
+                    link("弹幕不透明度", SettingsPage.Opacity, ValueScale.Opacity.label(uiState.danmakuState.opacity)),
                 )
             SettingsPage.FontSize -> {
                 // Android 引擎的五档映射；不覆盖用户已保存的比例，细调仍在高级弹幕中。
                 val values = DanmakuPreferences.fontScales
-                choices(listOf("极大", "大", "默认", "小", "极小"), values.indexOf(uiState.danmakuState.scale)) {
+                val current = ValueScale.Font.tick(uiState.danmakuState.scale)
+                val selected = values.indexOfFirst { ValueScale.Font.tick(it) == current }
+                choices(listOf("极大", "大", "默认", "小", "极小"), selected) {
                     actions.danmakuSize(values[it])
                 }
             }
             SettingsPage.Opacity ->
-                adjustment(
-                    uiState.danmakuState.opacity,
-                    0.01f,
-                    0f..1f,
-                    percent(uiState.danmakuState.opacity),
-                    actions.danmakuOpacity,
-                )
+                adjustment(ValueScale.Opacity, uiState.danmakuState.opacity, actions.danmakuOpacity)
             SettingsPage.Types ->
                 DanmakuType.entries.map { type ->
                     val enabled = types.contains(type)
@@ -311,35 +297,17 @@ internal fun PlayerSettingsPopup(
             }
             SettingsPage.AdvancedDanmaku ->
                 listOf(
-                    link("大小精调", SettingsPage.CustomSize, percent(uiState.danmakuState.scale)),
-                    link("透明度", SettingsPage.Opacity, percent(uiState.danmakuState.opacity)),
-                    link("速度", SettingsPage.DanmakuSpeed, "${uiState.danmakuState.speedFactor}x"),
-                    link("区域", SettingsPage.Area, percent(uiState.danmakuState.area)),
+                    link("大小精调", SettingsPage.CustomSize, ValueScale.Font.label(uiState.danmakuState.scale)),
+                    link("弹幕不透明度", SettingsPage.Opacity, ValueScale.Opacity.label(uiState.danmakuState.opacity)),
+                    link("速度", SettingsPage.DanmakuSpeed, ValueScale.Speed.label(uiState.danmakuState.speedFactor)),
+                    link("区域", SettingsPage.Area, ValueScale.Area.label(uiState.danmakuState.area)),
                 )
             SettingsPage.CustomSize ->
-                adjustment(
-                    uiState.danmakuState.scale,
-                    0.01f,
-                    0.5f..4f,
-                    percent(uiState.danmakuState.scale),
-                    actions.danmakuSize,
-                )
+                adjustment(ValueScale.Font, uiState.danmakuState.scale, actions.danmakuSize)
             SettingsPage.DanmakuSpeed ->
-                adjustment(
-                    uiState.danmakuState.speedFactor,
-                    0.1f,
-                    0.2f..5f,
-                    String.format(Locale.ROOT, "%.1fx", uiState.danmakuState.speedFactor),
-                    actions.danmakuSpeed,
-                )
+                adjustment(ValueScale.Speed, uiState.danmakuState.speedFactor, actions.danmakuSpeed)
             SettingsPage.Area ->
-                adjustment(
-                    uiState.danmakuState.area,
-                    0.01f,
-                    0.1f..1f,
-                    percent(uiState.danmakuState.area),
-                    actions.danmakuArea,
-                )
+                adjustment(ValueScale.Area, uiState.danmakuState.area, actions.danmakuArea)
             SettingsPage.Speed -> {
                 val speeds =
                     PlaybackSpeeds
@@ -402,7 +370,7 @@ internal fun PlayerSettingsPopup(
                     link("样式", SettingsPage.SubtitleStyle, uiState.subtitleState.style.displayName),
                     toggle("粗体", uiState.subtitleState.bold, actions.subtitleBold),
                     link("大小", SettingsPage.SubtitleSize),
-                    link("背景透明度", SettingsPage.SubtitleOpacity, "仅黑底白字"),
+                    link("字幕背景不透明度", SettingsPage.SubtitleOpacity, "仅黑底白字"),
                     link("底部间距", SettingsPage.SubtitlePadding),
                 )
             SettingsPage.SubtitleTracks -> {
@@ -419,29 +387,13 @@ internal fun PlayerSettingsPopup(
                     SubtitleStyle.entries.indexOf(uiState.subtitleState.style),
                 ) { actions.subtitleStyle(SubtitleStyle.entries[it]) }
             SettingsPage.SubtitleSize ->
-                adjustment(
-                    uiState.subtitleState.fontSize.toFloat(),
-                    1f,
-                    8f..48f,
-                    "${uiState.subtitleState.fontSize}sp",
-                ) {
+                adjustment(ValueScale.SubtitleSize, uiState.subtitleState.fontSize.toFloat()) {
                     actions.subtitleSize(it.toInt())
                 }
             SettingsPage.SubtitleOpacity ->
-                adjustment(
-                    uiState.subtitleState.opacity,
-                    0.01f,
-                    0f..1f,
-                    percent(uiState.subtitleState.opacity),
-                    actions.subtitleOpacity,
-                )
+                adjustment(ValueScale.Opacity, uiState.subtitleState.opacity, actions.subtitleOpacity)
             SettingsPage.SubtitlePadding ->
-                adjustment(
-                    uiState.subtitleState.bottomPadding.toFloat(),
-                    1f,
-                    0f..48f,
-                    "${uiState.subtitleState.bottomPadding}dp",
-                ) {
+                adjustment(ValueScale.Padding, uiState.subtitleState.bottomPadding.toFloat()) {
                     actions.subtitlePadding(it.toInt())
                 }
             SettingsPage.Debug ->
@@ -495,7 +447,7 @@ internal fun PlayerSettingsPopup(
                     if (listState.layoutInfo.visibleItemsInfo.none { it.index == selectedIndex }) {
                         listState.scrollToItem(selectedIndex)
                     }
-                    while (!initialFocusSettled) {
+                    repeat(8) {
                         snapshotFlow {
                             windowInfo.isWindowFocused &&
                                 listState.layoutInfo.visibleItemsInfo.any { it.index == selectedIndex }
@@ -503,6 +455,7 @@ internal fun PlayerSettingsPopup(
                         val accepted = runCatching { requester.requestFocus() }.getOrDefault(false)
                         if (accepted && targetHasFocus) {
                             initialFocusSettled = true
+                            return@LaunchedEffect
                         } else {
                             // 目标已布局但焦点节点仍可能在本帧挂载，逐帧重试，销毁时自动取消。
                             withFrameNanos { }
@@ -530,7 +483,13 @@ internal fun PlayerSettingsPopup(
                                 when (event.key) {
                                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> onPlaybackKeyEvent(event)
                                     Key.Back, Key.DirectionLeft -> {
-                                        if (event.type == KeyEventType.KeyDown) back()
+                                        if (event.key == Key.DirectionLeft && options.first().editor != null) {
+                                            return@onPreviewKeyEvent false
+                                        }
+                                        val firstPress = event.nativeKeyEvent.repeatCount == 0
+                                        if (event.type == KeyEventType.KeyDown && firstPress) {
+                                            back()
+                                        }
                                         true
                                     }
                                     Key.Menu -> {
@@ -588,6 +547,10 @@ private fun PopupMenuRow(
     option: PopupOption,
     modifier: Modifier = Modifier,
 ) {
+    option.editor?.let { editor ->
+        editor(modifier)
+        return
+    }
     PlayerSettingsMenuRow(
         label = option.label,
         onClick = option.onClick,
@@ -596,12 +559,8 @@ private fun PopupMenuRow(
         checked = option.checked,
         submenu = option.submenu,
         description = option.description,
-        onIncrement = option.increment,
-        onDecrement = option.decrement,
     )
 }
-
-private fun percent(value: Float): String = "${(value * 100).toInt()}%"
 
 private val DanmakuType.menuName: String get() =
     when (this) {

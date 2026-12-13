@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -140,11 +141,10 @@ class SubtitleSettingsTest {
         press("自动加载视频字幕", Key.DirectionDown, 4)
         awaitFocus("字幕大小")
         press("字幕大小", Key.DirectionCenter)
-        awaitFocus("增大")
-        press("增大", Key.DirectionCenter)
-        press("增大", Key.DirectionDown, 2)
-        awaitFocus("完成")
-        press("完成", Key.DirectionCenter)
+        val editor = hasTestTag("value_editor") and isFocused()
+        rule.waitUntil(5_000) { rule.onAllNodes(editor).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(editor and hasText("24sp")).performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNode(editor and hasText("25sp")).performKeyInput { pressKey(Key.DirectionCenter) }
         awaitFocus("字幕大小")
         press("字幕大小", Key.DirectionDown, 3)
         rule.onNodeWithTag("subtitle_preview").assertIsFocused().assertIsDisplayed()
@@ -172,13 +172,13 @@ class SubtitleSettingsTest {
         rule.onNodeWithTag("subtitle_preview").assertIsFocused().assertIsDisplayed()
         assertThat(previewLayout().layoutInput.style.fontSize).isEqualTo(24.sp)
         rule.onNodeWithTag("subtitle_preview").performKeyInput { repeat(2) { pressKey(Key.DirectionUp) } }
-        awaitFocus("背景不透明度")
-        press("背景不透明度", Key.DirectionCenter)
-        awaitFocus("增大")
-        press("增大", Key.DirectionCenter)
+        awaitFocus("字幕背景不透明度")
+        press("字幕背景不透明度", Key.DirectionCenter)
+        awaitFocus("40%")
+        press("40%", Key.DirectionRight)
         pressBack()
-        awaitFocus("背景不透明度")
-        press("背景不透明度", Key.DirectionUp, 3)
+        awaitFocus("字幕背景不透明度")
+        press("字幕背景不透明度", Key.DirectionUp, 3)
         awaitFocus("字幕样式")
         press("字幕样式", Key.DirectionCenter)
         awaitFocus("边框文字")
@@ -189,7 +189,7 @@ class SubtitleSettingsTest {
         preferences.assertStored(
             androidx.datastore.preferences.core
                 .floatPreferencesKey("dsbo"),
-            0.4f + 0.05f,
+            0.41f,
         )
     }
 }
