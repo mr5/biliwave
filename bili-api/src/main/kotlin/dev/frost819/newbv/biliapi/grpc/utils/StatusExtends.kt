@@ -5,6 +5,7 @@ import com.google.protobuf.Message
 import io.grpc.Metadata
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
+import kotlinx.coroutines.CancellationException
 import io.grpc.Status as GrpcStatus
 import io.grpc.Status.Code as GrpcStatusCode
 
@@ -49,6 +50,7 @@ enum class GrpcErrorKind {
     Authentication,
     RiskControl,
     Network,
+    RemoteCancellation,
     Server,
     Unknown,
 }
@@ -124,7 +126,8 @@ private data class BiliDetail(
  * @throws BiliGrpcException 分类后的异常。
  */
 fun handleGrpcException(error: Throwable): Nothing {
-    if (error is BiliGrpcException) throw error
+    if (error is CancellationException || error is BiliGrpcException || error is Error) throw error
+    if (error.cause is CancellationException) throw requireNotNull(error.cause)
     val status = GrpcStatus.fromThrowable(error)
     val biliDetail = grpcStatusDetail(error)
     // 优先按 B 站业务码分类（风控优先，业务码比 gRPC 状态码更精确）
@@ -134,9 +137,8 @@ fun handleGrpcException(error: Throwable): Nothing {
         } else {
             when (status.code) {
                 GrpcStatusCode.UNAUTHENTICATED, GrpcStatusCode.PERMISSION_DENIED -> GrpcErrorKind.Authentication
-                GrpcStatusCode.UNAVAILABLE, GrpcStatusCode.DEADLINE_EXCEEDED,
-                GrpcStatusCode.CANCELLED,
-                -> GrpcErrorKind.Network
+                GrpcStatusCode.UNAVAILABLE, GrpcStatusCode.DEADLINE_EXCEEDED -> GrpcErrorKind.Network
+                GrpcStatusCode.CANCELLED -> GrpcErrorKind.RemoteCancellation
                 GrpcStatusCode.INTERNAL, GrpcStatusCode.RESOURCE_EXHAUSTED -> GrpcErrorKind.Server
                 else -> GrpcErrorKind.Unknown
             }

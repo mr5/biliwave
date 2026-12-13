@@ -3,6 +3,8 @@ package dev.frost819.newbv.biliapi.repositories
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.user.HistoryItemType
+import dev.frost819.newbv.biliapi.grpc.utils.BiliGrpcException
+import dev.frost819.newbv.biliapi.grpc.utils.GrpcErrorKind
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
 import dev.frost819.newbv.biliapi.http.entity.BiliResponse
 import dev.frost819.newbv.biliapi.http.entity.history.HistoryData
@@ -20,7 +22,7 @@ import org.junit.jupiter.api.Test
  * [HistoryRepository] 的单元测试。
  *
  * 通过 MockK 模拟 [BiliHttpApi] 单例，验证历史记录获取与过滤逻辑。
- * 不依赖真实网络。仅测试 Web API 路径（App 路径依赖 gRPC）。
+ * 不依赖真实网络。
  */
 class HistoryRepositoryUnitTest {
     private lateinit var repository: HistoryRepository
@@ -40,6 +42,17 @@ class HistoryRepositoryUnitTest {
     fun tearDown() {
         unmockkObject(BiliHttpApi)
     }
+
+    @Test
+    fun `App distinguishes missing login from channel initialization`() =
+        runTest {
+            val signedOut = runCatching { repository.getHistories(0, ApiType.App) }.exceptionOrNull()
+            assertThat((signedOut as BiliGrpcException).kind).isEqualTo(GrpcErrorKind.Authentication)
+            authRepository.accessToken = "test"
+            val starting = runCatching { repository.getHistories(0, ApiType.App) }.exceptionOrNull()
+            assertThat(starting).isInstanceOf(IllegalStateException::class.java)
+            assertThat(starting).hasMessageThat().contains("channel is not initialized")
+        }
 
     @Test
     fun `getHistories Web maps response and filters archive and pgc items`() =

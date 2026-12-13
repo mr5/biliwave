@@ -2,6 +2,7 @@ package dev.frost819.newbv.biliapi.grpc
 
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.biliapi.grpc.utils.BiliGrpcCode
+import dev.frost819.newbv.biliapi.grpc.utils.BiliGrpcException
 import dev.frost819.newbv.biliapi.grpc.utils.GrpcErrorKind
 import dev.frost819.newbv.biliapi.grpc.utils.handleGrpcException
 import dev.frost819.newbv.biliapi.repositories.ChannelRepository
@@ -10,11 +11,23 @@ import io.grpc.Metadata
 import io.grpc.Status
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
 /** App gRPC channel 生命周期与错误分类测试。 */
 class GrpcInfrastructureTest {
+    @Test
+    fun `caller cancellation is preserved and remote cancellation retains grpc status`() {
+        val cancellation = CancellationException("caller")
+        val error = assertThrows<CancellationException> { handleGrpcException(cancellation) }
+        assertThat(error).isSameInstanceAs(cancellation)
+        val remote = Status.CANCELLED.asException()
+        val converted = assertThrows<BiliGrpcException> { handleGrpcException(remote) }
+        assertThat(converted.kind).isEqualTo(GrpcErrorKind.RemoteCancellation)
+        assertThat(converted.cause).isSameInstanceAs(remote)
+    }
+
     @Test
     fun `channel requires initialization before use`() {
         val repository = ChannelRepository()
