@@ -1,6 +1,5 @@
 package dev.frost819.newbv.app.ui.screen.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +22,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.frost819.newbv.app.ui.component.ResumedBackHandler
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
 import dev.frost819.newbv.app.ui.component.settings.SettingListItem
 import dev.frost819.newbv.app.ui.component.settings.SettingSectionTitle
@@ -122,7 +122,7 @@ internal fun SettingsBrowser(
             if (selectedPage == null) onBack() else selectedPage = null
         }
     }
-    BackHandler(onBack = goBack)
+    ResumedBackHandler(goBack)
     SettingsPage(
         title = category?.displayName ?: "设置",
         modifier =

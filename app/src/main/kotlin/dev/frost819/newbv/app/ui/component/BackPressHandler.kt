@@ -11,6 +11,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.frost819.newbv.app.util.ToastUtils
 
+/** 返回目标已挂载但仍在转场时，消费连发事件，避免触发下一层返回或首页退出计时。 */
+@Composable
+internal fun ResumedBackHandler(onBack: () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    BackHandler {
+        if (lifecycle.currentState == Lifecycle.State.RESUMED) onBack()
+    }
+}
+
 /**
  * 双击返回退出/返回的状态持有器。
  *

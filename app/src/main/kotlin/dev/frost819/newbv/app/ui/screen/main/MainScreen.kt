@@ -49,6 +49,7 @@ import dev.frost819.newbv.app.remote.RegisterAppRemoteWindow
 import dev.frost819.newbv.app.ui.component.LocalRootBackToTopActive
 import dev.frost819.newbv.app.ui.component.LocalRootBackToTopRegistry
 import dev.frost819.newbv.app.ui.component.LocalTabRefreshRegistry
+import dev.frost819.newbv.app.ui.component.ResumedBackHandler
 import dev.frost819.newbv.app.ui.component.RootBackToTopRegistry
 import dev.frost819.newbv.app.ui.component.rememberDoublePressExit
 import dev.frost819.newbv.app.ui.component.rememberFocusSaver
@@ -206,9 +207,7 @@ fun MainScreen(
         }
     }
 
-    BackHandler {
-        handleBack()
-    }
+    ResumedBackHandler(handleBack)
     BackHandler(enabled = appearance.navigationStyle == NavigationStyle.Side && sideExpanded) {
         sideExpanded = false
         enterSideContent = true

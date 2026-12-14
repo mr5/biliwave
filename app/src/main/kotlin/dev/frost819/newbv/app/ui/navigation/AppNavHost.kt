@@ -1,12 +1,19 @@
 package dev.frost819.newbv.app.ui.navigation
 
+import androidx.activity.addCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
@@ -27,6 +34,10 @@ import dev.frost819.newbv.app.ui.screen.user.userSpaceScreen
 import dev.frost819.newbv.app.ui.screen.user.userSwitchScreen
 import dev.frost819.newbv.core.log.Loggers
 import dev.frost819.newbv.core.theme.LocalReduceMotion
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * 应用 Navigation 宿主。
@@ -56,6 +67,7 @@ fun AppNavHost(
         }
     }
 
+    GuardBackDuringPop(navController)
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -94,5 +106,41 @@ fun AppNavHost(
 
         // ── 登录 ─────────────────────────────────────────────────────
         loginScreen(navController)
+    }
+}
+
+/** 上一页的返回处理器尚未挂载时，连发的返回会落到 NavHost，甚至直接结束 Activity。 */
+@Composable
+internal fun GuardBackDuringPop(navController: NavHostController) {
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return
+    val scope = rememberCoroutineScope()
+    DisposableEffect(navController, dispatcher) {
+        var previous: NavBackStackEntry? = null
+        var guard: Job? = null
+        val listener =
+            NavController.OnDestinationChangedListener { controller, _, _ ->
+                val entry = controller.currentBackStackEntry ?: return@OnDestinationChangedListener
+                guard?.cancel()
+                if (entry === previous) {
+                    // 同一帧就可能收到第二次返回，不能等到下一次重组再注册。
+                    guard =
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            val callback = dispatcher.addCallback { }
+                            try {
+                                entry.lifecycle.currentStateFlow.first {
+                                    it == Lifecycle.State.RESUMED || it == Lifecycle.State.DESTROYED
+                                }
+                            } finally {
+                                callback.remove()
+                            }
+                        }
+                }
+                previous = controller.previousBackStackEntry
+            }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+            guard?.cancel()
+        }
     }
 }
