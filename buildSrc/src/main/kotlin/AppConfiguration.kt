@@ -16,7 +16,7 @@ object AppConfiguration {
 
     private const val major = 0
     private const val minor = 1
-    private const val patch = 18
+    private const val patch = 19
     private const val hotFix = 0
 
     @Suppress("KotlinConstantConditions")
